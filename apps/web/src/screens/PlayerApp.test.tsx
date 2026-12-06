@@ -437,6 +437,27 @@ describe("PlayerApp", () => {
     expect(screen.getByText("You were removed")).toBeTruthy();
   });
 
+  it("offers the join form again once the room is deleted", () => {
+    sessionStorage.setItem("opg:avatarPicked:BKTZ:p1", "1");
+    render(
+      <LocaleProvider>
+        <PlayerApp code="BKTZ" />
+      </LocaleProvider>,
+    );
+    const socket = joinPlayer();
+    act(() => socket.receive({ t: "state", view: makePlayerView() }));
+    act(() =>
+      socket.receive({
+        t: "error",
+        code: "room-not-found",
+        message: "This room is gone.",
+      }),
+    );
+    expect(
+      screen.getByText("No room with that code. Check the letters."),
+    ).toBeTruthy();
+  });
+
   it("remembers the picked doodle and closes the picker", async () => {
     const user = userEvent.setup();
     render(
