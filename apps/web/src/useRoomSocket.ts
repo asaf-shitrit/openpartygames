@@ -11,6 +11,7 @@ import type {
 } from "@opg/protocol";
 import { clockOffsetFrom, createServerClock, nextClockSamples } from "@opg/ui";
 import type { ServerClock } from "@opg/ui";
+import { ApiError, getRoomInfo } from "./api";
 
 export type RoomSocketStatus =
   | "connecting"
@@ -38,6 +39,8 @@ export interface RoomSocket {
   view: RoomView | null;
   lastError: RoomSocketError | null;
   kicked: boolean;
+  /** The room no longer exists, so the socket has stopped trying to reach it. */
+  gone: boolean;
   playerId: PlayerId | null;
   /** Server-corrected clock; its offset is sampled as each state frame arrives. */
   clock: ServerClock;
@@ -56,6 +59,18 @@ const BACKOFF_MAX_MS = 5_000;
  * than to the blip a backgrounded tab causes.
  */
 const PENDING_TTL_MS = 10_000;
+/**
+ * Failed connects in a row before asking the API whether the room still exists. A socket to
+ * a deleted room fails its upgrade with a 404 the browser hides behind a bare close, so
+ * without this check a tab left open on a finished room retried every 5s, forever.
+ */
+const PROBE_AFTER_FAILURES = 3;
+/** Close reason the Worker sends when it deletes an idle room. */
+const IDLE_CLOSE_REASON = "idle";
+const ROOM_GONE: RoomSocketError = {
+  code: "room-not-found",
+  message: "This room is gone.",
+};
 
 /**
  * The error codes an error frame may carry, taken straight from the protocol rather than
@@ -125,12 +140,26 @@ function writePlayerToken(code: string, token: string): void {
 /** Raw frame as delivered by the browser socket: text, or binary we ignore. */
 type ClientFrame = string | ArrayBuffer;
 
-interface ConnectionEvents {
+export interface ConnectionEvents {
   onStatus: (status: RoomSocketStatus) => void;
   onView: (view: RoomView) => void;
   onError: (error: RoomSocketError | null) => void;
   onKicked: () => void;
+  onGone: () => void;
   onPlayer: (playerId: PlayerId) => void;
+}
+
+/** Resolves false only when the server says the room does not exist. */
+export type RoomExists = (code: string) => Promise<boolean>;
+
+/** Asks GET /api/rooms/:code. Anything but a clear "not found" counts as the room existing. */
+export async function roomExistsOnServer(code: string): Promise<boolean> {
+  try {
+    await getRoomInfo(code);
+    return true;
+  } catch (error) {
+    return !(error instanceof ApiError && error.code === "not-found");
+  }
 }
 
 /** A message the socket could not carry, held until the next socket opens or it goes stale. */
@@ -151,6 +180,10 @@ interface ConnectionState {
   reconnectTimer: number | null;
   pingTimer: number | null;
   backoff: number;
+  /** Sockets in a row that closed without ever opening. */
+  failedOpens: number;
+  socketOpened: boolean;
+  roomExists: RoomExists;
   stopped: boolean;
   kicked: boolean;
   /** One slot per kind of tap, keyed by `pendingKey`. Bounded by the kinds that exist. */
@@ -226,6 +259,8 @@ function sendMessage(state: ConnectionState, message: ClientMessage): void {
 
 function handleOpen(state: ConnectionState): void {
   state.backoff = BACKOFF_START_MS;
+  state.failedOpens = 0;
+  state.socketOpened = true;
   state.events.onStatus("open");
   state.events.onError(null);
   if (state.role === "host") {
@@ -245,6 +280,12 @@ function handleOpen(state: ConnectionState): void {
   state.pingTimer = window.setInterval(() => sendRaw(state, "ping"), PING_MS);
 }
 
+function handleError(state: ConnectionState, error: RoomSocketError): void {
+  // The server only says this on an open socket once the room has been deleted under it.
+  if (error.code === "room-not-found") roomGone(state);
+  else state.events.onError(error);
+}
+
 function handleMessage(state: ConnectionState, raw: ClientFrame): void {
   const message = parseServerMessage(raw);
   if (!message) return;
@@ -261,7 +302,7 @@ function handleMessage(state: ConnectionState, raw: ClientFrame): void {
       state.events.onView(message.view);
       break;
     case "error":
-      state.events.onError({ code: message.code, message: message.message });
+      handleError(state, { code: message.code, message: message.message });
       break;
     case "kicked":
       state.kicked = true;
@@ -274,17 +315,47 @@ function handleMessage(state: ConnectionState, raw: ClientFrame): void {
   }
 }
 
-function handleClose(state: ConnectionState): void {
+/** Stops for good: the room is deleted, so no reconnect can ever succeed. */
+function roomGone(state: ConnectionState): void {
+  stopConnection(state);
+  state.events.onError(ROOM_GONE);
+  state.events.onGone();
+  state.events.onStatus("closed");
+}
+
+/** Counts a socket that closed before it opened, which is what a 404 upgrade looks like. */
+function countFailedOpen(state: ConnectionState): void {
+  if (!state.socketOpened) state.failedOpens += 1;
+  state.socketOpened = false;
+}
+
+async function checkRoomStillExists(state: ConnectionState): Promise<void> {
+  const exists = await state.roomExists(state.code);
+  if (!exists && !state.stopped) roomGone(state);
+}
+
+function scheduleReconnect(state: ConnectionState): void {
+  state.events.onStatus("reconnecting");
+  const delay = state.backoff;
+  state.backoff = Math.min(delay * 2, BACKOFF_MAX_MS);
+  state.reconnectTimer = window.setTimeout(() => openSocket(state), delay);
+}
+
+function handleClose(state: ConnectionState, reason: string): void {
   if (state.pingTimer !== null) window.clearInterval(state.pingTimer);
   state.pingTimer = null;
   if (state.stopped || state.kicked) {
     state.events.onStatus("closed");
     return;
   }
-  state.events.onStatus("reconnecting");
-  const delay = state.backoff;
-  state.backoff = Math.min(delay * 2, BACKOFF_MAX_MS);
-  state.reconnectTimer = window.setTimeout(() => openSocket(state), delay);
+  if (reason === IDLE_CLOSE_REASON) {
+    roomGone(state);
+    return;
+  }
+  countFailedOpen(state);
+  // The retry stays booked while the check runs; a "gone" answer cancels it.
+  scheduleReconnect(state);
+  if (state.failedOpens >= PROBE_AFTER_FAILURES) void checkRoomStillExists(state);
 }
 
 function ignoreSocketError(): void {
@@ -304,7 +375,7 @@ function openSocket(state: ConnectionState): void {
   state.ws = ws;
   const onOpen = () => handleOpen(state);
   const onMessage = (event: MessageEvent) => handleMessage(state, event.data);
-  const onClose = () => handleClose(state);
+  const onClose = (event: CloseEvent) => handleClose(state, event.reason);
   ws.addEventListener("open", onOpen);
   ws.addEventListener("message", onMessage);
   ws.addEventListener("close", onClose);
@@ -337,6 +408,7 @@ export function connectRoom(params: {
   hostToken: string | null;
   name: string | null;
   events: ConnectionEvents;
+  roomExists?: RoomExists;
 }): RoomConnection {
   const state: ConnectionState = {
     code: params.code,
@@ -350,6 +422,9 @@ export function connectRoom(params: {
     reconnectTimer: null,
     pingTimer: null,
     backoff: BACKOFF_START_MS,
+    failedOpens: 0,
+    socketOpened: false,
+    roomExists: params.roomExists ?? roomExistsOnServer,
     stopped: false,
     kicked: false,
     pending: new Map(),
@@ -404,6 +479,7 @@ export function useRoomSocket({
   const [view, setView] = useState<RoomView | null>(null);
   const [lastError, setLastError] = useState<RoomSocketError | null>(null);
   const [kicked, setKicked] = useState(false);
+  const [gone, setGone] = useState(false);
   const [playerId, setPlayerId] = useState<PlayerId | null>(null);
   const connectionRef = useRef<RoomConnection | null>(null);
   const [sampler] = useState(createClockSampler);
@@ -435,6 +511,7 @@ export function useRoomSocket({
         },
         onError: setLastError,
         onKicked: () => setKicked(true),
+        onGone: () => setGone(true),
         onPlayer: setPlayerId,
       },
     });
@@ -450,6 +527,7 @@ export function useRoomSocket({
     view,
     lastError,
     kicked,
+    gone,
     playerId,
     clock,
     send,

@@ -185,6 +185,25 @@ function showPickerFor(
   return !hasPickedAvatar(code, playerId);
 }
 
+/**
+ * A deleted room has nothing left to show or reconnect to: offer the join form again, so the
+ * player can type the new room's code.
+ */
+function roomGoneStage(
+  code: string,
+  t: Dictionary,
+  onJoin: (code: string, name: string) => void,
+) {
+  return (
+    <JoinStage
+      code={code}
+      busy={false}
+      error={t.status.errorRoomNotFound}
+      onJoin={onJoin}
+    />
+  );
+}
+
 interface JoinStageProps {
   code: string;
   busy: boolean;
@@ -538,6 +557,8 @@ export function PlayerApp({ code }: { code: string }) {
   if (socket.kicked) {
     return <PhoneKicked name={kickedName} avatar={myAvatar} />;
   }
+
+  if (socket.gone) return roomGoneStage(code, t, handleJoin);
 
   if (!view) {
     if (showReconnect(socket, hadToken, joinedName)) {

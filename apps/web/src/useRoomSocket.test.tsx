@@ -1,7 +1,8 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomView } from "@opg/protocol";
-import { useRoomSocket } from "./useRoomSocket";
+import { connectRoom, roomExistsOnServer, useRoomSocket } from "./useRoomSocket";
+import type { ConnectionEvents } from "./useRoomSocket";
 
 type Listener = (event: Event) => void;
 
@@ -46,9 +47,9 @@ class FakeWebSocket {
     this.emit("open");
   }
 
-  serverClose(): void {
+  serverClose(reason = ""): void {
     this.readyState = FakeWebSocket.CLOSED;
-    this.emit("close");
+    this.emit("close", new CloseEvent("close", { reason }));
   }
 
   receive(data: string): void {
@@ -89,11 +90,45 @@ function testView(): RoomView {
   };
 }
 
+function stubRoomInfoStatus(status: number): void {
+  const body =
+    status === 200
+      ? {
+          code: "BKTZ",
+          exists: true,
+          locked: false,
+          inGame: false,
+          playerCount: 1,
+          joinable: true,
+        }
+      : { error: status === 404 ? "not-found" : "internal" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => Response.json(body, { status })),
+  );
+}
+
+/** Lets the room-exists probe's promise chain settle under fake timers. */
+async function flushProbe(): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
+/** Closes the newest socket before it opens, the way a 404 upgrade looks to the browser. */
+function failNextConnect(delay: number): void {
+  act(() => lastSocket().serverClose());
+  act(() => {
+    vi.advanceTimersByTime(delay);
+  });
+}
+
 beforeEach(() => {
   FakeWebSocket.instances = [];
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal("WebSocket", FakeWebSocket);
+  stubRoomInfoStatus(200);
   vi.useFakeTimers();
 });
 
@@ -409,5 +444,129 @@ describe("useRoomSocket", () => {
     );
     expect(FakeWebSocket.instances).toHaveLength(0);
     expect(result.current.status).toBe("closed");
+  });
+});
+
+describe("useRoomSocket when the room is deleted", () => {
+  it("stops for good when the server closes the room as idle", () => {
+    const { result } = renderHook(() =>
+      useRoomSocket({ code: "BKTZ", role: "player" }),
+    );
+    act(() => lastSocket().open());
+    act(() => lastSocket().serverClose("idle"));
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(result.current.gone).toBe(true);
+    expect(result.current.status).toBe("closed");
+    expect(result.current.lastError?.code).toBe("room-not-found");
+  });
+
+  it("stops when an open socket is told the room is gone", () => {
+    const { result } = renderHook(() =>
+      useRoomSocket({ code: "BKTZ", role: "player" }),
+    );
+    const socket = lastSocket();
+    act(() => socket.open());
+    act(() =>
+      socket.receive(
+        JSON.stringify({
+          t: "error",
+          code: "room-not-found",
+          message: "This room is gone.",
+        }),
+      ),
+    );
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(result.current.gone).toBe(true);
+  });
+
+  it("asks the API after three failed connects and stops when the room is missing", async () => {
+    stubRoomInfoStatus(404);
+    const { result } = renderHook(() =>
+      useRoomSocket({ code: "BKTZ", role: "player" }),
+    );
+    failNextConnect(500);
+    failNextConnect(1000);
+    await flushProbe();
+    expect(fetch).not.toHaveBeenCalled();
+    act(() => lastSocket().serverClose());
+    await flushProbe();
+    expect(fetch).toHaveBeenCalledWith("/api/rooms/BKTZ");
+    expect(result.current.gone).toBe(true);
+    expect(result.current.status).toBe("closed");
+    const opened = FakeWebSocket.instances.length;
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(FakeWebSocket.instances).toHaveLength(opened);
+  });
+
+  it("keeps retrying when the room still exists", async () => {
+    const { result } = renderHook(() =>
+      useRoomSocket({ code: "BKTZ", role: "player" }),
+    );
+    failNextConnect(500);
+    failNextConnect(1000);
+    failNextConnect(2000);
+    await flushProbe();
+    expect(fetch).toHaveBeenCalled();
+    expect(result.current.gone).toBe(false);
+    expect(result.current.status).toBe("reconnecting");
+    expect(FakeWebSocket.instances).toHaveLength(4);
+  });
+
+  it("does not count a socket that opened before it dropped", () => {
+    const roomExists = vi.fn<(code: string) => Promise<boolean>>(async () => false);
+    connectRoom({
+      code: "BKTZ",
+      role: "player",
+      hostToken: null,
+      name: null,
+      roomExists,
+      events: {
+        onStatus: vi.fn<ConnectionEvents["onStatus"]>(),
+        onView: vi.fn<ConnectionEvents["onView"]>(),
+        onError: vi.fn<ConnectionEvents["onError"]>(),
+        onKicked: vi.fn<ConnectionEvents["onKicked"]>(),
+        onGone: vi.fn<ConnectionEvents["onGone"]>(),
+        onPlayer: vi.fn<ConnectionEvents["onPlayer"]>(),
+      },
+    });
+    for (const delay of [500, 1000, 2000]) {
+      act(() => lastSocket().open());
+      act(() => lastSocket().serverClose());
+      act(() => {
+        vi.advanceTimersByTime(delay);
+      });
+    }
+    expect(roomExists).not.toHaveBeenCalled();
+  });
+});
+
+describe("roomExistsOnServer", () => {
+  it("is false only for a 404", async () => {
+    vi.useRealTimers();
+    stubRoomInfoStatus(404);
+    expect(await roomExistsOnServer("BKTZ")).toBe(false);
+    stubRoomInfoStatus(500);
+    expect(await roomExistsOnServer("BKTZ")).toBe(true);
+    stubRoomInfoStatus(200);
+    expect(await roomExistsOnServer("BKTZ")).toBe(true);
+  });
+
+  it("treats a network failure as the room existing", async () => {
+    vi.useRealTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => {
+        throw new TypeError("offline");
+      }),
+    );
+    expect(await roomExistsOnServer("BKTZ")).toBe(true);
   });
 });
