@@ -205,7 +205,7 @@ describe("TvLanding", () => {
     window.localStorage.setItem("opg:locale", "he");
     try {
       renderLanding();
-      expect(screen.getByText("משחקי מסיבות בשבילכם")).toBeTruthy();
+      expect(screen.getByText("משחקי מסיבות")).toBeTruthy();
       expect(
         screen.getByRole("button", { name: "הציגו בטלוויזיה" }),
       ).toBeTruthy();
