@@ -81,7 +81,7 @@ describe("TvLobby", () => {
     expect(qrTitle?.textContent).toContain("/BKTZ");
   });
 
-  it("shows the VIP callout and open seats once a game can start", () => {
+  it("tells the VIP by name to pick a game once one can start", () => {
     render(
       <LocaleProvider>
         <TvLobby
@@ -96,9 +96,7 @@ describe("TvLobby", () => {
         />
       </LocaleProvider>,
     );
-    expect(
-      screen.getByText("is the VIP and picks the game from their phone"),
-    ).toBeTruthy();
+    expect(screen.getByText(", pick a game on your phone!")).toBeTruthy();
     expect(screen.getAllByText("Open seat").length).toBe(5);
   });
 
@@ -117,9 +115,7 @@ describe("TvLobby", () => {
       </LocaleProvider>,
     );
     expect(screen.getByText("1 more phone and you can play!")).toBeTruthy();
-    expect(
-      screen.queryByText("is the VIP and picks the game from their phone"),
-    ).toBeNull();
+    expect(screen.queryByText(", pick a game on your phone!")).toBeNull();
   });
 
   it("copies the invite link so the host can send it to friends", async () => {

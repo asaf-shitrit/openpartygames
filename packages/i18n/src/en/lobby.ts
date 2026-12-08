@@ -28,5 +28,6 @@ export const lobby = {
     other: "{count} more phones and you can play!",
   },
   copyInviteLink: "Copy link",
-  vipPicksFromPhone: "is the VIP and picks the game from their phone",
+  // Follows the VIP's highlighted name: "Priya, pick a game on your phone!"
+  vipPickNow: ", pick a game on your phone!",
 };

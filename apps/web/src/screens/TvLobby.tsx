@@ -319,13 +319,20 @@ function FooterMessage({
       <div>{format(pickPluralByCount(missing, t.lobby.morePhonesToPlay), { count: missing })}</div>
     );
   }
+  return <PickNow vip={vip} t={t} />;
+}
+
+/**
+ * Enough phones are in, so the only thing between the room and a game is the VIP's phone. Rooms
+ * stalled here with nobody sure who was meant to start, so the TV says it by name, in the
+ * biggest words on the screen.
+ */
+function PickNow({ vip, t }: { vip: PlayerSummary; t: Dictionary }) {
   return (
-    <>
-      <Highlight style={{ padding: "0 6px" }}>
-        <span>{vip.name}</span>
-      </Highlight>
-      <div>{t.lobby.vipPicksFromPhone}</div>
-    </>
+    <Marker size={60} style={{ lineHeight: 1.2 }}>
+      <Highlight style={{ padding: "0 10px", unicodeBidi: "isolate" }}>{vip.name}</Highlight>
+      {t.lobby.vipPickNow}
+    </Marker>
   );
 }
 
