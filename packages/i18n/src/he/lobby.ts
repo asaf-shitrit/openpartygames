@@ -30,5 +30,5 @@ export const lobby: Dictionary["lobby"] = {
     other: "עוד {count} טלפונים ואפשר לשחק!",
   },
   copyInviteLink: "העתקת קישור",
-  vipPicksFromPhone: "— ה-VIP, בחירת המשחק מהטלפון",
+  vipPickNow: " — זה הזמן לבחור משחק בטלפון!",
 };
