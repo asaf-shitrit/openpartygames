@@ -1,10 +1,11 @@
 // design/Main.dc.html — TV lobby with the room code, QR and joined players.
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { HostRoomView, PlayerSummary } from "@opg/protocol";
 import { MAX_PLAYERS } from "@opg/protocol";
 import {
   Avatar,
   Card,
+  HeaderChip,
   Highlight,
   Icon,
   Marker,
@@ -16,10 +17,11 @@ import {
   useCue,
   useReducedMotion,
 } from "@opg/ui";
-import { format, useLocale } from "@opg/i18n";
+import { format, pickPluralByCount, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { PointArrow, QrCode, ScanArrow, TvPage } from "./shared";
 import { ShowOnTvChip } from "./ShowOnTv";
+import { fewestPlayers } from "../games";
 
 function SeatBadge({ player, t }: { player: PlayerSummary; t: Dictionary }) {
   if (player.isVip) {
@@ -140,19 +142,48 @@ function QrBlock({ joinUrl, t }: { joinUrl: string; t: Dictionary }) {
         <QrCode value={joinUrl} size={156} />
       </div>
       <ScanArrow />
-      <div
-        className="opg-marker"
-        style={{
-          fontSize: 46,
-          lineHeight: 1.1,
-          color: "var(--opg-marker)",
-          transform: "rotate(-4deg)",
-        }}
-      >
-        {t.lobby.scanMe}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 22 }}>
+        <div
+          className="opg-marker"
+          style={{
+            fontSize: 46,
+            lineHeight: 1.1,
+            color: "var(--opg-marker)",
+            transform: "rotate(-4deg)",
+          }}
+        >
+          {t.lobby.scanMe}
+        </div>
+        <CopyInviteLink joinUrl={joinUrl} t={t} />
       </div>
     </div>
   );
+}
+
+/**
+ * Friends who are not in the room yet cannot scan the TV, so the host can paste the link into a
+ * group chat instead. A blocked clipboard leaves the label as it was: the QR and code still work.
+ */
+function CopyInviteLink({ joinUrl, t }: { joinUrl: string; t: Dictionary }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard
+      .writeText(joinUrl)
+      .then(() => setCopied(true))
+      .catch(ignoreBlockedClipboard);
+  };
+  return (
+    <HeaderChip
+      icon={copied ? "check" : "link"}
+      label={copied ? t.picker.linkCopied : t.lobby.copyInviteLink}
+      onClick={copy}
+      height={64}
+    />
+  );
+}
+
+function ignoreBlockedClipboard() {
+  // Nothing to tell the host: the QR code and the room code are right beside the button.
 }
 
 function RoomCodeBlock({ code, t }: { code: string; t: Dictionary }) {
@@ -271,7 +302,44 @@ function SeatGrid({
   );
 }
 
-function LobbyFooter({ vip, t }: { vip: PlayerSummary | null; t: Dictionary }) {
+function FooterMessage({
+  vip,
+  missing,
+  minPlayers,
+  t,
+}: {
+  vip: PlayerSummary | null;
+  missing: number;
+  minPlayers: number;
+  t: Dictionary;
+}) {
+  if (!vip) return <div>{format(t.lobby.waitingForFirst, { min: minPlayers })}</div>;
+  if (missing > 0) {
+    return (
+      <div>{format(pickPluralByCount(missing, t.lobby.morePhonesToPlay), { count: missing })}</div>
+    );
+  }
+  return (
+    <>
+      <Highlight style={{ padding: "0 6px" }}>
+        <span>{vip.name}</span>
+      </Highlight>
+      <div>{t.lobby.vipPicksFromPhone}</div>
+    </>
+  );
+}
+
+function LobbyFooter({
+  vip,
+  playerCount,
+  minPlayers,
+  t,
+}: {
+  vip: PlayerSummary | null;
+  playerCount: number;
+  minPlayers: number;
+  t: Dictionary;
+}) {
   return (
     <div
       style={{
@@ -283,16 +351,12 @@ function LobbyFooter({ vip, t }: { vip: PlayerSummary | null; t: Dictionary }) {
       }}
     >
       <PointArrow />
-      {vip ? (
-        <>
-          <Highlight style={{ padding: "0 6px" }}>
-            <span>{vip.name}</span>
-          </Highlight>
-          <div>{t.lobby.vipPicksFromPhone}</div>
-        </>
-      ) : (
-        <div>{t.lobby.waitingForFirst}</div>
-      )}
+      <FooterMessage
+        vip={vip}
+        missing={Math.max(0, minPlayers - playerCount)}
+        minPlayers={minPlayers}
+        t={t}
+      />
     </div>
   );
 }
@@ -321,7 +385,12 @@ export function TvLobby({ view }: { view: HostRoomView }) {
         <SeatGrid players={view.players} emptySeats={emptySeats} t={t} />
       </div>
 
-      <LobbyFooter vip={vip} t={t} />
+      <LobbyFooter
+        vip={vip}
+        playerCount={view.players.length}
+        minPlayers={fewestPlayers(view.games)}
+        t={t}
+      />
     </TvPage>
   );
 }

@@ -50,6 +50,15 @@ export interface LandingGame {
   avatar: AvatarId;
 }
 
+const FALLBACK_MIN_PLAYERS = 3;
+
+/** The fewest players any game starts with: what a room needs before anyone can play. */
+export function fewestPlayers(games: readonly { minPlayers: number }[]): number {
+  const mins = games.map((game) => game.minPlayers);
+  // Every room lists its games, so the fallback only covers a view built without any.
+  return mins.length === 0 ? FALLBACK_MIN_PLAYERS : Math.min(...mins);
+}
+
 /** Static metadata for the landing page, where there is no room view yet. */
 export const LANDING_GAMES: LandingGame[] = [
   {

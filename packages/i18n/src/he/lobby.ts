@@ -24,6 +24,11 @@ export const lobby: Dictionary["lobby"] = {
   scanMe: "סרקו אותי!",
   openSeat: "מקום פנוי",
   playersOfMax: "{count} מתוך {max} שחקנים",
-  waitingForFirst: "ממתינים לשחקן הראשון שיצטרף",
+  waitingForFirst: "ממתינים לשחקנים. במשחקים צריך לפחות {min} טלפונים.",
+  morePhonesToPlay: {
+    one: "עוד טלפון אחד ואפשר לשחק!",
+    other: "עוד {count} טלפונים ואפשר לשחק!",
+  },
+  copyInviteLink: "העתקת קישור",
   vipPicksFromPhone: "— ה-VIP, בחירת המשחק מהטלפון",
 };
