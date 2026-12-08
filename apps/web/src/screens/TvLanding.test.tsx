@@ -176,7 +176,7 @@ describe("TvLanding", () => {
     renderLanding();
     expect(screen.getByText("Start a room on this screen")).toBeTruthy();
     expect(
-      screen.getByText("Get 3 or more phones to scan the code"),
+      screen.getByText("Get 2 or more phones to scan the code"),
     ).toBeTruthy();
     expect(
       screen.getByText("The first player to join picks a game"),

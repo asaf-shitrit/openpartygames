@@ -14,7 +14,7 @@ it cost nothing.
 
 | who | screens | taps | typed fields | cost |
 | --- | --- | --- | --- | --- |
-| host (TV) | 6 | 1 | 0 | 3s |
+| host (TV) | 5 | 1 | 0 | 3s |
 | starter (phone) | 6 | 4 | 2 | 24s |
 | joiner (phone) | 6 | 2 | 2 | 18s |
 
@@ -30,7 +30,7 @@ Fits the 60s budget.
 | --- | --- | --- | --- | --- |
 | landing | 1 | 0 | 0 | 0s |
 | tapped Start a room, its lobby is up | 2 | 1 | 0 | 3s |
-| first game phase | 3 | 0 | 0 | 0s |
+| first game phase | 2 | 0 | 0 | 0s |
 
 ## starter (phone)
 
