@@ -176,7 +176,7 @@ describe("TvLanding", () => {
     renderLanding();
     expect(screen.getByText("Start a room on this screen")).toBeTruthy();
     expect(
-      screen.getByText("Everyone scans the code with their phone"),
+      screen.getByText("Get 3 or more phones to scan the code"),
     ).toBeTruthy();
     expect(
       screen.getByText("The first player to join picks a game"),
@@ -205,7 +205,7 @@ describe("TvLanding", () => {
     window.localStorage.setItem("opg:locale", "he");
     try {
       renderLanding();
-      expect(screen.getByText("משחקי מסיבות בשבילכם")).toBeTruthy();
+      expect(screen.getByText("משחקי מסיבות")).toBeTruthy();
       expect(
         screen.getByRole("button", { name: "הציגו בטלוויזיה" }),
       ).toBeTruthy();

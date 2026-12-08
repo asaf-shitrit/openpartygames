@@ -21,6 +21,7 @@ const ICON_NAMES = [
   "expand",
   "kick",
   "point",
+  "link",
 ] satisfies IconName[];
 
 function firstChild(container: HTMLElement): HTMLElement | SVGElement {

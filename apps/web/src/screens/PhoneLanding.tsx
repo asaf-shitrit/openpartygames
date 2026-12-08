@@ -1,8 +1,9 @@
 // design/PhoneNoTvLanding.dc.html — phone landing: start a room, or join one.
 import { useState } from "react";
-import { useLocale } from "@opg/i18n";
+import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { ApiError, createRoom } from "../api";
+import { LANDING_GAMES, fewestPlayers } from "../games";
 import { navigate } from "../router";
 import { Button, Icon, Marker, PhoneScreen, PRESSABLE_CLASS } from "@opg/ui";
 
@@ -124,7 +125,7 @@ function StartSection({ busy, error, onStart, t }: StartSectionProps) {
           marginTop: -6,
         }}
       >
-        {t.codeToReadOut}
+        {format(t.codeToReadOut, { min: fewestPlayers(LANDING_GAMES) })}
       </div>
 
       <JoinButton label={t.joinRoom} />
