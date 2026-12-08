@@ -86,7 +86,7 @@ export const LANDING_GAMES: LandingGame[] = [
     id: "most-likely-to",
     name: "Most Likely To",
     blurb: "Vote on who fits the prompt. Score by reading the room.",
-    minPlayers: 3,
+    minPlayers: 2,
     maxPlayers: 8,
     minutes: 12,
     icon: "point",

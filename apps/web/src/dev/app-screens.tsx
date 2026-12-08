@@ -554,17 +554,19 @@ function TvLobbyEmptyScreen() {
   return <TvLobby view={view} />;
 }
 
+/**
+ * Only the VIP, in a room whose games all need three: the lobby counts down two phones, the
+ * plural form no room with a two-player game ever reaches.
+ */
 function TvLobbyAloneScreen() {
   const players = [makePlayer({ id: "p1", name: "Priya", avatar: "drop", isVip: true })];
-  const view = makeHostView({ players, vipId: "p1", games: ALL_GAMES });
+  const games = ALL_GAMES.filter((game) => game.minPlayers >= 3);
+  const view = makeHostView({ players, vipId: "p1", games });
   return <TvLobby view={view} />;
 }
 
 function TvLobbyShortScreen() {
-  const players = [
-    makePlayer({ id: "p1", name: "Priya", avatar: "drop", isVip: true }),
-    makePlayer({ id: "p2", name: "Sam", avatar: "star" }),
-  ];
+  const players = [makePlayer({ id: "p1", name: "Priya", avatar: "drop", isVip: true })];
   const view = makeHostView({ players, vipId: "p1", games: ALL_GAMES });
   return <TvLobby view={view} />;
 }
