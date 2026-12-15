@@ -37,3 +37,35 @@ samples, 0 failures) and repeated clean runs of every spec pass, so no
 
 Artifacts for any future failure land in `test-results/` (screenshot, video and
 `trace.zip`; open the trace with `pnpm exec playwright show-trace <path>`).
+
+## Playtest, December 2026: leaving, rejoining and finishing
+
+Added `sketch-phone.spec.ts` (a full Sketch Phone game; it had no browser test) and
+`leaving.spec.ts` (a player, the VIP, the no-TV starter or the TV leaving mid-game; the TV
+reloading; a phone arriving mid-game and playing the next game). All pass.
+
+Also checked by hand with throwaway specs, all fine: a full Sketch Phone game with one of four
+players gone for good (about 2 minutes), a second game after a natural finish, `wrangler dev`
+killed and restarted mid-game (every page shows "Reconnecting…" and the game carries on), the
+same phone open in two tabs, duplicate names in any case, blank names, over-long names and lies
+(cut to the limit), duplicate lies, and a landscape phone.
+
+Open findings, not fixed here:
+
+1. **A phone that stops responding without closing its socket holds the room up.** The Worker
+   answers the client's 25s `ping` with an auto-response but never checks when a socket last
+   pinged, so a backgrounded tab (Playwright: CDP `Page.setWebLifecycleState` frozen) or a phone
+   whose network dropped (`context.setOffline(true)`) still counts as connected. Every phase then
+   waits out its full timer instead of the 8s left-player grace: a Most Likely To vote closed
+   after ~38s instead of ~16s. In Imposter it is worse: if that phone is the speaker, the clue
+   turn has no timer, only `CLUE_STALL_MS`, so the table waits 120s per turn unless the VIP
+   skips. A fix would close sockets whose `getWebSocketAutoResponseTimestamp` is older than about
+   two ping intervals, from the Room's alarm.
+2. **The VIP closing their tab in the lobby leaves nobody able to start a game for 60s.** The
+   crown waits out `VIP_GRACE_MS` in the lobby just as it does mid-game, and the TV keeps naming
+   the missing VIP. A shorter grace while no game is running would help rooms get going.
+3. **The TV cannot be moved to another browser.** Opening `/host/<CODE>` anywhere but the
+   browser that created the room shows "This room is hosted on another screen". If the host's
+   laptop dies or they switch screens, the room plays on with no TV.
+4. **A phone that joined mid-game sees "<VIP> ended the game early · 0 points"** when the VIP
+   ends that game, though it never played in it.
