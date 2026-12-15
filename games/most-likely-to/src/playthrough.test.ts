@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { SuperlativeContent } from "@opg/sdk";
 import { createMemoryContentSource, runBotPlaythrough } from "@opg/sdk/testing";
-import { mostLikelyTo } from "./index";
+import { MLT_MIN_PLAYERS, mostLikelyTo } from "./index";
 
 const PACK: SuperlativeContent = {
   kind: "superlatives",
@@ -29,7 +29,7 @@ const CONTENT_SOURCE = createMemoryContentSource([
 const AWARD_IDS = ["main-character", "crowd-reader", "owns-it", "wild-card"];
 
 describe("most likely to bot playthroughs", () => {
-  for (const players of [3, 8]) {
+  for (const players of [MLT_MIN_PLAYERS, 3, 8]) {
     for (const sharedScreen of [true, false]) {
       it(`finishes a ${players}-player game with a mid-game disconnect and rejoin (sharedScreen=${sharedScreen})`, async () => {
         const content = await CONTENT_SOURCE.loadContent("superlatives", [

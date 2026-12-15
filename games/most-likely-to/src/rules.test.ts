@@ -120,3 +120,24 @@ describe("addPoints", () => {
     });
   });
 });
+
+describe("two players", () => {
+  const pair = ["a", "b"];
+
+  it("scores both when they vote for the same player", () => {
+    const votes = { a: "b", b: "b" };
+    const outcome = revealOutcome(tallyVotes(votes, pair), pair);
+    expect(outcome).toEqual({ kind: "picked", pickedId: "b" });
+    expect(roundPoints(pair, matchedVoters(votes, outcome, pair))).toEqual({
+      a: POINTS_PER_MATCH,
+      b: POINTS_PER_MATCH,
+    });
+  });
+
+  it("scores nobody when they disagree", () => {
+    const votes = { a: "b", b: "a" };
+    const outcome = revealOutcome(tallyVotes(votes, pair), pair);
+    expect(outcome).toEqual({ kind: "split" });
+    expect(matchedVoters(votes, outcome, pair)).toEqual([]);
+  });
+});

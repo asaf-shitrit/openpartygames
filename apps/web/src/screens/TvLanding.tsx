@@ -3,7 +3,7 @@ import { useState } from "react";
 import { format, gameLandingBlurb, gameName, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { ApiError, createRoom } from "../api";
-import { LANDING_GAMES } from "../games";
+import { LANDING_GAMES, fewestPlayers } from "../games";
 import { GITHUB_URL } from "../links";
 import { Link, navigate } from "../router";
 import {
@@ -24,7 +24,7 @@ import { TvFullTonight } from "./TvFullTonight";
 function steps(t: Dictionary["landing"]) {
   return [
     { n: "1", text: t.step1, tilt: -1.5 },
-    { n: "2", text: t.step2, tilt: 1 },
+    { n: "2", text: format(t.step2, { min: fewestPlayers(LANDING_GAMES) }), tilt: 1 },
     { n: "3", text: t.step3, tilt: -0.5 },
   ];
 }

@@ -9,7 +9,7 @@ export const VOTE_MS = 30000;
 /** The same for every outcome, so the TV and phones anchor one fixed storyboard. */
 export const REVEAL_MS = 12000;
 
-export const MLT_MIN_PLAYERS = 3;
+export const MLT_MIN_PLAYERS = 2;
 export const MLT_MAX_PLAYERS = 8;
 export const MLT_MINUTES = 12;
 

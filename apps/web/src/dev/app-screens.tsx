@@ -549,6 +549,28 @@ function TvLobbyScreen() {
   return <TvLobby view={view} />;
 }
 
+function TvLobbyEmptyScreen() {
+  const view = makeHostView({ players: [], vipId: null, games: ALL_GAMES });
+  return <TvLobby view={view} />;
+}
+
+/**
+ * Only the VIP, in a room whose games all need three: the lobby counts down two phones, the
+ * plural form no room with a two-player game ever reaches.
+ */
+function TvLobbyAloneScreen() {
+  const players = [makePlayer({ id: "p1", name: "Priya", avatar: "drop", isVip: true })];
+  const games = ALL_GAMES.filter((game) => game.minPlayers >= 3);
+  const view = makeHostView({ players, vipId: "p1", games });
+  return <TvLobby view={view} />;
+}
+
+function TvLobbyShortScreen() {
+  const players = [makePlayer({ id: "p1", name: "Priya", avatar: "drop", isVip: true })];
+  const view = makeHostView({ players, vipId: "p1", games: ALL_GAMES });
+  return <TvLobby view={view} />;
+}
+
 function TvLobbyWorstScreen() {
   const players = stressPlayers();
   const view = makeHostView({ players, games: ALL_GAMES, selectedGameId: "doodle-bluff" });
@@ -677,6 +699,9 @@ const APP_SCREEN_COMPONENTS = {
   "tv-full-tonight": TvFullTonightScreen,
   "tv-lobby": TvLobbyScreen,
   "tv-lobby-worst": TvLobbyWorstScreen,
+  "tv-lobby-empty": TvLobbyEmptyScreen,
+  "tv-lobby-alone": TvLobbyAloneScreen,
+  "tv-lobby-short": TvLobbyShortScreen,
   "tv-game-picker": TvGamePickerScreen,
   "tv-final-scores": TvFinalScoresScreen,
   "tv-final-scores-worst": TvFinalScoresWorstScreen,

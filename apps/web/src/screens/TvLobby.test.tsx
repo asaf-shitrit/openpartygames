@@ -81,21 +81,68 @@ describe("TvLobby", () => {
     expect(qrTitle?.textContent).toContain("/BKTZ");
   });
 
-  it("shows the VIP callout and open seats", () => {
+  it("tells the VIP by name to pick a game once one can start", () => {
     render(
       <LocaleProvider>
         <TvLobby
           view={makeHostView({
-            players: [makePlayer({ id: "p1", name: "Priya", isVip: true })],
+            players: [
+              makePlayer({ id: "p1", name: "Priya", isVip: true }),
+              makePlayer({ id: "p2", name: "Sam" }),
+              makePlayer({ id: "p3", name: "Lee" }),
+            ],
             vipId: "p1",
           })}
         />
       </LocaleProvider>,
     );
-    expect(
-      screen.getByText("is the VIP and picks the game from their phone"),
-    ).toBeTruthy();
-    expect(screen.getAllByText("Open seat").length).toBe(7);
+    expect(screen.getByText(", pick a game on your phone!")).toBeTruthy();
+    expect(screen.getAllByText("Open seat").length).toBe(5);
+  });
+
+  it("counts the phones still needed before any game can start", () => {
+    const priya = makePlayer({ id: "p1", name: "Priya", isVip: true });
+    const sam = makePlayer({ id: "p2", name: "Sam" });
+    const { rerender } = render(
+      <LocaleProvider>
+        <TvLobby view={makeHostView({ players: [priya], vipId: "p1" })} />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText("2 more phones and you can play!")).toBeTruthy();
+    rerender(
+      <LocaleProvider>
+        <TvLobby view={makeHostView({ players: [priya, sam], vipId: "p1" })} />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText("1 more phone and you can play!")).toBeTruthy();
+    expect(screen.queryByText(", pick a game on your phone!")).toBeNull();
+  });
+
+  it("copies the invite link so the host can send it to friends", async () => {
+    const user = userEvent.setup();
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined);
+    render(
+      <LocaleProvider>
+        <TvLobby view={makeHostView({ players: [], vipId: null })} />
+      </LocaleProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Copy link" }));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/BKTZ`);
+    expect(await screen.findByRole("button", { name: "Link copied" })).toBeTruthy();
+  });
+
+  it("keeps offering the link when the clipboard is blocked", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("blocked"));
+    render(
+      <LocaleProvider>
+        <TvLobby view={makeHostView({ players: [], vipId: null })} />
+      </LocaleProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Copy link" }));
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeTruthy();
   });
 
   it("waits for the first player when nobody has joined", () => {
@@ -105,7 +152,7 @@ describe("TvLobby", () => {
       </LocaleProvider>,
     );
     expect(
-      screen.getByText("Waiting for the first player to join"),
+      screen.getByText("Waiting for players. Games need 3 phones or more."),
     ).toBeTruthy();
   });
 

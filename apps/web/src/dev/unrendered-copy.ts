@@ -137,7 +137,6 @@ export const NOT_YET_RENDERED: readonly string[] = [
   "lobby.escapeNoAlt",
   "lobby.theVip",
   "lobby.vipYouNote",
-  "lobby.waitingForFirst",
   "lobby.you",
   "mostLikelyTo.awards.crowdReader",
   "mostLikelyTo.awards.crowdReaderDetail",

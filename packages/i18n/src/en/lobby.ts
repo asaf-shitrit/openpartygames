@@ -22,6 +22,12 @@ export const lobby = {
   scanMe: "scan me!",
   openSeat: "Open seat",
   playersOfMax: "{count} of {max} players",
-  waitingForFirst: "Waiting for the first player to join",
-  vipPicksFromPhone: "is the VIP and picks the game from their phone",
+  waitingForFirst: "Waiting for players. Games need {min} phones or more.",
+  morePhonesToPlay: {
+    one: "1 more phone and you can play!",
+    other: "{count} more phones and you can play!",
+  },
+  copyInviteLink: "Copy link",
+  // Follows the VIP's highlighted name: "Priya, pick a game on your phone!"
+  vipPickNow: ", pick a game on your phone!",
 };

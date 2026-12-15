@@ -217,6 +217,17 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     label: "TV: lobby, worst case (8 long names)",
     surface: "host",
   },
+  { appId: "tv-lobby-empty", label: "TV: lobby, nobody has joined yet", surface: "host" },
+  {
+    appId: "tv-lobby-alone",
+    label: "TV: lobby, only the VIP, every game needs 3",
+    surface: "host",
+  },
+  {
+    appId: "tv-lobby-short",
+    label: "TV: lobby, one phone short of a game",
+    surface: "host",
+  },
   { appId: "tv-game-picker", label: "TV: game picker", surface: "host" },
   {
     appId: "tv-final-scores",

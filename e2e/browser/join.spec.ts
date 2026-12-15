@@ -12,7 +12,7 @@ test("TV creates a room, phones join and the VIP gets the controls", async ({
   const phones = await joinPhones(browser, page, code, ["Ava", "Ben", "Cleo"]);
   const vip = await findVip(phones);
 
-  await expect(page.getByText("is the VIP and picks the game")).toBeVisible();
+  await expect(page.getByText(", pick a game on your phone!")).toBeVisible();
 
   const nonVip = phones.find((phone) => phone !== vip);
   if (!nonVip) throw new Error("expected at least one non-VIP phone");

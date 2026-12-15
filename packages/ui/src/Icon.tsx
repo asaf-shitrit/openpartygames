@@ -16,7 +16,8 @@ export type IconName =
   | "monitor"
   | "expand"
   | "kick"
-  | "point";
+  | "point"
+  | "link";
 
 interface IconSpec {
   viewBox: string;
@@ -174,6 +175,16 @@ const ICONS = {
         <path d="M60 63c5 0 8 3 8 6.5S65 76 60 76" />
         <path d="M60 76c4 0 6 2.5 6 5.5S64 87 60 87H38c-12 0-22-10-22-22V56c0-10 8-18 18-18" />
         <path d="M36 38l8-10c3-4 9-4 11 1l-3 9" />
+      </>
+    ),
+  },
+  link: {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2.4,
+    nodes: (
+      <>
+        <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6" />
+        <path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6" />
       </>
     ),
   },
