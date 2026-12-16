@@ -144,6 +144,21 @@ export function topRank(ranked: readonly RankedPlayer[]): number {
   return ranked.reduce((top, row) => Math.max(top, row.rank), 0);
 }
 
+/**
+ * The most winners the TV's crown headline names. Past that the names run to three lines at
+ * headline size and push the scoreboard off a stage that cannot scroll (issue #197), so the
+ * headline gives the count and leaves the names to the scoreboard right below it.
+ */
+export const MOST_NAMED_WINNERS = 3;
+
+/** The crown headline the TV shows: `crownCopy`, or the size of the tie once it is too big to name. */
+export function crownBanner(t: Dictionary, names: readonly string[]): string | null {
+  if (names.length > MOST_NAMED_WINNERS) {
+    return format(t.results.crownTie, { count: names.length });
+  }
+  return crownCopy(t, names);
+}
+
 /** "{name} wins the crown!" / "{names} share the crown!", or null when nobody won. */
 export function crownCopy(t: Dictionary, names: readonly string[]): string | null {
   if (names.length === 0) return null;

@@ -100,6 +100,25 @@ describe("TvLobby", () => {
     expect(screen.getAllByText("Open seat").length).toBe(5);
   });
 
+  it("lets a one-word name at the length limit break inside its tile", () => {
+    // happy-dom lays nothing out, so this holds the style that keeps "MMMMMMMMMMMM" inside a
+    // ~210px tile of an eight-seat lobby; e2e/layout measures the real width (issue #196).
+    render(
+      <LocaleProvider>
+        <TvLobby
+          view={makeHostView({
+            players: [makePlayer({ id: "p1", name: "MMMMMMMMMMMM", isVip: true })],
+          })}
+        />
+      </LocaleProvider>,
+    );
+    const tileName = screen
+      .getAllByText("MMMMMMMMMMMM")
+      .find((el) => el.closest(".opg-marker") === null);
+    expect(tileName?.style.overflowWrap).toBe("anywhere");
+    expect(tileName?.style.maxWidth).toBe("100%");
+  });
+
   it("counts the phones still needed before any game can start", () => {
     const priya = makePlayer({ id: "p1", name: "Priya", isVip: true });
     const sam = makePlayer({ id: "p2", name: "Sam" });

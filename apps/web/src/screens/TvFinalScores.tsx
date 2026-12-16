@@ -40,6 +40,7 @@ import { countAwardsShown, FinaleAnnouncer } from "./FinaleAnnouncer";
 import { PointArrow, TvPage } from "./shared";
 import {
   FINALE_TIMING,
+  crownBanner,
   crownCopy,
   finaleBeats,
   participantIds,
@@ -49,6 +50,9 @@ import {
 import type { RankedPlayer } from "./finale-timeline";
 
 const FALLBACK_CLOCK: ServerClock = { now: () => Date.now() };
+
+/** Names are single words up to 12 letters: they break inside a word before leaving their box. */
+const WRAPPING_TEXT = { maxWidth: "100%", overflowWrap: "anywhere" } as const;
 
 function formatScore(score: number): string {
   return score.toLocaleString("en-US");
@@ -316,11 +320,14 @@ function AwardCard({
     award.playerIds.map((id) => nameOf(players, id, t.common.someone)),
   );
   return (
-    <FxIn live={live} preset="tapeOn">
+    // Shrinks rather than wraps onto a row of its own: an award eight players tie for would
+    // otherwise take the full width, and three of them the whole stage (issue #197).
+    <FxIn live={live} preset="tapeOn" style={{ flex: "0 1 auto", minWidth: 0 }}>
       <Card
         variant="M"
         tilt={-1}
         style={{
+          height: "100%",
           padding: "18px 22px",
           display: "flex",
           flexDirection: "column",
@@ -341,8 +348,8 @@ function AwardCard({
           ))}
         </div>
         <Marker size={30}>{copy.title}</Marker>
-        <div style={{ fontSize: 28, fontWeight: 700 }}>{names}</div>
-        <div style={{ fontSize: 28, color: "var(--opg-ink-secondary)" }}>
+        <div style={{ ...WRAPPING_TEXT, fontSize: 28, fontWeight: 700 }}>{names}</div>
+        <div style={{ ...WRAPPING_TEXT, fontSize: 28, color: "var(--opg-ink-secondary)" }}>
           {copy.detail}
         </div>
       </Card>
@@ -382,12 +389,47 @@ function AwardStrip({
     })
     .filter((card) => card !== null);
   if (cards.length === 0) return null;
-  return (
-    <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>{cards}</div>
-  );
+  return <div style={{ display: "flex", gap: 20 }}>{cards}</div>;
 }
 
-/** Small chip per award, title plus names, used in the settled layout's slim strip. */
+/**
+ * The most winners an award chip names. A longer list wraps the slim strip onto rows the settled
+ * layout has no room for (issue #197), so past it the chip shows their faces instead: the
+ * scoreboard right below pairs every face with its name.
+ */
+const MOST_NAMED_IN_CHIP = 2;
+
+function ChipWinners({
+  t,
+  award,
+  players,
+}: {
+  t: Dictionary;
+  award: Award;
+  players: PlayerSummary[];
+}) {
+  if (award.playerIds.length > MOST_NAMED_IN_CHIP) {
+    return (
+      <div style={{ display: "flex", gap: 4 }}>
+        {award.playerIds.map((id) => (
+          <Avatar
+            key={id}
+            id={avatarOf(players, id)}
+            size={36}
+            alt={nameOf(players, id, t.common.someone)}
+          />
+        ))}
+      </div>
+    );
+  }
+  const names = joinNamesAnd(
+    t.common,
+    award.playerIds.map((id) => nameOf(players, id, t.common.someone)),
+  );
+  return <span style={{ fontSize: 28, fontWeight: 700 }}>{names}</span>;
+}
+
+/** Small chip per award, title plus winners, used in the settled layout's slim strip. */
 function AwardChip({
   t,
   award,
@@ -399,10 +441,6 @@ function AwardChip({
   copy: { title: string; detail: string };
   players: PlayerSummary[];
 }) {
-  const names = joinNamesAnd(
-    t.common,
-    award.playerIds.map((id) => nameOf(players, id, t.common.someone)),
-  );
   return (
     <div
       style={{
@@ -416,7 +454,7 @@ function AwardChip({
       }}
     >
       <Marker size={28}>{copy.title}</Marker>
-      <span style={{ fontSize: 28, fontWeight: 700 }}>{names}</span>
+      <ChipWinners t={t} award={award} players={players} />
     </div>
   );
 }
@@ -479,7 +517,11 @@ function SettledBanner({
         ))}
       </div>
       <Crown size={48} style={{ transform: "rotate(-8deg)" }} />
-      {crownLine ? <Marker level={1} size={40}>{crownLine}</Marker> : null}
+      {crownLine ? (
+        <Marker level={1} size={40} style={{ ...WRAPPING_TEXT, minWidth: 0 }}>
+          {crownLine}
+        </Marker>
+      ) : null}
     </div>
   );
 }
@@ -585,7 +627,8 @@ function CrownReveal({
         position: "relative",
       }}
     >
-      <div style={{ display: "flex", gap: 24 }}>
+      {/* The crowns hang 50px above the avatars; the margin keeps them off the award cards. */}
+      <div style={{ display: "flex", gap: 24, marginTop: 50 }}>
         {winners.map((row) => (
           <div key={row.id} style={{ position: "relative" }}>
             <FxIn
@@ -608,7 +651,11 @@ function CrownReveal({
           </div>
         ))}
       </div>
-      {crownLine ? <Marker level={1} size={56}>{crownLine}</Marker> : null}
+      {crownLine ? (
+        <Marker level={1} size={56} style={{ ...WRAPPING_TEXT, textAlign: "center" }}>
+          {crownLine}
+        </Marker>
+      ) : null}
       <Confetti live={stage.crownLive} surface="tv" />
     </div>
   );
@@ -650,7 +697,10 @@ interface FinaleBodyProps {
   view: HostRoomView;
   ranked: RankedPlayer[];
   winners: readonly PlayerId[];
+  /** Read aloud by the announcer: every winner by name. */
   crownLine: string | null;
+  /** Drawn on the stage: `crownBanner`, which stops naming winners past a few. */
+  crownHeadline: string | null;
   stage: Stage;
   awards: readonly Award[];
   gameId: string;
@@ -661,11 +711,11 @@ function CeremonyLayout({
   t,
   view,
   ranked,
-  crownLine,
+  crownHeadline,
   stage,
   awards,
   gameId,
-}: Omit<FinaleBodyProps, "winners">) {
+}: Omit<FinaleBodyProps, "winners" | "crownLine">) {
   return (
     <div
       style={{
@@ -708,7 +758,7 @@ function CeremonyLayout({
         stage={stage}
         ranked={ranked}
         players={view.players}
-        crownLine={crownLine}
+        crownLine={crownHeadline}
       />
     </div>
   );
@@ -720,11 +770,11 @@ function SettledLayout({
   view,
   ranked,
   winners,
-  crownLine,
+  crownHeadline,
   stage,
   awards,
   gameId,
-}: FinaleBodyProps) {
+}: Omit<FinaleBodyProps, "crownLine">) {
   return (
     <FxIn
       live={stage.settleLive}
@@ -741,7 +791,7 @@ function SettledLayout({
         t={t}
         ranked={ranked}
         players={view.players}
-        crownLine={crownLine}
+        crownLine={crownHeadline}
       />
       <SlimAwardStrip awards={awards} gameId={gameId} players={view.players} />
       <ScoresList t={t} ranked={ranked} players={view.players} winners={winners} />
@@ -864,9 +914,8 @@ export function TvFinalScores({
     return <NotCompletedView t={t} view={view} ranked={ranked} />;
 
   const gameName = gameNameFor(t, view, gameIdOf(result));
-  const crownLine = crownCopy(
-    t,
-    winnerIdsOf(result).map((id) => nameOf(view.players, id, t.common.someone)),
+  const winnerNames = winnerIdsOf(result).map((id) =>
+    nameOf(view.players, id, t.common.someone),
   );
 
   return (
@@ -882,7 +931,8 @@ export function TvFinalScores({
         view={view}
         ranked={ranked}
         winners={winnerIdsOf(result)}
-        crownLine={crownLine}
+        crownLine={crownCopy(t, winnerNames)}
+        crownHeadline={crownBanner(t, winnerNames)}
         stage={stage}
         awards={awards}
         gameId={result.gameId}

@@ -49,16 +49,22 @@ function ignore(): void {
   // Intentionally empty — see above.
 }
 
-/** Eight players, the room ceiling, each named at NAME_MAX_LENGTH (12 characters). */
+/**
+ * Eight players, the room ceiling, each named at NAME_MAX_LENGTH (12 characters). Most are one
+ * unbroken word, the widest letters there are and a real Hebrew name among them: a name with a
+ * space wraps at the space and never shows a box too narrow for one word (issue #196). The
+ * widest sits fourth, the end of the TV lobby's first row, so a name that spills out of its tile
+ * crosses the screen edge — right in English, left in Hebrew — where the layout suite sees it.
+ */
 const STRESS_NAMES = [
-  "Wilhelmina A",
-  "Wilhelmina B",
-  "Wilhelmina C",
-  "Wilhelmina D",
+  "WWWWWWWWWWWW",
+  "אלכסנדרהגדול",
+  "ZZZZ ZZZZZZZ",
+  "MMMMMMMMMMMM",
   "Wilhelmina E",
-  "Wilhelmina F",
-  "Wilhelmina G",
-  "Wilhelmina H",
+  "Bartholomews",
+  "חיים-יוסף כה",
+  "Maximilianus",
 ];
 
 const STRESS_AVATARS: AvatarId[] = [
@@ -633,6 +639,66 @@ function TvFinalScoresWorstScreen() {
   return <TvFinalScores view={view} clock={clockAt(SERVER_NOW + 40_000)} />;
 }
 
+/**
+ * The crown stage just before the crown: the 3rd and 2nd place reveals stacked under three
+ * award cards, with long names. awardCount 3 puts crown-intro at 11000ms and "second" 5000ms
+ * after it; +200ms lands inside its live window.
+ */
+function TvFinalScoresRanksScreen() {
+  const result = makeResultWithAwards({
+    finishedAt: SERVER_NOW,
+    scores: Object.fromEntries(
+      STRESS_NAMES.map((_, index) => [`stress-${index}`, 100 - index * 10]),
+    ),
+    winnerIds: ["stress-0"],
+    awards: [
+      { id: "word-thief", playerIds: ["stress-1"], value: 4 },
+      { id: "master-of-disguise", playerIds: ["stress-2"], value: 2 },
+      { id: "sharpest-eye", playerIds: ["stress-3"], value: 5 },
+    ],
+  });
+  const view = makeHostView({ players: stressPlayers(), games: ALL_GAMES, lastResult: result });
+  return <TvFinalScores view={view} clock={clockAt(SERVER_NOW + 11_000 + 5_000 + 200)} />;
+}
+
+/**
+ * Everyone scored the same, so all eight share the crown and every award: the longest headline
+ * and the longest award rows the finale can draw (issue #197). Sketch Phone's driver ends games
+ * exactly like this.
+ */
+function allTiedResult() {
+  const everyone = STRESS_NAMES.map((_, index) => `stress-${index}`);
+  return makeTiedResult({
+    gameId: "sketch-phone",
+    finishedAt: SERVER_NOW,
+    scores: Object.fromEntries(everyone.map((id) => [id, 300])),
+    winnerIds: everyone,
+    awards: [
+      { id: "favourite", playerIds: everyone, value: 3 },
+      { id: "sharpest-pencil", playerIds: everyone, value: 2 },
+      { id: "wordsmith", playerIds: everyone, value: 1 },
+    ],
+  });
+}
+
+function TvFinalScoresAllTiedScreen() {
+  const view = makeHostView({
+    players: stressPlayers(),
+    games: ALL_GAMES,
+    lastResult: allTiedResult(),
+  });
+  return <TvFinalScores view={view} clock={clockAt(SERVER_NOW + 40_000)} />;
+}
+
+function TvFinalScoresAllTiedCrownScreen() {
+  const view = makeHostView({
+    players: stressPlayers(),
+    games: ALL_GAMES,
+    lastResult: allTiedResult(),
+  });
+  return <TvFinalScores view={view} clock={clockAt(SERVER_NOW + CROWN_LIVE_ELAPSED_MS)} />;
+}
+
 /** Sketch Phone's own awards, so its three names and every plural form of `people` render. */
 function TvFinalScoresSketchPhoneScreen() {
   const players = [
@@ -706,6 +772,9 @@ const APP_SCREEN_COMPONENTS = {
   "tv-final-scores": TvFinalScoresScreen,
   "tv-final-scores-worst": TvFinalScoresWorstScreen,
   "tv-final-scores-sketch-phone": TvFinalScoresSketchPhoneScreen,
+  "tv-final-scores-ranks": TvFinalScoresRanksScreen,
+  "tv-final-scores-all-tied": TvFinalScoresAllTiedScreen,
+  "tv-final-scores-all-tied-crown": TvFinalScoresAllTiedCrownScreen,
   "tv-credits": TvCreditsScreen,
   "tv-reconnecting": TvReconnectingScreen,
 } satisfies Record<string, () => JSX.Element>;
