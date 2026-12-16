@@ -11,6 +11,7 @@ import {
   galleryEntries,
   isDoneDrawing,
   nextValidDrawing,
+  plannedRoundsOf,
   nonArtistIds,
   normalizeTitle,
   pointsFor,
@@ -186,6 +187,23 @@ describe("candidateOrder and nextValidDrawing", () => {
   it("returns null once the queue is exhausted", () => {
     const state = stateWithDrawings({ "a:0": drawing({ doodle: emptyDoodle() }) }, ["a:0"]);
     expect(nextValidDrawing(state)).toBeNull();
+  });
+
+  it("plannedRoundsOf counts started rounds plus showable drawings still ahead, skipping blank and kicked slots", () => {
+    const valid = () => drawing({ doodle: { v: 1, s: [stroke(2)] } });
+    const state = stateWithDrawings(
+      { "a:0": valid(), "b:0": drawing({ doodle: emptyDoodle() }), "c:0": undefined, "a:1": valid(), "b:1": valid() },
+      ["a:0", "b:0", "c:0", "a:1", "b:1", "c:1"],
+    );
+    expect(plannedRoundsOf(state)).toBe(3);
+    expect(plannedRoundsOf({ ...state, queuePos: 1, shownCount: 1 })).toBe(3);
+    expect(plannedRoundsOf({ ...state, queuePos: 4, shownCount: 2 })).toBe(3);
+  });
+
+  it("plannedRoundsOf is capped at TITLED_MAX", () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `p${i}:0`);
+    const drawings = Object.fromEntries(ids.map((id) => [id, drawing({ doodle: { v: 1, s: [stroke(2)] } })]));
+    expect(plannedRoundsOf(stateWithDrawings(drawings, ids))).toBe(10);
   });
 });
 

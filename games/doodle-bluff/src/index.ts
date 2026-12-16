@@ -17,6 +17,7 @@ import {
   isDoneDrawing,
   nextValidDrawing,
   nonArtistIds,
+  plannedRoundsOf,
   pointsFor,
   removeDrawing,
   roundRecordOf,
@@ -35,7 +36,6 @@ import {
   DRAW_MS,
   GALLERY_MS,
   REVEAL_MS,
-  shownCount as shownCountOf,
   TITLE_MS,
   TITLED_MAX,
   VOTE_MS,
@@ -214,19 +214,18 @@ function applyDoodleDone(state: DoodleState, playerId: PlayerId, drawingId: stri
 
 function endDraw(state: DoodleState, ctx: Ctx): DoodleState {
   const queueOrder = candidateOrder(ctx.rng.shuffle(state.playerIds));
-  const plannedRounds = shownCountOf(state.playerIds.length);
-  return startNextRound({ ...state, queueOrder, queuePos: 0, shownCount: 0, plannedRounds }, ctx);
+  return startNextRound({ ...state, queueOrder, queuePos: 0, shownCount: 0 }, ctx);
 }
 
 // ---------- Round selection ----------
 
 function startRound(state: DoodleState, found: { drawingId: string; queuePos: number }, ctx: Ctx): DoodleState {
+  const advanced = { ...state, queuePos: found.queuePos, shownCount: state.shownCount + 1 };
   return {
-    ...state,
+    ...advanced,
     phase: "title",
     currentDrawingId: found.drawingId,
-    queuePos: found.queuePos,
-    shownCount: state.shownCount + 1,
+    plannedRounds: plannedRoundsOf(advanced),
     titles: {},
     titleErrors: {},
     options: null,
@@ -449,6 +448,7 @@ export function onPlayerRemoved(state: DoodleState, playerId: PlayerId, ctx: Ctx
   if (state.phase === "vote") {
     next = { ...next, options: anonymizeAuthor(next.options, playerId), votes: withoutKey(next.votes, playerId) };
   }
+  if (state.phase !== "draw") next = { ...next, plannedRounds: plannedRoundsOf(next) };
   return advanceIfReady(next, ctx);
 }
 

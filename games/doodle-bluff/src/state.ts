@@ -131,7 +131,10 @@ export interface DoodleState {
   queuePos: number;
   /** How many rounds have been started (title/vote/reveal), capped at TITLED_MAX. */
   shownCount: number;
-  /** shownCount(playerIds.length) at the moment `draw` ended; a display estimate only. */
+  /**
+   * The rounds the room will play: started rounds plus showable drawings still queued, capped at
+   * TITLED_MAX (rules.ts, plannedRoundsOf). Recounted at each round start and after a kick.
+   */
   plannedRounds: number;
   currentDrawingId: string | null;
   /** authorId -> accepted title, for the drawing currently on stage. */
