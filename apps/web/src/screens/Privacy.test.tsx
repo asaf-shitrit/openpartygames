@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { LocaleProvider } from "@opg/i18n";
 import { GITHUB_URL } from "../links";
-import { Privacy } from "./Privacy";
+import { PhonePrivacy, Privacy } from "./Privacy";
 
 function setup() {
   render(
@@ -43,5 +43,21 @@ describe("Privacy", () => {
     expect(screen.getByText("שאלות או תיקונים")).toBeTruthy();
     expect(screen.getByRole("link", { name: "קוד פתוח ב-GitHub" })).toBeTruthy();
     expect(screen.queryByText("No account, no profile")).toBeNull();
+  });
+});
+
+describe("PhonePrivacy", () => {
+  it("lists every point in one phone column with the GitHub link", () => {
+    const { container } = render(
+      <LocaleProvider>
+        <PhonePrivacy />
+      </LocaleProvider>,
+    );
+    expect(container.querySelector(".opg-grid-phone")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Privacy" })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(6);
+    expect(screen.getByText("Questions or fixes")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Open source on GitHub" });
+    expect(link.getAttribute("href")).toBe(GITHUB_URL);
   });
 });

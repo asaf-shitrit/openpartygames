@@ -1,4 +1,4 @@
-// design/TVCredits.dc.html — route /credits.
+// design/TVCredits.dc.html — route /credits, on the stage; PhoneCredits is its phone layout.
 import { useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import {
@@ -10,6 +10,7 @@ import {
   TvHeader,
 } from "@opg/ui";
 import type { AudioCredit, AudioLicense, MusicCredit } from "@opg/ui";
+import { PhoneInfoPage } from "./PhoneInfoPage";
 import { TvPage } from "./shared";
 
 export interface SoundCreditLine {
@@ -107,6 +108,12 @@ function buildCards(t: Dictionary): CreditCard[] {
       tilt: 0.5,
     },
   ];
+}
+
+/** The phone layout: the same cards in one column, at phone type sizes. */
+export function PhoneCredits() {
+  const { t } = useLocale();
+  return <PhoneInfoPage heading={t.status.creditsHeading} cards={buildCards(t)} />;
 }
 
 export function TvCredits() {

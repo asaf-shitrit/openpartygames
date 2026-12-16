@@ -124,7 +124,7 @@ interface AppScreenSpec {
 /**
  * Every screen the app shell owns, rather than a game: the join flow, the avatar picker, the
  * lobby and its VIP controls, results, reconnecting/kicked, and the TV shell (landing, lobby,
- * game picker, final scores, full-tonight, credits, reconnecting overlay). None of these were
+ * game picker, final scores, full-tonight, credits, privacy, reconnecting overlay). None of these were
  * ever reached by the layout suite before — a preview fixture only ever covered a game's own
  * Host/Phone screens — so this is where that gap closes.
  */
@@ -245,6 +245,9 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     surface: "host",
   },
   { appId: "tv-credits", label: "TV: credits", surface: "host" },
+  { appId: "credits", label: "Phone: credits", surface: "phone" },
+  { appId: "tv-privacy", label: "TV: privacy", surface: "host" },
+  { appId: "privacy", label: "Phone: privacy", surface: "phone" },
   { appId: "tv-reconnecting", label: "TV: reconnecting overlay", surface: "host" },
 ];
 

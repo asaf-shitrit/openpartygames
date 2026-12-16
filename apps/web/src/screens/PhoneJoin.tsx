@@ -15,6 +15,7 @@ import { useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { ApiError, getRoomInfo } from "../api";
 import { LanguagePicker } from "../LanguagePicker";
+import { PhoneBrandHeader } from "./PhoneBrandHeader";
 
 export interface PhoneJoinProps {
   initialCode?: string;
@@ -30,43 +31,6 @@ export interface PhoneJoinProps {
    */
   errorHint?: string;
   onJoin: (code: string, name: string) => void;
-}
-
-function BrandHeader({ t }: { t: Dictionary }) {
-  return (
-    <div
-      style={{
-        alignSelf: "flex-start",
-        position: "relative",
-        padding: "0 6px",
-        maxWidth: "100%",
-      }}
-    >
-      <div
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          insetInline: 0,
-          bottom: 3,
-          height: 12,
-          background: "var(--opg-highlight)",
-          borderRadius: 4,
-          transform: "rotate(-1deg)",
-        }}
-      />
-      <div
-        className="opg-marker"
-        style={{
-          position: "relative",
-          fontSize: 24,
-          lineHeight: 1.2,
-          overflowWrap: "anywhere",
-        }}
-      >
-        {t.join.brand}
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -86,7 +50,7 @@ function ScreenHeader({ t }: { t: Dictionary }) {
         columnGap: 12,
       }}
     >
-      <BrandHeader t={t} />
+      <PhoneBrandHeader brand={t.join.brand} />
       <LanguagePicker t={t} />
     </div>
   );

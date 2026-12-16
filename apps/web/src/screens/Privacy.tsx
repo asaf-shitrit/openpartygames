@@ -1,8 +1,10 @@
-// /privacy — short, plain-language privacy page (TV-style).
+// /privacy — short, plain-language privacy page: TV cards on the stage, one column on a phone.
 import { useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { GITHUB_URL } from "../links";
 import { Card, Highlight, Marker, TvHeader } from "@opg/ui";
+import { PhoneInfoPage } from "./PhoneInfoPage";
+import type { InfoCard } from "./PhoneInfoPage";
 import { TvPage } from "./shared";
 
 type PrivacyCopy = Dictionary["privacy"];
@@ -21,6 +23,21 @@ const POINTS: readonly PrivacyPoint[] = [
   { title: "rateLimitsTitle", body: "rateLimitsBody" },
   { title: "questionsTitle", body: "questionsBody", link: true },
 ];
+
+/** The privacy points as phone cards, the questions card carrying the GitHub link. */
+export function privacyCards(t: Dictionary): InfoCard[] {
+  const link = { href: GITHUB_URL, label: t.landing.openSourceOnGitHub };
+  return POINTS.map((point) => ({
+    title: t.privacy[point.title],
+    lines: [t.privacy[point.body]],
+    link: point.link ? link : undefined,
+  }));
+}
+
+export function PhonePrivacy() {
+  const { t } = useLocale();
+  return <PhoneInfoPage heading={t.landing.privacy} cards={privacyCards(t)} />;
+}
 
 export function Privacy() {
   const { t } = useLocale();

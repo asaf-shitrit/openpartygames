@@ -34,7 +34,8 @@ import { PhoneResults } from "../screens/PhoneResults";
 import { PhoneStarting } from "../screens/PhoneStarting";
 import { PhoneVipControls } from "../screens/PhoneVipControls";
 import { PhoneWaiting } from "../screens/PhoneWaiting";
-import { TvCredits } from "../screens/TvCredits";
+import { PhonePrivacy, Privacy } from "../screens/Privacy";
+import { PhoneCredits, TvCredits } from "../screens/TvCredits";
 import { TvFinalScores } from "../screens/TvFinalScores";
 import { TvFullTonight } from "../screens/TvFullTonight";
 import { TvGamePicker } from "../screens/TvGamePicker";
@@ -658,6 +659,18 @@ function TvCreditsScreen() {
   return <TvCredits />;
 }
 
+function PhoneCreditsScreen() {
+  return <PhoneCredits />;
+}
+
+function TvPrivacyScreen() {
+  return <Privacy />;
+}
+
+function PhonePrivacyScreen() {
+  return <PhonePrivacy />;
+}
+
 function TvReconnectingScreen() {
   // The real app always shows this over the running host stage (HostApp.tsx), never alone —
   // mirror that here, both so the fixture isn't near-empty and so an overlap between the
@@ -707,6 +720,9 @@ const APP_SCREEN_COMPONENTS = {
   "tv-final-scores-worst": TvFinalScoresWorstScreen,
   "tv-final-scores-sketch-phone": TvFinalScoresSketchPhoneScreen,
   "tv-credits": TvCreditsScreen,
+  credits: PhoneCreditsScreen,
+  "tv-privacy": TvPrivacyScreen,
+  privacy: PhonePrivacyScreen,
   "tv-reconnecting": TvReconnectingScreen,
 } satisfies Record<string, () => JSX.Element>;
 
