@@ -42,6 +42,12 @@ import type {
 import { createRng, restoreRng } from "./rng";
 
 export const VIP_GRACE_MS = 60_000;
+/**
+ * How long a disconnected player still counts as "just stepped away" when the VIP starts a
+ * game. Anyone gone longer sits the game out as waiting for the next one, instead of being
+ * dealt in as a ghost that every phase then has to wait out.
+ */
+export const STALE_SEAT_MS = 60_000;
 const MAX_TICK_ITERATIONS = 50;
 
 /** What the VIP is told when a start is abandoned. */
@@ -887,8 +893,9 @@ class RoomImpl implements RoomCore {
       return;
     }
     const key = playerNameKey(name);
-    if (this.players.some((p) => playerNameKey(p.name) === key)) {
-      this.fail(out, "name-taken", "That name is taken.");
+    const holder = this.players.find((p) => playerNameKey(p.name) === key);
+    if (holder) {
+      this.claimSeat(holder, now, out);
       return;
     }
     if (this.players.length >= MAX_PLAYERS) {
@@ -911,6 +918,47 @@ class RoomImpl implements RoomCore {
     out.changed = true;
     this.ensureVip(now, out);
     this.syncEmpty(now, out);
+  }
+
+  /**
+   * Someone typed the name of a seat that already exists. A player who switched devices has
+   * lost their token, so the name is all they have: an empty seat that holds no game secrets
+   * is handed to them under a fresh token, keeping its crowns and avatar. A seat with a live
+   * socket is never taken over, and neither is one dealt into the running game, whose view
+   * would carry that player's secrets. The old device's token stops working.
+   */
+  private claimSeat(seat: PlayerRecord, now: number, out: Out): void {
+    if (seat.connected || this.dealtIn(seat.id)) {
+      this.fail(out, "name-taken", "That name is taken.");
+      return;
+    }
+    if (this.locked) {
+      this.fail(out, "room-locked", "This room is locked.");
+      return;
+    }
+    seat.token = this.newToken();
+    seat.connected = true;
+    seat.disconnectedAt = null;
+    out.reply.push({
+      t: "welcome",
+      role: "player",
+      playerId: seat.id,
+      token: seat.token,
+    });
+    out.changed = true;
+    this.ensureVip(now, out);
+    this.syncEmpty(now, out);
+  }
+
+  /** Whether this player is part of the game that is starting or running. */
+  private dealtIn(playerId: PlayerId): boolean {
+    if (this.phase === "starting") {
+      return this.pending?.playerIds.includes(playerId) === true;
+    }
+    if (this.phase === "in-game") {
+      return this.game?.playerIds.includes(playerId) === true;
+    }
+    return false;
   }
 
   private newPlayerRecord(name: string): PlayerRecord {
@@ -1165,7 +1213,9 @@ class RoomImpl implements RoomCore {
     }
     // Game players are every non-waiting player at this moment, including one who is
     // briefly disconnected (their seat and reconnect token survive). The connected
-    // count above is what gates whether the game may start.
+    // count above is what gates whether the game may start. Someone gone for longer
+    // than STALE_SEAT_MS sits this game out rather than leaving a ghost seat in it.
+    this.benchStaleSeats(now);
     this.phase = "starting";
     this.pending = {
       gameId: def.id,
@@ -1176,6 +1226,18 @@ class RoomImpl implements RoomCore {
     };
     out.effects.push({ type: "load-content", kind: def.contentKind, packIds });
     out.changed = true;
+  }
+
+  /** Marks everyone disconnected for longer than STALE_SEAT_MS as waiting for the next game. */
+  private benchStaleSeats(now: number): void {
+    for (const p of this.players) {
+      if (this.isStale(p, now)) p.waitingForNextGame = true;
+    }
+  }
+
+  private isStale(p: PlayerRecord, now: number): boolean {
+    if (p.connected || p.disconnectedAt === null) return false;
+    return now - p.disconnectedAt >= STALE_SEAT_MS;
   }
 
   private onSkipPhase(caller: Caller, now: number, out: Out): void {

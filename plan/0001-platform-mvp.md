@@ -46,6 +46,8 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
   - With a `token` matching a player: rejoin. Same id, score and seat; mark connected; reply `welcome` with the same token.
   - Otherwise a new player. `cleanPlayerName` → `name-invalid`; case-insensitive duplicate → `name-taken`; 8 players → `room-full`; locked → `room-locked`. Id and token come from `newToken()`. The new player gets the first free avatar automatically.
   - Joining during `starting`/`in-game` sets `waitingForNextGame: true`; they are not in the running game.
+  - A name matching a seat with no connected socket that is not dealt into the starting or running game reclaims that seat (same id, crowns and avatar) under a fresh token, so a player who switched devices gets back in; the old token stops working. A connected seat, or one in the running game, still answers `name-taken`; a locked room answers `room-locked`.
+- **Start:** a player disconnected for `STALE_SEAT_MS` (60s) or longer when the VIP starts is not dealt in; they are marked `waitingForNextGame` and play the next game.
 - **Avatars:** `set-avatar` taken by someone else → `avatar-taken`.
 - **VIP:** the first player to join. If the VIP is kicked, or disconnected for more than 60 seconds (checked by `tick`; include it in `nextDeadline`), VIP passes to the earliest-joined connected player.
 - **VIP-only messages** (anyone else → `not-vip`):
