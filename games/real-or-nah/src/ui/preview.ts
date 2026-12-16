@@ -20,6 +20,7 @@ import {
   type RonPlayerView,
   type RonReveal,
 } from "../types";
+import { ROOMY_TEXT_LIMIT } from "./vote-layout";
 
 const SERVER_NOW = 1735689600000;
 const WRITE_DEADLINE = SERVER_NOW + 38000;
@@ -681,6 +682,30 @@ const stressHostVoteUnbroken: RonHostView = {
   pointsThisFact: null,
 };
 
+/**
+ * One lie short of the above: eight cards, two rows of four at the design's size if the lies
+ * were short. These are not, so the cards still go five to a row.
+ */
+const stressHostVoteUnbrokenEight: RonHostView = {
+  ...stressHostVoteUnbroken,
+  options: STRESS_UNBROKEN_OPTIONS.slice(1),
+};
+
+/**
+ * The tallest two rows of four the design's size is asked to hold: eight cards, seven of them
+ * the longest lie that still gets it (ROOMY_TEXT_LIMIT), in the widest letters, unbroken.
+ */
+const stressHostVoteUnbrokenRoomy: RonHostView = {
+  ...stressHostVoteUnbroken,
+  options: [
+    ...STRESS_UNBROKEN_LIES.slice(1).map((lie, index) => ({
+      id: `u${index + 2}`,
+      text: lie.slice(0, ROOMY_TEXT_LIMIT),
+    })),
+    { id: "t1", text: STRESS_ANSWER },
+  ],
+};
+
 const stressHostVote: RonHostView = {
   ...STRESS_HOST_BASE,
   phase: "vote",
@@ -1056,6 +1081,18 @@ export const realOrNahPreviews: Array<{
     surface: "host",
     view: stressHostVoteUnbroken,
     room: hostRoom(stressHostVoteUnbroken, VOTE_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, vote (7 unbroken 40-char lies)",
+    surface: "host",
+    view: stressHostVoteUnbrokenEight,
+    room: hostRoom(stressHostVoteUnbrokenEight, VOTE_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, vote (7 unbroken 24-char lies, design-size cards)",
+    surface: "host",
+    view: stressHostVoteUnbrokenRoomy,
+    room: hostRoom(stressHostVoteUnbrokenRoomy, VOTE_DEADLINE, null, STRESS_PLAYERS),
   },
   {
     label: "Host: worst case, reveal (40-char lie, 13-char answer, 8 long names)",

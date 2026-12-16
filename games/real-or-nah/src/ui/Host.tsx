@@ -329,7 +329,7 @@ function LieTile({
 function VotePhase({ view, deadline, timerStartedAt, clock }: Omit<PhaseProps, "room">) {
   const { t } = useLocale();
   const options = view.options ?? [];
-  const density = voteCardDensity(options.length);
+  const density = voteCardDensity(options.map((option) => option.text));
   useMusic("tension");
   return (
     <>

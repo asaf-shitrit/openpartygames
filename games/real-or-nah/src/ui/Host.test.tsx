@@ -95,8 +95,8 @@ describe("Host vote phase", () => {
   });
 
   // happy-dom measures nothing, so the overflow itself is e2e/layout's to catch (this preview
-  // ran three lies 400px off the stage). This pins what lets a card hold such a lie at all: a
-  // flex item that can shrink below its longest word, and that breaks mid-word when it does.
+  // ran its lies about 570px past the stage's edge). This pins what lets a card hold such a lie
+  // at all: a flex item that can shrink below its longest word, and that breaks mid-word.
   it("lets a lie with no spaces break inside its card", () => {
     const label = "Host: worst case, vote (8 unbroken 40-char lies)";
     const { view } = hostSample(label);
@@ -114,6 +114,19 @@ describe("Host vote phase", () => {
     const card = screen.getByText("laser pointer").parentElement;
     expect(card?.style.width).toBe("336px");
     expect(card?.style.fontSize).toBe("32px");
+  });
+
+  it("goes five to a row for eight cards when the second row holds long lies", () => {
+    renderHost("Host: worst case, vote (7 unbroken 40-char lies)");
+    const card = screen.getByText("laser pointer").parentElement;
+    expect(card?.style.width).toBe("336px");
+  });
+
+  it("keeps the design's cards for eight lies short enough to fit two rows of four", () => {
+    renderHost("Host: worst case, vote (7 unbroken 24-char lies, design-size cards)");
+    const card = screen.getByText("laser pointer").parentElement;
+    expect(card?.style.width).toBe("420px");
+    expect(card?.style.fontSize).toBe("44px");
   });
 });
 
