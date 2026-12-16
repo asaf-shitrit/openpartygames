@@ -177,8 +177,8 @@ function startClues(state: ImposterState, ctx: Ctx): ImposterState {
     doneSpeakerIds: [],
     turnStartedAt: ctx.now,
     // The table sets the pace: no countdown is shown, and a turn normally ends on "I'm done",
-    // a VIP skip, or the speaker disconnecting (see onPlayersChanged). The deadline is only a
-    // backstop for a tap that never lands — see CLUE_STALL_MS.
+    // a VIP skip, or the speaker staying disconnected past a short grace (see onPlayersChanged).
+    // The deadline is otherwise only a backstop for a tap that never lands — see CLUE_STALL_MS.
     deadline: ctx.now + CLUE_STALL_MS,
   };
 }
@@ -615,10 +615,24 @@ export function onPlayerRemoved(
 }
 
 /**
- * A locked phone or a backgrounded tab must not hold the room. If the current speaker just
- * disconnected, their turn passes the same way a timeout used to. During the vote, once
- * only disconnected players are left to vote, the deadline is pulled in to a short grace.
- * Anyone else's connection flipping, or a reconnect, is a no-op here: findSpeaker already
+ * The clue turn's grace clock. A speaker whose phone drops mid-turn (people talk while giving
+ * a clue, the phone idles, the OS locks it) keeps the turn for LEFT_PLAYER_GRACE_MS: the
+ * deadline is pulled in, and when it fires the turn passes as a stall would. If they are back
+ * before then, the turn's own backstop deadline comes back with them.
+ */
+function graceClueTurn(state: ImposterState, ctx: Ctx): ImposterState {
+  const speaker = state.clueOrder[state.clueIndex];
+  if (speaker === undefined) return state;
+  return ctx.connectedIds.includes(speaker)
+    ? restoreDeadline(state, ctx.now)
+    : pullInDeadline(state, ctx.now);
+}
+
+/**
+ * A locked phone or a backgrounded tab must not hold the room, nor lose its turn to a blink.
+ * If the current speaker disconnects, their turn ends after a short grace unless they return.
+ * During the vote, once only disconnected players are left to vote, the deadline is pulled in
+ * to the same grace. Anyone else's connection flipping is a no-op here: findSpeaker already
  * skips disconnected players once their turn comes up.
  */
 export function onPlayersChanged(state: ImposterState, ctx: Ctx): ImposterState {
@@ -628,9 +642,7 @@ export function onPlayersChanged(state: ImposterState, ctx: Ctx): ImposterState 
       ? pullInDeadline(state, ctx.now)
       : restoreDeadline(state, ctx.now);
   if (state.phase !== "clues") return state;
-  const speaker = state.clueOrder[state.clueIndex];
-  if (speaker === undefined || ctx.connectedIds.includes(speaker)) return state;
-  return advanceSpeaker(state, ctx);
+  return graceClueTurn(state, ctx);
 }
 
 export function isOver(state: ImposterState): boolean {

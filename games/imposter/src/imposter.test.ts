@@ -670,22 +670,28 @@ describe("turn order and actions", () => {
 });
 
 describe("onPlayersChanged", () => {
-  it("advances past the current speaker when they disconnect", () => {
+  it("gives a speaker who disconnects a short grace, then passes the turn", () => {
     const c = makeCtx({ n: 4, seed: 40 });
     const clues = onDeadline(setup(c), c);
     const speaker = requiredSpeaker(clues);
     const stillConnected = clues.playerIds.filter((id) => id !== speaker);
-    const dc = withCtx(c, { connectedIds: stillConnected });
+    const dc = withCtx(c, { now: BASE_NOW + 5000, connectedIds: stillConnected });
 
-    const after = onPlayersChanged(clues, dc);
-    expect(after).not.toBe(clues);
+    const held = onPlayersChanged(clues, dc);
+    expect(held.phase).toBe("clues");
+    expect(currentSpeaker(held)).toBe(speaker);
+    expect(held.doneSpeakerIds).not.toContain(speaker);
+    expect(held.deadline).toBe(BASE_NOW + 5000 + LEFT_PLAYER_GRACE_MS);
+    expect(onPlayersChanged(held, withCtx(dc, { now: BASE_NOW + 6000 }))).toBe(held);
+
+    const after = onDeadline(held, withCtx(dc, { now: held.deadline ?? 0 }));
     expect(after.phase).toBe("clues");
     expect(after.doneSpeakerIds).toContain(speaker);
     expect(currentSpeaker(after)).not.toBe(speaker);
     expect(stillConnected).toContain(currentSpeaker(after));
   });
 
-  it("ends the clue phase when the last connected speaker disconnects", () => {
+  it("ends the clue phase when the last connected speaker's grace runs out", () => {
     const c = makeCtx({ n: 4, seed: 41 });
     const base = setup(c);
     // Only two of the four players are connected, so clues visits just them.
@@ -700,11 +706,10 @@ describe("onPlayersChanged", () => {
     const last = requiredSpeaker(clues);
     expect(connectedTwo).toContain(last);
 
-    const after = onPlayersChanged(
-      clues,
-      withCtx(c, { connectedIds: connectedTwo.filter((id) => id !== last) }),
-    );
-    expect(after.phase).toBe("vote");
+    const gone = withCtx(c, { connectedIds: connectedTwo.filter((id) => id !== last) });
+    const held = onPlayersChanged(clues, gone);
+    expect(held.phase).toBe("clues");
+    expect(onDeadline(held, withCtx(gone, { now: held.deadline ?? 0 })).phase).toBe("vote");
   });
 
   it("does nothing when someone other than the current speaker disconnects or reconnects", () => {
@@ -716,20 +721,46 @@ describe("onPlayersChanged", () => {
       connectedIds: clues.playerIds.filter((id) => id !== bystander),
     });
     expect(onPlayersChanged(clues, dc)).toBe(clues);
+    expect(onPlayersChanged(clues, c)).toBe(clues);
   });
 
-  it("does not rewind or double-advance when the skipped speaker reconnects", () => {
+  it("gives the turn back, with its own backstop, to a speaker who returns inside the grace", () => {
     const c = makeCtx({ n: 4, seed: 43 });
     const clues = onDeadline(setup(c), c);
     const speaker = requiredSpeaker(clues);
     const withoutSpeaker = clues.playerIds.filter((id) => id !== speaker);
-    const advanced = onPlayersChanged(
+    const held = onPlayersChanged(
       clues,
-      withCtx(c, { connectedIds: withoutSpeaker }),
+      withCtx(c, { now: BASE_NOW + 1000, connectedIds: withoutSpeaker }),
     );
+    expect(held.deadline).toBe(BASE_NOW + 1000 + LEFT_PLAYER_GRACE_MS);
+
+    const back = withCtx(c, { now: BASE_NOW + 4000 });
+    const returned = onPlayersChanged(held, back);
+    expect(currentSpeaker(returned)).toBe(speaker);
+    expect(returned.deadline).toBe(clues.deadline);
+    expect(onPlayersChanged(returned, back)).toBe(returned);
+
+    const done = onAction(returned, speaker, { type: "done" }, back);
+    expect(done.doneSpeakerIds).toContain(speaker);
+    expect(currentSpeaker(done)).not.toBe(speaker);
+  });
+
+  it("does not rewind or double-advance when a speaker returns after the grace passed the turn", () => {
+    const c = makeCtx({ n: 4, seed: 43 });
+    const clues = onDeadline(setup(c), c);
+    const speaker = requiredSpeaker(clues);
+    const gone = withCtx(c, {
+      connectedIds: clues.playerIds.filter((id) => id !== speaker),
+    });
+    const held = onPlayersChanged(clues, gone);
+    const advanced = onDeadline(held, withCtx(gone, { now: held.deadline ?? 0 }));
     expect(currentSpeaker(advanced)).not.toBe(speaker);
 
-    const reconnected = onPlayersChanged(advanced, c);
+    const reconnected = onPlayersChanged(
+      advanced,
+      withCtx(c, { now: (held.deadline ?? 0) + 1000 }),
+    );
     expect(reconnected).toBe(advanced);
   });
 

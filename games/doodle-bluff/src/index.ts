@@ -1,7 +1,7 @@
 // Doodle Bluff: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 // The write -> vote -> reveal spine is real-or-nah's, almost unchanged (plan/0003-doodle-bluff.md);
 // what's new is the draw phase up front, the chunked stroke submit, and the artist's own score.
-import { emptyDoodle, pullInDeadline } from "@opg/sdk";
+import { emptyDoodle, pullInDeadline, restoreDeadline } from "@opg/sdk";
 import type { DrawingPrompt, DrawingPromptContent, GameContext, GameDefinition, Rng } from "@opg/sdk";
 import type { PlayerId } from "@opg/protocol";
 import { doodleBluffAwards } from "./awards";
@@ -159,14 +159,22 @@ function allConnectedDrawingsDone(state: DoodleState, ctx: Ctx): boolean {
 }
 
 /**
+ * The draw phase's grace clock: pulled in to LEFT_PLAYER_GRACE_MS while only disconnected
+ * drawers are missing, and given back when a drawer who is not done is connected again.
+ */
+function graceDraw(state: DoodleState, ctx: Ctx): DoodleState {
+  return allConnectedDrawingsDone(state, ctx) ? pullInDeadline(state, ctx.now) : restoreDeadline(state, ctx.now);
+}
+
+/**
  * Ends the draw phase once every drawer is done. When only disconnected drawers are missing
  * it pulls the deadline in to LEFT_PLAYER_GRACE_MS instead (a phone that blinks off keeps its
- * drawing, and can still finish it if it comes back in time).
+ * drawing, and can still finish it if it comes back in time, with the rest of the timer).
  */
 function settleDraw(state: DoodleState, ctx: Ctx): DoodleState {
   if (state.phase !== "draw") return state;
   if (state.playerIds.length > 0 && state.playerIds.every((id) => isDoneDrawing(state, id))) return endDraw(state, ctx);
-  return allConnectedDrawingsDone(state, ctx) ? pullInDeadline(state, ctx.now) : state;
+  return graceDraw(state, ctx);
 }
 
 function applyStrokes(
@@ -333,6 +341,11 @@ function roundPlayers(state: DoodleState, ctx: Ctx): { others: PlayerId[]; conne
   return connected.length === 0 ? null : { others, connected };
 }
 
+/** The title or vote's grace clock, as {@link graceDraw} is the draw phase's. */
+function graceRound(state: DoodleState, connected: readonly PlayerId[], ctx: Ctx): DoodleState {
+  return connected.every((id) => isDone(state, id)) ? pullInDeadline(state, ctx.now) : restoreDeadline(state, ctx.now);
+}
+
 function closeRound(state: DoodleState, ctx: Ctx): DoodleState {
   return state.phase === "title" ? startVote(state, ctx) : startReveal(state, ctx);
 }
@@ -347,7 +360,7 @@ function settleRound(state: DoodleState, ctx: Ctx): DoodleState {
   const round = roundPlayers(state, ctx);
   if (round === null) return state;
   if (round.others.every((id) => isDone(state, id))) return closeRound(state, ctx);
-  return round.connected.every((id) => isDone(state, id)) ? pullInDeadline(state, ctx.now) : state;
+  return graceRound(state, round.connected, ctx);
 }
 
 function applyVote(state: DoodleState, playerId: PlayerId, optionId: string, ctx: Ctx): DoodleState {
@@ -425,12 +438,14 @@ function advanceIfReady(state: DoodleState, ctx: Ctx): DoodleState {
   return settleRound(state, ctx);
 }
 
-/** A connection flip can leave only absent players to act: start the grace clock. */
+/**
+ * A connection flip can leave only absent players to act: start the grace clock. A player who
+ * comes back before it runs out gets the rest of the phase's original timer back.
+ */
 export function onPlayersChanged(state: DoodleState, ctx: Ctx): DoodleState {
-  if (state.phase === "draw") return allConnectedDrawingsDone(state, ctx) ? pullInDeadline(state, ctx.now) : state;
+  if (state.phase === "draw") return graceDraw(state, ctx);
   const round = roundPlayers(state, ctx);
-  if (round === null || !round.connected.every((id) => isDone(state, id))) return state;
-  return pullInDeadline(state, ctx.now);
+  return round === null ? state : graceRound(state, round.connected, ctx);
 }
 
 export function onPlayerRemoved(state: DoodleState, playerId: PlayerId, ctx: Ctx): DoodleState {
