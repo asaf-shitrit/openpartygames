@@ -145,6 +145,12 @@ export interface RoomViewBase {
   serverNow: number;
   /** False in a no-TV room: every player carries the shared stage on their own phone. */
   sharedScreen: boolean;
+  /**
+   * True while a host screen (`/host/<CODE>`) is connected. A game that plays on a shared
+   * screen starts only while one is, so its stage has somewhere to show. This is not the
+   * room's mode: that is `sharedScreen`, which never follows this flag.
+   */
+  hostConnected: boolean;
   /** Which packs this room draws from; set at creation from the creator's locale. */
   contentLanguage: ContentLanguage;
 }

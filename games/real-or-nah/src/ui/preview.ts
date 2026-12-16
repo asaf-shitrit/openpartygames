@@ -446,6 +446,7 @@ function commonRoom(
   return {
     code: "BKTZ",
     sharedScreen: true,
+    hostConnected: true,
     phase: "in-game" as const,
     lobbyScreen: "join" as const,
     players,

@@ -423,6 +423,41 @@ describe("PhoneVipControls", () => {
     ).toBeTruthy();
   });
 
+  it("says it is waiting when the shared screen is on but nothing has opened the room", () => {
+    setup({ sharedScreen: true, hostConnected: false });
+    expect(
+      screen.getByText("Waiting for the shared screen to open this room."),
+    ).toBeTruthy();
+    expect(screen.queryByText("A shared screen is on for this room.")).toBeNull();
+  });
+
+  it("disables start until the shared screen is open, whatever the game", () => {
+    setup({
+      games: [makeGame({ id: "real-or-nah", name: "Real or Nah", noTv: false })],
+      selectedGameId: "real-or-nah",
+      sharedScreen: true,
+      hostConnected: false,
+    });
+    expect(
+      screen.getByRole("button", { name: /start real or nah/i }),
+    ).toHaveProperty("disabled", true);
+    expect(
+      screen.getByText("Real or Nah starts once the shared screen is open."),
+    ).toBeTruthy();
+  });
+
+  it("enables start once the shared screen is open", () => {
+    setup({
+      games: [makeGame({ id: "real-or-nah", name: "Real or Nah", noTv: false })],
+      selectedGameId: "real-or-nah",
+      sharedScreen: true,
+      hostConnected: true,
+    });
+    expect(
+      screen.getByRole("button", { name: /start real or nah/i }),
+    ).toHaveProperty("disabled", false);
+  });
+
   it("spells out the room code as the hero in a no-TV room", () => {
     setup({ sharedScreen: false, code: "BKTZ" });
     expect(screen.getByText("Your room code")).toBeTruthy();

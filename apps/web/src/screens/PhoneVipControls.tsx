@@ -140,18 +140,37 @@ interface DisabledCheck {
   t: Dictionary;
   selectedGame: GameSummary | null;
   sharedScreen: boolean;
+  hostConnected: boolean;
   playerCount: number;
   packCount: number;
   /** Every pack the room could turn on for this game, enabled or not. */
   packTotal: number;
 }
 
-function startDisabledReason(check: DisabledCheck): string | undefined {
-  const { t, selectedGame, sharedScreen, playerCount, packCount, packTotal } = check;
-  if (!selectedGame) return t.picker.pickGameFirst;
-  if (isBlocked(selectedGame, sharedScreen)) {
-    return format(t.picker.gameNeedsSharedScreen, { game: selectedGame.name });
+/**
+ * Why the room's screen setup cannot run this game yet. A shared-screen room draws the stage on
+ * the host screen alone, so with none open a start would play to nobody; the server refuses it
+ * too (RoomCore.requireStartableMode).
+ */
+function screenReason(
+  t: Dictionary,
+  game: GameSummary,
+  check: Pick<DisabledCheck, "sharedScreen" | "hostConnected">,
+): string | undefined {
+  if (isBlocked(game, check.sharedScreen)) {
+    return format(t.picker.gameNeedsSharedScreen, { game: game.name });
   }
+  if (check.sharedScreen && !check.hostConnected) {
+    return format(t.picker.gameWaitsForSharedScreen, { game: game.name });
+  }
+  return undefined;
+}
+
+function startDisabledReason(check: DisabledCheck): string | undefined {
+  const { t, selectedGame, playerCount, packCount, packTotal } = check;
+  if (!selectedGame) return t.picker.pickGameFirst;
+  const screen = screenReason(t, selectedGame, check);
+  if (screen) return screen;
   // Turning a pack on cannot help here: the room's language has none to turn on.
   if (!selectedGame.hasContentInLanguage) return t.common.errorNoLanguagePacks;
   if (playerCount < selectedGame.minPlayers) {
@@ -588,9 +607,12 @@ function PackList({
 function sharedScreenHint(
   t: Dictionary,
   sharedScreen: boolean,
+  hostConnected: boolean,
   blockedNames: string[],
 ): string {
-  if (sharedScreen) return t.picker.sharedScreenOnRoom;
+  if (sharedScreen) {
+    return hostConnected ? t.picker.sharedScreenOnRoom : t.picker.sharedScreenWaiting;
+  }
   if (blockedNames.length === 0) return t.picker.playOnTvLaptop;
   return format(t.picker.playOnTvLaptopAdds, {
     names: joinNamesOr(t.common, blockedNames),
@@ -600,11 +622,13 @@ function sharedScreenHint(
 function SharedScreenToggle({
   t,
   sharedScreen,
+  hostConnected,
   blockedNames,
   onSetSharedScreen,
 }: {
   t: Dictionary;
   sharedScreen: boolean;
+  hostConnected: boolean;
   blockedNames: string[];
   onSetSharedScreen: (value: boolean) => void;
 }) {
@@ -647,7 +671,7 @@ function SharedScreenToggle({
             overflowWrap: "break-word",
           }}
         >
-          {sharedScreenHint(t, shown, blockedNames)}
+          {sharedScreenHint(t, shown, hostConnected, blockedNames)}
         </div>
       </div>
       <Switch
@@ -1147,6 +1171,7 @@ export function PhoneVipControls({
     t,
     selectedGame,
     sharedScreen: view.sharedScreen,
+    hostConnected: view.hostConnected,
     playerCount: readyCount,
     packCount: enabledPacks.length,
     packTotal: view.packs.length,
@@ -1171,6 +1196,7 @@ export function PhoneVipControls({
       <SharedScreenToggle
         t={t}
         sharedScreen={view.sharedScreen}
+        hostConnected={view.hostConnected}
         blockedNames={blockedGameNames}
         onSetSharedScreen={onSetSharedScreen}
       />
