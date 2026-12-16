@@ -281,7 +281,16 @@ function VipNote({
       }}
     >
       <Icon name="monitor" size={30} />
-      <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.35 }}>
+      {/* A one-word name at the length limit breaks inside the word, even at 200% text. */}
+      <div
+        style={{
+          minWidth: 0,
+          fontSize: 20,
+          fontWeight: 700,
+          lineHeight: 1.35,
+          overflowWrap: "anywhere",
+        }}
+      >
         {line}
       </div>
     </StickyNote>

@@ -289,7 +289,14 @@ export function PhoneAvatarPicker({
       <Stamp
         size={20}
         tilt={-4}
-        style={{ alignSelf: "center", borderWidth: 3, padding: "2px 12px" }}
+        // Your own name, up to 12 letters in one word: it breaks rather than leave the phone.
+        style={{
+          alignSelf: "center",
+          maxWidth: "100%",
+          borderWidth: 3,
+          padding: "2px 12px",
+          overflowWrap: "anywhere",
+        }}
       >
         {stamp}
       </Stamp>
