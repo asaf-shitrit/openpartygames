@@ -48,6 +48,22 @@ describe("LetterTiles", () => {
     );
   });
 
+  it("shrinks a long row to fit by default and never wraps", () => {
+    render(<LetterTiles length={40} live={false} size={64} />);
+    const figure = screen.getByRole("figure");
+    expect(figure.style.flexWrap).toBe("nowrap");
+    const tile = figure.querySelector<HTMLElement>("[aria-hidden='true']");
+    expect(tile?.style.width).toBe(`${tileSizeFor(40, 1500, 64)}px`);
+  });
+
+  it("keeps the given size and wraps onto more rows when asked to", () => {
+    render(<LetterTiles length={40} live={false} size={64} wrap />);
+    const figure = screen.getByRole("figure");
+    expect(figure.style.flexWrap).toBe("wrap");
+    const tile = figure.querySelector<HTMLElement>("[aria-hidden='true']");
+    expect(tile?.style.width).toBe("64px");
+  });
+
   it("labels blank tiles with the length by default", () => {
     render(<LetterTiles length={7} live={false} />);
     expect(screen.getByLabelText("7 letters")).toBeTruthy();

@@ -148,10 +148,33 @@ function StampContent({ correct }: { correct: boolean }) {
 const HERO_TILE_MAX_WIDTH = 1000;
 const HERO_TILE_SIZE = 110;
 const COMPACT_TILE_SIZE = 64;
+/** The smallest tile whose letter still clears the 28px TV text floor (glyphs are 0.62 of it). */
+const MIN_TV_TILE_SIZE = 48;
 const HERO_STAMP_SIZE = 88;
 const COMPACT_STAMP_SIZE = 56;
 const HERO_NAME_SIZE = 64;
 const COMPACT_NAME_SIZE = 40;
+
+const HERO_TILES_STYLE: CSSProperties = {
+  maxWidth: HERO_TILE_MAX_WIDTH,
+  justifyContent: "center",
+};
+
+/** The hero tile size: as large as one row allows, but never below the TV text floor. */
+export function heroTileSize(letters: number): number {
+  return Math.max(
+    MIN_TV_TILE_SIZE,
+    tileSizeFor(letters, HERO_TILE_MAX_WIDTH, HERO_TILE_SIZE),
+  );
+}
+
+/** Past this many letters the compact row wraps anyway, so smaller tiles keep it to fewer rows. */
+const COMPACT_ROOMY_MAX = 12;
+
+/** The compact tile size: full size for a usual guess, the TV floor for a long one. */
+export function compactTileSize(letters: number): number {
+  return letters > COMPACT_ROOMY_MAX ? MIN_TV_TILE_SIZE : COMPACT_TILE_SIZE;
+}
 
 function GuessLine({
   view,
@@ -170,14 +193,16 @@ function GuessLine({
   const imposter = nameOf(t, players, view.imposterId);
   const guess = view.guess ?? "";
   const guessLetters = Array.from(guess).length;
-  const tileSize = hero
-    ? tileSizeFor(guessLetters, HERO_TILE_MAX_WIDTH, HERO_TILE_SIZE)
-    : COMPACT_TILE_SIZE;
+  const tileSize = hero ? heroTileSize(guessLetters) : compactTileSize(guessLetters);
+  // A long guess wraps onto more rows rather than shrinking past legibility or running under
+  // Standings; in the compact row the tiles drop below the label once they no longer fit
+  // beside it (issue #198).
   return (
     <div
       style={{
         display: "flex",
         flexDirection: hero ? "column" : "row",
+        flexWrap: "wrap",
         alignItems: "center",
         gap: hero ? 20 : 22,
       }}
@@ -191,7 +216,9 @@ function GuessLine({
         revealed={lettersRevealed(beats, moment)}
         live={moment.live}
         size={tileSize}
+        wrap
         label={lettersLabel(t, guessLetters, lettersRevealed(beats, moment))}
+        style={hero ? HERO_TILES_STYLE : undefined}
       />
     </div>
   );
@@ -230,7 +257,8 @@ function VerdictStamp({
 }
 
 /** Height of the guess + verdict slot while it is the hero, so the tiles and stamp sit centred
- * in a steady box as they land. Only the hero holds it: the word line and points card appear
+ * in a steady box as they land. A minimum, so a guess long enough to wrap onto a third row of
+ * tiles grows the box rather than spilling out of it. Only the hero holds it: the word line and points card appear
  * with the switch to compact, so nothing sits beneath the slot while it is fixed, and a fixed
  * compact slot would leave an empty band above "The word was" (issue #93). */
 const GUESS_VERDICT_HEIGHT = 360;
@@ -255,7 +283,7 @@ function GuessAndVerdict({
     <div
       data-testid="guess-verdict"
       style={{
-        height: hero ? GUESS_VERDICT_HEIGHT : undefined,
+        minHeight: hero ? GUESS_VERDICT_HEIGHT : undefined,
         display: "flex",
         flexDirection: "column",
         justifyContent: hero ? "center" : "flex-start",
@@ -586,6 +614,22 @@ function RankBadge({ delta }: { delta: number }) {
   );
 }
 
+interface StandingsDensity {
+  rowHeight: number;
+  avatar: number;
+  gap: number;
+}
+
+const ROOMY_STANDINGS: StandingsDensity = { rowHeight: 80, avatar: 64, gap: 8 };
+const DENSE_STANDINGS: StandingsDensity = { rowHeight: 64, avatar: 52, gap: 2 };
+/** Past this many rows the roomy list pushes the next-word note below 1080px (issue #198). */
+const ROOMY_STANDINGS_MAX = 6;
+
+/** Tighter rows for a full room, so Standings and the countdown under it both fit the stage. */
+export function standingsDensity(rows: number): StandingsDensity {
+  return rows > ROOMY_STANDINGS_MAX ? DENSE_STANDINGS : ROOMY_STANDINGS;
+}
+
 function StandingsRow({
   id,
   index,
@@ -594,6 +638,7 @@ function StandingsRow({
   stage,
   prevTotal,
   rankDelta,
+  density,
   registerRef,
 }: {
   id: PlayerId;
@@ -603,21 +648,36 @@ function StandingsRow({
   stage: Stage;
   prevTotal: number;
   rankDelta: number;
+  density: StandingsDensity;
   registerRef: (el: HTMLElement | null) => void;
 }) {
   const { t } = useLocale();
   return (
     <div
       ref={registerRef}
-      style={{ display: "flex", alignItems: "center", gap: 18, height: 80 }}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 18,
+        minHeight: density.rowHeight,
+      }}
     >
       <div style={{ width: 36, fontSize: 32, ...SECONDARY }}>{index + 1}</div>
       <Avatar
         id={avatarOf(players, id)}
-        size={64}
+        size={density.avatar}
         alt={avatarLabel(t, players, id)}
       />
-      <div style={{ flexGrow: 1, fontSize: 36, fontWeight: 700 }}>
+      <div
+        style={{
+          flexGrow: 1,
+          minWidth: 0,
+          overflowWrap: "anywhere",
+          fontSize: 36,
+          fontWeight: 700,
+          lineHeight: 1.15,
+        }}
+      >
         {nameOf(t, players, id)}
       </div>
       {stage.reorder && rankDelta > 0 ? <RankBadge delta={rankDelta} /> : null}
@@ -670,6 +730,7 @@ function StandingsCard({
   );
   const flip = useFlipList(order);
   const { t } = useLocale();
+  const density = standingsDensity(order.length);
   return (
     <Card
       variant="Malt"
@@ -679,7 +740,7 @@ function StandingsCard({
         padding: "36px 40px 34px",
         display: "flex",
         flexDirection: "column",
-        gap: 8,
+        gap: density.gap,
       }}
     >
       <Marker size={56} level={2} style={{ marginBottom: 8 }}>
@@ -695,6 +756,7 @@ function StandingsCard({
           stage={stage}
           prevTotal={previous[id] ?? 0}
           rankDelta={ranks[id] ?? 0}
+          density={density}
           registerRef={flip.register(id)}
         />
       ))}

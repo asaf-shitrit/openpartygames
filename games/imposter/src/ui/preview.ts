@@ -720,6 +720,32 @@ const stressHostRevealWrong: ImposterHostView = {
   caught: false,
 };
 
+/**
+ * The result from #198: a full room, the imposter named with twelve of the widest letter, and
+ * a guess at `MAX_GUESS_LENGTH`. Eight standings rows used to push the next-word countdown
+ * below 1080px, and the 40-tile guess ran under Standings and off the right edge.
+ */
+export const STRESS_GUESS = "definitely-not-the-word-anyone-picked-ok";
+const STRESS_IMPOSTER = "stress-1";
+const STRESS_RESULT_PLAYERS: PlayerSummary[] = STRESS_PLAYERS.map((each) =>
+  each.id === STRESS_IMPOSTER ? { ...each, name: "WWWWWWWWWWWW" } : each,
+);
+const STRESS_CREW = STRESS_IDS.filter((id) => id !== STRESS_IMPOSTER);
+
+const stressHostResult: ImposterHostView = {
+  ...stressHostRevealWrong,
+  phase: "result",
+  tally: { [STRESS_IMPOSTER]: STRESS_CREW },
+  imposterId: STRESS_IMPOSTER,
+  caught: true,
+  crewWord: STRESS_TEXT,
+  guess: STRESS_GUESS,
+  guessCorrect: false,
+  pointsThisWord: Object.fromEntries(
+    STRESS_IDS.map((id) => [id, id === STRESS_IMPOSTER ? 0 : 500]),
+  ),
+};
+
 /** The screen from #24: the imposter reading a long decoy word on their own turn. */
 const stressPhoneImposterTurn: ImposterPlayerView = {
   ...phoneYourTurn,
@@ -1095,6 +1121,12 @@ export const imposterPreviews: Array<{
     surface: "host",
     view: stressHostRevealWrong,
     room: hostRoom(stressHostRevealWrong, REVEAL_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, result (8 players, 40-letter guess)",
+    surface: "host",
+    view: stressHostResult,
+    room: hostRoom(stressHostResult, RESULT_PREVIEW_DEADLINE, null, STRESS_RESULT_PLAYERS),
   },
 ];
 
