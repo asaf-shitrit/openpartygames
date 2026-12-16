@@ -251,6 +251,20 @@ describe("lie validation", () => {
     }
   });
 
+  it("rejects the Hebrew truth or an alternate with the article ה in front", () => {
+    const ctx = makeCtx({
+      content: {
+        kind: "facts",
+        items: [fact("article", "כלב", ["כלבלב"], ["חתול", "סוס", "פרה"])],
+      },
+    });
+    for (const text of ["הכלב", "הכלבלב"]) {
+      const next = lie(setup(ctx), "p1", text, ctx);
+      expect(`${text}: ${next.lieErrors.p1}`).toBe(`${text}: truth`);
+    }
+    expect(lie(setup(ctx), "p1", "החתול", ctx).lieErrors.p1).toBeUndefined();
+  });
+
   it("treats the same Hebrew lie with and without niqqud as a duplicate", () => {
     const ctx = makeCtx();
     let state = setup(ctx);

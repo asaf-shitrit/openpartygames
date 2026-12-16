@@ -28,3 +28,28 @@ export function normalizeAnswer(text: string): string {
     .replace(/^(?:an?|the)\s+/, "")
     .trim();
 }
+
+/** Hebrew's definite article, attached to the front of the word: "הכלב" is "the dog". */
+const HEBREW_ARTICLE = "ה";
+/** The shortest word the article may sit on: a lone letter after ה is no word. */
+const MIN_BARE_LENGTH = 2;
+
+/**
+ * True when `withArticle` is `bare` with Hebrew's article in front, attached ("הכלב") or
+ * after a hyphen ("ה-NBA", normalized to "ה nba"). Both sides are already normalized.
+ */
+function hasHebrewArticle(withArticle: string, bare: string): boolean {
+  if (bare.length < MIN_BARE_LENGTH) return false;
+  return withArticle === HEBREW_ARTICLE + bare || withArticle === `${HEBREW_ARTICLE} ${bare}`;
+}
+
+/**
+ * The one answer comparison: equal once normalized, or equal but for Hebrew's attached
+ * article on either side ("הכלב" and "כלב"), which normalizeAnswer cannot drop the way it
+ * drops "the" because so many words begin with ה ("הר", "הודו").
+ */
+export function answersMatch(a: string, b: string): boolean {
+  const left = normalizeAnswer(a);
+  const right = normalizeAnswer(b);
+  return left === right || hasHebrewArticle(left, right) || hasHebrewArticle(right, left);
+}

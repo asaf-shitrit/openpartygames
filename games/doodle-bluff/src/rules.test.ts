@@ -115,6 +115,11 @@ describe("titleErrorOf", () => {
     expect(titleErrorOf(prompt, {}, "p1", "A Cat Riding A Skateboard")).toBe("truth");
   });
 
+  it("rejects the Hebrew prompt with the article ה in front as the truth (#195)", () => {
+    expect(titleErrorOf("דוד שמש על הגג", {}, "p1", "הדוד שמש על הגג")).toBe("truth");
+    expect(titleErrorOf("הר געש", {}, "p1", "הר געש פעיל")).toBeNull();
+  });
+
   it("accepts different emoji-only titles because they normalize to empty", () => {
     const existing = { p2: "🐸" };
     expect(titleErrorOf(prompt, existing, "p1", "🦄")).toBeNull();
