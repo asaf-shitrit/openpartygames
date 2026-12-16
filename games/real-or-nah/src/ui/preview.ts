@@ -10,6 +10,7 @@ import type { Fact } from "@opg/sdk";
 import type { PreviewMoment } from "@opg/ui";
 import { RON_REVEAL, revealDurationMs } from "../reveal-plan";
 import {
+  LIE_MAX_LENGTH,
   planLiesOf,
   RON_MINUTES,
   type RonFooledLie,
@@ -654,6 +655,32 @@ const STRESS_HOST_OPTIONS: RonHostOption[] = [
   { id: "o4", text: "cane toads" },
 ];
 
+/**
+ * Lies at LIE_MAX_LENGTH with no spaces at all: a kid holding one key down, or a pasted URL.
+ * A long sentence wraps between its words; these have nowhere to break, so each card has to
+ * break them mid-word. The widest letters the body face has, so nothing is wider. Eight of
+ * them, every player's, is the tallest the vote grid gets.
+ */
+const STRESS_UNBROKEN_LIES = ["W", "M", "Q", "W", "M", "Q", "W", "M"].map((letter) =>
+  letter.repeat(LIE_MAX_LENGTH),
+);
+
+const STRESS_UNBROKEN_OPTIONS: RonHostOption[] = [
+  ...STRESS_UNBROKEN_LIES.map((text, index) => ({ id: `u${index + 1}`, text })),
+  { id: "t1", text: STRESS_ANSWER },
+];
+
+const stressHostVoteUnbroken: RonHostView = {
+  ...STRESS_HOST_BASE,
+  phase: "vote",
+  submittedIds: STRESS_IDS,
+  votedIds: STRESS_IDS.slice(0, 3),
+  totals: STRESS_TOTALS,
+  options: STRESS_UNBROKEN_OPTIONS,
+  reveal: null,
+  pointsThisFact: null,
+};
+
 const stressHostVote: RonHostView = {
   ...STRESS_HOST_BASE,
   phase: "vote",
@@ -1023,6 +1050,12 @@ export const realOrNahPreviews: Array<{
     surface: "host",
     view: stressHostVote,
     room: hostRoom(stressHostVote, VOTE_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, vote (8 unbroken 40-char lies)",
+    surface: "host",
+    view: stressHostVoteUnbroken,
+    room: hostRoom(stressHostVoteUnbroken, VOTE_DEADLINE, null, STRESS_PLAYERS),
   },
   {
     label: "Host: worst case, reveal (40-char lie, 13-char answer, 8 long names)",
