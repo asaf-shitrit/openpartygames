@@ -14,6 +14,7 @@ import {
 import { useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { ApiError, getRoomInfo } from "../api";
+import { roomCodeFromInput } from "../room-code-input";
 import { LanguagePicker } from "../LanguagePicker";
 
 export interface PhoneJoinProps {
@@ -162,7 +163,8 @@ function CodeField({
           autoComplete="off"
           autoCapitalize="characters"
           inputMode="text"
-          maxLength={ROOM_CODE_LENGTH}
+          // No maxLength: the browser would cut a paste to four characters before
+          // roomCodeFromInput sees it, so " BBXR" became "BBX" and an invite link "HTTP".
           aria-label={t.join.roomCodeLabel}
           style={{
             position: "absolute",
@@ -362,11 +364,7 @@ export function PhoneJoin({
   const { t } = useLocale();
 
   const setCodeInput = (value: string) => {
-    const letters = value
-      .toUpperCase()
-      .replace(/[^A-Z]/g, "")
-      .slice(0, ROOM_CODE_LENGTH);
-    setCode(letters);
+    setCode(roomCodeFromInput(value));
     setLocalError(null);
   };
 

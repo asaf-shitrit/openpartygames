@@ -14,6 +14,11 @@ describe("matchRoute", () => {
     expect(matchRoute("/BKTZ")).toEqual({ kind: "player", code: "BKTZ" });
   });
 
+  it("maps a lower-case room code to the player app with the code normalized", () => {
+    expect(matchRoute("/bbxr")).toEqual({ kind: "player", code: "BBXR" });
+    expect(matchRoute("/BbXr/")).toEqual({ kind: "player", code: "BBXR" });
+  });
+
   it("maps /host/<code> to the host app and normalizes the code", () => {
     expect(matchRoute("/host/bktz")).toEqual({ kind: "host", code: "BKTZ" });
   });
