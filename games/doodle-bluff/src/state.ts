@@ -4,7 +4,14 @@
 // with, so the rules validate exactly what a phone can send.
 import { z, type ZodType } from "zod";
 import type { PlayerId } from "@opg/protocol";
-import { doodleSchema, MAX_STROKES_PER_DOODLE, strokeSchema, type Doodle, type Stroke } from "@opg/sdk";
+import {
+  doodleSchema,
+  MAX_STROKES_PER_DOODLE,
+  strokeSchema,
+  type Doodle,
+  type GraceRestore,
+  type Stroke,
+} from "@opg/sdk";
 
 // ---------- Timing constants ----------
 
@@ -151,6 +158,11 @@ export interface DoodleState {
   finished: boolean;
   /** Epoch ms of the current phase timeout; null once finished. */
   deadline: number | null;
+  /**
+   * Set by a grace pull-in so a returning player gets the original deadline back. Absent
+   * otherwise and on older saves.
+   */
+  graceRestore?: GraceRestore | undefined;
   history: DoodleRoundRecord[];
 }
 

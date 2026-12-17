@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DrawingPromptContent, GameContext, Stroke } from "@opg/sdk";
-import { createRng } from "@opg/sdk";
+import { createRng, LEFT_PLAYER_GRACE_MS } from "@opg/sdk";
 import { onAction, onDeadline, onPlayerRemoved, setup, sketchPhone } from "./index";
 import { canWork, chainLinks, chainOwner, currentChain, myLinkOf, votableLinks, withoutKey } from "./rules";
 import {
@@ -472,6 +472,69 @@ describe("kicks and connections", () => {
     expect(pushed.phase).toBe("vote");
     expect(pushed.deadline).toBeLessThan(before);
     expect(onDeadline(pushed, { ...ctx, now: (pushed.deadline ?? 0) + 1 }).phase).toBe("favourite");
+  });
+});
+
+/** Runs the game's connection hook, which Sketch Phone always defines. */
+function changed(state: SketchState, ctx: GameContext<DrawingPromptContent>): SketchState {
+  const next = sketchPhone.onPlayersChanged?.(state, ctx);
+  if (next === undefined) throw new Error("expected onPlayersChanged");
+  return next;
+}
+
+function wordsFrom(state: SketchState, ctx: GameContext<DrawingPromptContent>, ids: string[]): SketchState {
+  let next = state;
+  for (const id of ids) next = onAction(next, id, { type: "words", text: `words from ${id}` }, ctx);
+  return next;
+}
+
+describe("a phone that blinks off and back", () => {
+  it("gives a returning writer the rest of the write timer, not the grace", () => {
+    const ctx = makeCtx(4);
+    const state = wordsFrom(setup(ctx), ctx, ["p2", "p3", "p4"]);
+    const pulled = changed(state, { ...ctx, now: NOW + 5000, connectedIds: ["p2", "p3", "p4"] });
+    expect(pulled.deadline).toBe(NOW + 5000 + LEFT_PLAYER_GRACE_MS);
+    const back = changed(pulled, { ...ctx, now: NOW + 7600 });
+    expect(back.phase).toBe("write");
+    expect(back.deadline).toBe(NOW + WRITE_MS);
+    expect(changed(back, { ...ctx, now: NOW + 8000 })).toBe(back);
+  });
+
+  it("gives the timer back when the grace started while the writer was already away", () => {
+    const ctx = makeCtx(4);
+    const away = { ...ctx, connectedIds: ["p2", "p3", "p4"] };
+    const pulled = wordsFrom(setup(ctx), away, ["p2", "p3", "p4"]);
+    expect(pulled.deadline).toBe(NOW + LEFT_PLAYER_GRACE_MS);
+    const back = changed(pulled, { ...ctx, now: NOW + 3000 });
+    expect(back.deadline).toBe(NOW + WRITE_MS);
+  });
+
+  it("keeps the grace for a writer who returns after the round's own timer ran out", () => {
+    const ctx = makeCtx(4);
+    const state = wordsFrom(setup(ctx), ctx, ["p2", "p3", "p4"]);
+    const late = NOW + WRITE_MS - 3000;
+    const pulled = changed(state, { ...ctx, now: late, connectedIds: ["p2", "p3", "p4"] });
+    expect(pulled).toBe(state);
+    expect(changed(pulled, { ...ctx, now: late + 1000 })).toBe(pulled);
+  });
+
+  it("gives a returning voter the rest of the vote timer", () => {
+    const ctx = makeCtx(3);
+    let state = setup(ctx);
+    state = fillRound(state, ctx);
+    state = fillRound(state, ctx);
+    state = fillRound(state, ctx);
+    state = playOut(state, ctx, (s) => s.phase === "vote");
+    for (const id of ["p1", "p2"]) {
+      const choice = votableLinks(state, id)[0];
+      if (choice !== undefined) state = onAction(state, id, { type: "vote", linkId: choice.id }, ctx);
+    }
+    const original = state.deadline;
+    const pulled = changed(state, { ...ctx, connectedIds: ["p1", "p2"] });
+    expect(pulled.deadline).toBe(ctx.now + LEFT_PLAYER_GRACE_MS);
+    const back = changed(pulled, { ...ctx, now: ctx.now + 2000 });
+    expect(back.phase).toBe("vote");
+    expect(back.deadline).toBe(original);
   });
 });
 

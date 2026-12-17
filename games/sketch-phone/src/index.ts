@@ -8,6 +8,7 @@
 import {
   chainHeldBy,
   pullInDeadline,
+  restoreDeadline,
   type GameContext,
   type GameDefinition,
   type Rng,
@@ -249,9 +250,18 @@ function nextRound(state: SketchState, ctx: Ctx): SketchState {
   return startRound(handed, ctx, handed.round + 1);
 }
 
+/**
+ * A round's grace clock: pulled in to LEFT_PLAYER_GRACE_MS while only disconnected players
+ * still owe a link, and given back when one of them is connected again, so a phone that
+ * blinks off keeps the rest of the round's timer.
+ */
+function graceRound(state: SketchState, ctx: Ctx): SketchState {
+  return onlyAbsentLeft(state, ctx.connectedIds) ? pullInDeadline(state, ctx.now) : restoreDeadline(state, ctx.now);
+}
+
 function settleRound(state: SketchState, ctx: Ctx): SketchState {
   if (roundComplete(state)) return nextRound(state, ctx);
-  return onlyAbsentLeft(state, ctx.connectedIds) ? pullInDeadline(state, ctx.now) : state;
+  return graceRound(state, ctx);
 }
 
 // ---------- Replay, vote and favourite ----------
@@ -289,7 +299,7 @@ function closeVote(state: SketchState, ctx: Ctx): SketchState {
 function settleVote(state: SketchState, ctx: Ctx): SketchState {
   if (allVoted(state, state.playerIds)) return closeVote(state, ctx);
   const connected = state.playerIds.filter((id) => ctx.connectedIds.includes(id));
-  return allVoted(state, connected) ? pullInDeadline(state, ctx.now) : state;
+  return allVoted(state, connected) ? pullInDeadline(state, ctx.now) : restoreDeadline(state, ctx.now);
 }
 
 /** Records a vote and closes the vote when the room is done. */
@@ -545,7 +555,7 @@ export const sketchPhone: GameDefinition<
   onPlayersChanged(state, ctx) {
     if (state.phase === "vote") return settleVote(state, ctx);
     if (state.phase === "write" || state.phase === "draw" || state.phase === "describe") {
-      return onlyAbsentLeft(state, ctx.connectedIds) ? pullInDeadline(state, ctx.now) : state;
+      return graceRound(state, ctx);
     }
     return state;
   },

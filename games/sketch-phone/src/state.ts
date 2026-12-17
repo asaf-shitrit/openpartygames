@@ -13,6 +13,7 @@ import {
   strokeSchema,
   type ChainStepKind,
   type Doodle,
+  type GraceRestore,
   type Stroke,
 } from "@opg/sdk";
 
@@ -107,6 +108,11 @@ export interface SketchState {
   finished: boolean;
   /** Epoch ms of the current phase timeout; null once finished. */
   deadline: number | null;
+  /**
+   * Set by a grace pull-in so a returning player gets the original deadline back. Absent
+   * otherwise and on older saves.
+   */
+  graceRestore?: GraceRestore | undefined;
 }
 
 export function linkIdOf(chain: number, step: number): string {

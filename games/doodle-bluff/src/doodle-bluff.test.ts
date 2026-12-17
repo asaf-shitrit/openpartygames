@@ -623,6 +623,61 @@ describe("left-player grace", () => {
     expect(next.votes[c]).toBeDefined();
   });
 
+  it("draw: a drawer who blinks off and back gets the rest of the draw timer, not the grace", () => {
+    const ctx = makeCtx({ n: 3 });
+    const state = drawnByTwo(ctx);
+    const pulled = onPlayersChanged(state, { ...ctx, now: BASE_NOW + 4000, connectedIds: ["p1", "p2"] });
+    expect(pulled.deadline).toBe(BASE_NOW + 4000 + LEFT_PLAYER_GRACE_MS);
+    const back = onPlayersChanged(pulled, { ...ctx, now: BASE_NOW + 6000 });
+    expect(back.deadline).toBe(BASE_NOW + DRAW_MS);
+    expect(onPlayersChanged(back, { ...ctx, now: BASE_NOW + 7000 })).toBe(back);
+  });
+
+  it("draw: a drawer who returns after the original timer ran out keeps the grace", () => {
+    const ctx = makeCtx({ n: 3 });
+    const state = drawnByTwo(ctx);
+    const lateNow = BASE_NOW + DRAW_MS - 2000;
+    const pulled = onPlayersChanged(state, { ...ctx, now: lateNow, connectedIds: ["p1", "p2"] });
+    expect(pulled).toBe(state);
+    expect(onPlayersChanged(pulled, { ...ctx, now: BASE_NOW + DRAW_MS - 1000 })).toBe(pulled);
+  });
+
+  it("draw: a connected drawer's done after a return keeps the restored deadline", () => {
+    const away = makeCtx({ n: 3, connected: ["p1", "p2"] });
+    const state = drawnByTwo(away);
+    expect(state.deadline).toBe(BASE_NOW + LEFT_PLAYER_GRACE_MS);
+    const back = { ...away, now: BASE_NOW + 3000, connectedIds: ["p1", "p2", "p3"] };
+    const halfway = finishDrawing(state, back, "p3", 0);
+    expect(halfway.phase).toBe("draw");
+    expect(halfway.deadline).toBe(BASE_NOW + DRAW_MS);
+  });
+
+  it("title: a holdout who blinks off and back gets the rest of the title timer", () => {
+    const { ctx, state, artistId } = titlePhase(4);
+    const [a, b, c] = nonArtists(ctx, artistId);
+    if (a === undefined || b === undefined || c === undefined) throw new Error("need titlers");
+    let next = send(state, ctx, a, { type: "title", text: "from a" });
+    next = send(next, ctx, b, { type: "title", text: "from b" });
+    const pulled = onPlayersChanged(next, { ...ctx, now: BASE_NOW + 4000, connectedIds: [artistId, a, b] });
+    expect(pulled.deadline).toBe(BASE_NOW + 4000 + LEFT_PLAYER_GRACE_MS);
+    const back = onPlayersChanged(pulled, { ...ctx, now: BASE_NOW + 6000 });
+    expect(back.phase).toBe("title");
+    expect(back.deadline).toBe(BASE_NOW + TITLE_MS);
+  });
+
+  it("vote: a holdout who blinks off and back gets the rest of the vote timer", () => {
+    const { ctx, state, artistId } = votePhase(4);
+    const [a, b, c] = nonArtists(ctx, artistId);
+    if (a === undefined || b === undefined || c === undefined) throw new Error("need voters");
+    let next = voteFor(state, ctx, a);
+    next = voteFor(next, ctx, b);
+    const pulled = onPlayersChanged(next, { ...ctx, now: BASE_NOW + 5000, connectedIds: [artistId, a, b] });
+    expect(pulled.deadline).toBe(BASE_NOW + 5000 + LEFT_PLAYER_GRACE_MS);
+    const back = onPlayersChanged(pulled, { ...ctx, now: BASE_NOW + 7000 });
+    expect(back.phase).toBe("vote");
+    expect(back.deadline).toBe(BASE_NOW + VOTE_MS);
+  });
+
   it("ignores connection flips in the reveal", () => {
     const ctx = makeCtx({ n: 3, seed: 3 });
     const titled = titleAsEveryNonArtist(finishAllDrawings(setup(ctx), ctx), ctx);
