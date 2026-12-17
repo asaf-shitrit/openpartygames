@@ -4,8 +4,13 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "@opg/i18n";
 import type { CueId, ServerClock, SoundEngine } from "@opg/ui";
 import { SoundProvider } from "@opg/ui";
-import { HostResult } from "./HostResult";
-import { RESULT_PREVIEW_START, imposterPreviews } from "./preview";
+import {
+  HostResult,
+  compactTileSize,
+  heroTileSize,
+  standingsDensity,
+} from "./HostResult";
+import { RESULT_PREVIEW_START, STRESS_GUESS, imposterPreviews } from "./preview";
 
 afterEach(() => {
   cleanup();
@@ -119,11 +124,11 @@ describe("HostResult, caught, staged from the start", () => {
 
 function slotHeight(container: HTMLElement): string | undefined {
   return container.querySelector<HTMLElement>('[data-testid="guess-verdict"]')
-    ?.style.height;
+    ?.style.minHeight;
 }
 
 describe("HostResult, guess and verdict slot", () => {
-  it("holds a fixed height while the guess is the hero", () => {
+  it("holds a steady minimum height while the guess is the hero", () => {
     vi.useFakeTimers();
     const { rendered } = setup("Host: result caught got it", 3600);
     expect(slotHeight(rendered.container)).toBe("360px");
@@ -262,5 +267,43 @@ describe("HostResult in Hebrew", () => {
     } finally {
       window.localStorage.removeItem("opg:locale");
     }
+  });
+});
+
+const STRESS_RESULT = "Host: worst case, result (8 players, 40-letter guess)";
+
+function tileWidths(container: HTMLElement): string[] {
+  const figure = container.querySelector<HTMLElement>('[data-testid="guess-verdict"] figure');
+  if (figure === null) throw new Error("no guess tiles");
+  expect(figure.style.flexWrap).toBe("wrap");
+  return Array.from(figure.querySelectorAll<HTMLElement>("[aria-hidden='true']")).map(
+    (tile) => tile.style.width,
+  );
+}
+
+describe("HostResult, a long guess in a full room (#198)", () => {
+  it("keeps tiles big enough to read and wraps them instead of running off", () => {
+    expect(heroTileSize(5)).toBe(110);
+    expect(heroTileSize(40)).toBe(48);
+    expect(compactTileSize(5)).toBe(64);
+    expect(compactTileSize(12)).toBe(64);
+    expect(compactTileSize(40)).toBe(48);
+  });
+
+  it("wraps every letter of a 40-letter guess, hero and settled", () => {
+    vi.useFakeTimers();
+    const hero = setup(STRESS_RESULT, 3600);
+    expect(tileWidths(hero.rendered.container)).toHaveLength(STRESS_GUESS.length);
+    expect(new Set(tileWidths(hero.rendered.container))).toEqual(new Set(["48px"]));
+    cleanup();
+    const settled = setup(STRESS_RESULT, 12000);
+    expect(screen.getByText("The word was")).toBeTruthy();
+    expect(new Set(tileWidths(settled.rendered.container))).toEqual(new Set(["48px"]));
+  });
+
+  it("tightens the standings rows past six players", () => {
+    expect(standingsDensity(6).rowHeight).toBe(80);
+    expect(standingsDensity(7).rowHeight).toBeLessThan(80);
+    expect(standingsDensity(8)).toEqual(standingsDensity(7));
   });
 });

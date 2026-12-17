@@ -23,6 +23,11 @@ export interface LetterTilesProps {
   maxWidthPx?: number;
   /** Animate tiles added after mount (pop) and letters revealed after mount (flip in). False renders settled. */
   live: boolean;
+  /**
+   * Wrap onto more rows instead of shrinking: tiles keep `size` and the row breaks wherever its
+   * container ends, so a long guess stays legible. `maxWidthPx` is ignored. Default false.
+   */
+  wrap?: boolean;
   label?: string;
   style?: CSSProperties;
 }
@@ -190,12 +195,13 @@ export function LetterTiles({
   size = DEFAULT_SIZE,
   maxWidthPx = DEFAULT_MAX_WIDTH,
   live,
+  wrap = false,
   label,
   style,
 }: LetterTilesProps) {
   const cappedLength = Math.max(0, Math.min(length, MAX_TILES));
   const cappedRevealed = Math.max(0, Math.min(revealed, cappedLength));
-  const tileSize = tileSizeFor(cappedLength, maxWidthPx, size);
+  const tileSize = wrap ? size : tileSizeFor(cappedLength, maxWidthPx, size);
   const entries = tileEntries(cappedLength, letters, cappedRevealed);
   const mountCounts = useMountCounts(cappedLength, cappedRevealed, live);
   const accessibleLabel = tilesLabel(
@@ -210,6 +216,7 @@ export function LetterTiles({
       dir={directionOf(letters)}
       style={{
         display: "flex",
+        flexWrap: wrap ? "wrap" : "nowrap",
         gap: Math.round(tileSize * TILE_GAP_RATIO),
         margin: 0,
         ...style,
