@@ -18,6 +18,7 @@ import {
   POINTS_PER_FOUND,
   POINTS_TRUTH,
   TITLE_MAX_LENGTH,
+  TITLED_MAX,
   type DoodleFooledTitle,
   type DoodleGalleryEntry,
   type DoodleOption,
@@ -124,6 +125,16 @@ export function nextValidDrawing(state: DoodleState): { drawingId: string; queue
     if (isValidDrawing(state.drawings[id])) return { drawingId: id, queuePos: i + 1 };
   }
   return null;
+}
+
+/**
+ * How many rounds the room will actually play: the rounds already started plus every showable
+ * drawing still ahead in the queue, capped at TITLED_MAX. Blank or dropped slots are not counted,
+ * so "Drawing X of Y" never promises a drawing that will not come (#189).
+ */
+export function plannedRoundsOf(state: DoodleState): number {
+  const ahead = state.queueOrder.slice(state.queuePos).filter((id) => isValidDrawing(state.drawings[id])).length;
+  return Math.min(state.shownCount + ahead, TITLED_MAX);
 }
 
 // ---------- Removing a player ----------

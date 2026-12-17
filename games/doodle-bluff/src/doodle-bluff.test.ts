@@ -339,6 +339,31 @@ describe("draw phase: ending", () => {
     // Every candidate in the queue is a ":1" drawing (the only valid ones), all showable.
     expect(afterDeadline.currentDrawingId).toMatch(/:1$/);
   });
+
+  it("counts only the drawings that will be played when a player draws nothing (#189)", () => {
+    const ctx = makeCtx({ n: 3, seed: 3 });
+    let state = setup(ctx);
+    for (const id of ["p2", "p3"]) {
+      state = finishDrawing(state, ctx, id, 0);
+      state = finishDrawing(state, ctx, id, 1);
+    }
+    state = onDeadline(state, { ...ctx, now: BASE_NOW + DRAW_MS });
+    expect(state.plannedRounds).toBe(4);
+    expect(buildHostView(state).roundCount).toBe(4);
+    expect(buildPlayerView(state, "p1").roundCount).toBe(4);
+
+    // Play every round: the last "Drawing X of Y" before the gallery is "4 of 4".
+    const seen: string[] = [];
+    let now = BASE_NOW + DRAW_MS;
+    while (state.phase === "title") {
+      seen.push(`${buildHostView(state).roundNumber} of ${buildHostView(state).roundCount}`);
+      now += TITLE_MS + VOTE_MS + REVEAL_MS;
+      state = voteAsEveryNonArtist(titleAsEveryNonArtist(state, ctx), ctx);
+      state = onDeadline(state, { ...ctx, now });
+    }
+    expect(seen).toEqual(["1 of 4", "2 of 4", "3 of 4", "4 of 4"]);
+    expect(state.phase).toBe("gallery");
+  });
 });
 
 describe("title phase", () => {
@@ -649,6 +674,18 @@ describe("onPlayerRemoved edge cases", () => {
     expect(afterKick.drawings[drawingIdOf(other, 0)]).toBeUndefined();
     expect(afterKick.drawings[drawingIdOf(other, 1)]).toBeUndefined();
     expect(afterKick.playerIds).not.toContain(other);
+  });
+
+  it("stops counting a kicked artist's unshown drawings in the round total", () => {
+    const ctx = makeCtx({ n: 4, seed: 5 });
+    const drawn = finishAllDrawings(setup(ctx), ctx);
+    expect(drawn.plannedRounds).toBe(8);
+    const artistId = currentArtistId(drawn);
+    const other = ctx.players.find((p) => p.id !== artistId)?.id;
+    if (other === undefined) throw new Error("need another player");
+    const remaining = ctx.players.filter((p) => p.id !== other);
+    const afterKick = onPlayerRemoved(drawn, other, { ...ctx, players: remaining, connectedIds: remaining.map((p) => p.id) });
+    expect(afterKick.plannedRounds).toBe(6);
   });
 
   it("keeps the ceremony's tiles when the artist is kicked during their own round", () => {
