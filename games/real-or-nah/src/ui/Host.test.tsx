@@ -93,6 +93,41 @@ describe("Host vote phase", () => {
     expect(screen.getByText("4 of 6 voted")).toBeTruthy();
     expect(screen.getByText("Which one is real?")).toBeTruthy();
   });
+
+  // happy-dom measures nothing, so the overflow itself is e2e/layout's to catch (this preview
+  // ran its lies about 570px past the stage's edge). This pins what lets a card hold such a lie
+  // at all: a flex item that can shrink below its longest word, and that breaks mid-word.
+  it("lets a lie with no spaces break inside its card", () => {
+    const label = "Host: worst case, vote (8 unbroken 40-char lies)";
+    const { view } = hostSample(label);
+    renderHost(label);
+    const lie = view.options?.[0]?.text ?? "";
+    expect(lie).not.toContain(" ");
+    const text = screen.getAllByText(lie)[0];
+    expect(text?.style.overflowWrap).toBe("anywhere");
+    expect(text?.style.minWidth).toBe("0");
+  });
+
+  it("goes five narrower cards to a row for eight lies and the truth", () => {
+    const label = "Host: worst case, vote (8 unbroken 40-char lies)";
+    renderHost(label);
+    const card = screen.getByText("laser pointer").parentElement;
+    expect(card?.style.width).toBe("336px");
+    expect(card?.style.fontSize).toBe("32px");
+  });
+
+  it("goes five to a row for eight cards when the second row holds long lies", () => {
+    renderHost("Host: worst case, vote (7 unbroken 40-char lies)");
+    const card = screen.getByText("laser pointer").parentElement;
+    expect(card?.style.width).toBe("336px");
+  });
+
+  it("keeps the design's cards for eight lies short enough to fit two rows of four", () => {
+    renderHost("Host: worst case, vote (7 unbroken 24-char lies, design-size cards)");
+    const card = screen.getByText("laser pointer").parentElement;
+    expect(card?.style.width).toBe("420px");
+    expect(card?.style.fontSize).toBe("44px");
+  });
 });
 
 describe("Host reveal phase", () => {

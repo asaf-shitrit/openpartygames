@@ -24,6 +24,8 @@ import type { Dictionary } from "@opg/i18n";
 import type { RonHostView } from "../types";
 import { PromptText, playerAvatar, playerFor, playerName } from "./common";
 import { HostReveal } from "./HostReveal";
+import { voteCardDensity } from "./vote-layout";
+import type { VoteCardDensity } from "./vote-layout";
 
 export interface HostProps {
   view: RonHostView;
@@ -327,6 +329,7 @@ function LieTile({
 function VotePhase({ view, deadline, timerStartedAt, clock }: Omit<PhaseProps, "room">) {
   const { t } = useLocale();
   const options = view.options ?? [];
+  const density = voteCardDensity(options.map((option) => option.text));
   useMusic("tension");
   return (
     <>
@@ -373,11 +376,11 @@ function VotePhase({ view, deadline, timerStartedAt, clock }: Omit<PhaseProps, "
           display: "flex",
           flexWrap: "wrap",
           justifyContent: "center",
-          gap: 28,
+          gap: density.gap,
         }}
       >
         {options.map((option, index) => (
-          <VoteOption key={option.id} text={option.text} index={index} />
+          <VoteOption key={option.id} text={option.text} index={index} density={density} />
         ))}
       </div>
     </>
@@ -441,13 +444,21 @@ function VotedSide({
 
 const TILTS = [-1.5, 1, -0.5, 1.5];
 
-function VoteOption({ text, index }: { text: string; index: number }) {
+function VoteOption({
+  text,
+  index,
+  density,
+}: {
+  text: string;
+  index: number;
+  density: VoteCardDensity;
+}) {
   return (
     <div
       style={{
-        width: 420,
-        minHeight: 176,
-        padding: "26px 24px",
+        width: density.width,
+        minHeight: density.minHeight,
+        padding: density.padding,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -457,12 +468,15 @@ function VoteOption({ text, index }: { text: string; index: number }) {
         borderRadius:
           index % 2 === 1 ? "var(--opg-radius-m-alt)" : "var(--opg-radius-m)",
         transform: `rotate(${TILTS[index % TILTS.length]}deg)`,
-        fontSize: 44,
+        fontSize: density.fontSize,
         fontWeight: 700,
         lineHeight: 1.2,
       }}
     >
-      {text}
+      {/* A flex item never shrinks below its longest word, and the global break-word does not
+          change that, so a lie with no spaces would run out of the card. `anywhere` lets the
+          browser break it mid-word, and the min-width lets the item take the card's width. */}
+      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{text}</span>
     </div>
   );
 }
