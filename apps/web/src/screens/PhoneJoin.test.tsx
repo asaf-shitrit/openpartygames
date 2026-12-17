@@ -53,6 +53,22 @@ describe("PhoneJoin, in Hebrew", () => {
 });
 
 describe("PhoneJoin", () => {
+  it("keeps the whole code when a paste carries a leading space", async () => {
+    const { user } = renderForm();
+    const field = screen.getByLabelText("Room code");
+    await user.click(field);
+    await user.paste(" BBXR");
+    expect(screen.getByDisplayValue("BBXR")).toBe(field);
+  });
+
+  it("takes the code from a pasted invite link", async () => {
+    const { user } = renderForm();
+    const field = screen.getByLabelText("Room code");
+    await user.click(field);
+    await user.paste("http://localhost:5173/BBXR");
+    expect(screen.getByDisplayValue("BBXR")).toBe(field);
+  });
+
   it("requires a 4-letter room code", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchMock);

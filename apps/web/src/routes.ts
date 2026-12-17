@@ -40,14 +40,19 @@ function matchDev(segments: string[], dev: boolean): Route | null {
   return null;
 }
 
+/** A bare room code, in any case: phone keyboards and messengers lower-case links. */
+function matchRoomCode(segment: string | undefined): Route | null {
+  const code = normalizeRoomCode(segment ?? "");
+  return ROOM_CODE_RE.test(code) ? { kind: "player", code } : null;
+}
+
 function matchPage(segments: string[]): Route | null {
   if (segments.length !== 1) return null;
   const first = segments[0];
   if (first === "credits") return { kind: "credits" };
   if (first === "privacy") return { kind: "privacy" };
   if (first === "join") return { kind: "join" };
-  if (first && ROOM_CODE_RE.test(first)) return { kind: "player", code: first };
-  return null;
+  return matchRoomCode(first);
 }
 
 /** Resolves a pathname to the screen the app should show. Dev pages are off unless `dev`. */
