@@ -101,6 +101,14 @@ describe("PhoneLobby", () => {
     expect(screen.queryByText(/Watch the TV/)).toBeNull();
   });
 
+  it("lets the VIP line break inside a one-word name, so 200% text stays on the phone", () => {
+    // happy-dom lays nothing out; e2e/layout's 200% pass measures the real width.
+    setup({ you: "p2", vipId: "p1", sharedScreen: false });
+    const line = screen.getByText("Priya is the VIP and picks the game.");
+    expect(line.style.overflowWrap).toBe("anywhere");
+    expect(line.style.minWidth).toBe("0");
+  });
+
   it("shows crowns for you and for another player", () => {
     setup();
     expect(screen.getByText("2 crowns")).toBeTruthy();

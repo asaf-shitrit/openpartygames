@@ -309,6 +309,77 @@ describe("TvFinalScores, ties", () => {
   });
 });
 
+/** Eight players who all scored the same, so all eight share the crown and every award. */
+const EIGHT = ["Ava", "Ben", "Cy", "Dee", "Eli", "Fay", "Gil", "Hal"].map((name, index) =>
+  makePlayer({ id: `p${index + 1}`, name, avatar: "star" }),
+);
+const EIGHT_IDS = EIGHT.map((player) => player.id);
+const EIGHT_NAMES = "Ava, Ben, Cy, Dee, Eli, Fay, Gil and Hal";
+
+function setupAllTied(elapsedMs: number) {
+  return setup(
+    {
+      gameId: "sketch-phone",
+      scores: Object.fromEntries(EIGHT_IDS.map((id) => [id, 300])),
+      winnerIds: EIGHT_IDS,
+      awards: [{ id: "favourite", playerIds: EIGHT_IDS, value: 3 }],
+    },
+    elapsedMs,
+    EIGHT,
+  );
+}
+
+// Issue #197: eight names in the headline and in every award row pushed the scoreboard off the
+// bottom of the stage, so a big tie is counted on screen and named by the scoreboard instead.
+describe("TvFinalScores, everyone ties", () => {
+  it("counts the tie in the settled headline instead of naming all eight", () => {
+    vi.useFakeTimers();
+    setupAllTied(30_000);
+    expect(screen.getByText("8-way tie for the crown!")).toBeTruthy();
+    expect(screen.queryByText(`${EIGHT_NAMES} share the crown!`)).toBeNull();
+  });
+
+  it("counts the tie at the crown beat too", () => {
+    vi.useFakeTimers();
+    // One award: crown-intro at 5000ms, the crown 8000ms after it, settle 3000ms later.
+    setupAllTied(13_200);
+    // Still the ceremony: the settled scoreboard, with its scores, has not come in yet.
+    expect(screen.queryByText("300")).toBeNull();
+    expect(screen.getByText("8-way tie for the crown!")).toBeTruthy();
+  });
+
+  it("still reads every winner's name to a screen reader", () => {
+    vi.useFakeTimers();
+    setupAllTied(30_000);
+    expect(screen.getByRole("status").textContent).toBe(
+      `The crown is decided. ${EIGHT_NAMES} share the crown!`,
+    );
+  });
+
+  it("shows an award eight players share as their faces, not a list of names", () => {
+    vi.useFakeTimers();
+    setupAllTied(30_000);
+    expect(screen.queryByText(EIGHT_NAMES)).toBeNull();
+    // Their faces: once in the banner, once in the chip, once on the scoreboard, all labelled.
+    expect(screen.getAllByRole("img", { name: "Hal" }).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("still names a two-way tie for an award", () => {
+    vi.useFakeTimers();
+    setup(
+      {
+        gameId: "sketch-phone",
+        scores: { p1: 30, p2: 20, p3: 10 },
+        winnerIds: ["p1"],
+        awards: [{ id: "favourite", playerIds: ["p2", "p3"], value: 3 }],
+      },
+      30_000,
+      [PRIYA, SAM, LEE],
+    );
+    expect(screen.getByText("Sam and Lee")).toBeTruthy();
+  });
+});
+
 describe("TvFinalScores, waiting", () => {
   it("waits when there is no result yet", () => {
     renderLocalized(<TvFinalScores view={makeHostView({ lastResult: null })} />);

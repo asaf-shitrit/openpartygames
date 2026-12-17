@@ -20,6 +20,7 @@ export const results: Dictionary["results"] = {
   youWinCrown: "זכיתם בכתר!",
   crownWins: "{name} זוכה בכתר!",
   crownShares: "{names} חולקים בכתר!",
+  crownTie: "תיקו של {count} על הכתר!",
   finishedPlace: "סיימתם {place}",
   finishedPlaceWithScore: "סיימתם {place} עם {score}",
   thirdPlaceBang: "מקום שלישי!",

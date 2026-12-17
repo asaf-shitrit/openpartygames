@@ -18,6 +18,8 @@ export const results = {
   youWinCrown: "You win the crown!",
   crownWins: "{name} wins the crown!",
   crownShares: "{names} share the crown!",
+  // The TV's headline when too many share the crown to name them all; the scoreboard below does.
+  crownTie: "{count}-way tie for the crown!",
   finishedPlace: "You finished {place}",
   finishedPlaceWithScore: "You finished {place} with {score}",
   thirdPlaceBang: "3rd place!",

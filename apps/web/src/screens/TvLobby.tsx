@@ -84,7 +84,17 @@ function Seat({
         }}
       >
         <Avatar id={player.avatar} size={124} />
-        <div style={{ fontSize: 38, fontWeight: 700, lineHeight: 1.1 }}>
+        {/* Eight seats leave ~210px a tile: a 12-letter one-word name breaks inside the word. */}
+        <div
+          style={{
+            maxWidth: "100%",
+            fontSize: 38,
+            fontWeight: 700,
+            lineHeight: 1.1,
+            textAlign: "center",
+            overflowWrap: "anywhere",
+          }}
+        >
           {player.name}
         </div>
         <div style={{ height: 46, display: "flex", alignItems: "center" }}>

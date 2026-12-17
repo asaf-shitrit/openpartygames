@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { en, format, he, placeFor } from "@opg/i18n";
 import {
+  crownBanner,
   crownCopy,
   finaleBeats,
   participantIds,
@@ -134,6 +135,23 @@ describe("participantIds", () => {
 
   it("returns nothing when nobody in order has a score", () => {
     expect(participantIds({}, ["p1", "p2"])).toEqual([]);
+  });
+});
+
+describe("crownBanner", () => {
+  it("names up to three winners, the way crownCopy does", () => {
+    expect(crownBanner(en, [])).toBeNull();
+    expect(crownBanner(en, ["Dov"])).toBe("Dov wins the crown!");
+    expect(crownBanner(en, ["Dov", "Maya", "Sam"])).toBe(
+      crownCopy(en, ["Dov", "Maya", "Sam"]),
+    );
+  });
+
+  it("counts a tie too big to name on one headline", () => {
+    expect(crownBanner(en, ["A", "B", "C", "D"])).toBe("4-way tie for the crown!");
+    expect(crownBanner(en, ["A", "B", "C", "D", "E", "F", "G", "H"])).toBe(
+      "8-way tie for the crown!",
+    );
   });
 });
 

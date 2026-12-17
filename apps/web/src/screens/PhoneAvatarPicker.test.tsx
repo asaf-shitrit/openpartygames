@@ -33,6 +33,14 @@ describe("PhoneAvatarPicker", () => {
     expect(screen.getByText("Priya", { selector: ".opg-marker" })).toBeTruthy();
   });
 
+  it("lets the name stamp break inside a one-word name, so 200% text stays on the phone", () => {
+    // happy-dom lays nothing out; e2e/layout's 200% pass measures the real width.
+    setup();
+    const stamp = screen.getByText("Priya", { selector: ".opg-marker" });
+    expect(stamp.style.overflowWrap).toBe("anywhere");
+    expect(stamp.style.maxWidth).toBe("100%");
+  });
+
   it("marks another player's avatar as taken and unpickable", () => {
     setup();
     expect(

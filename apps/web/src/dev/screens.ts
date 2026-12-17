@@ -244,6 +244,21 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     label: "TV: final scores, Sketch Phone awards",
     surface: "host",
   },
+  {
+    appId: "tv-final-scores-ranks",
+    label: "TV: final scores, 3rd and 2nd place revealed (8 long names, 3 awards)",
+    surface: "host",
+  },
+  {
+    appId: "tv-final-scores-all-tied",
+    label: "TV: final scores, all 8 long names tie for the crown and every award",
+    surface: "host",
+  },
+  {
+    appId: "tv-final-scores-all-tied-crown",
+    label: "TV: final scores, crown beat, all 8 long names share the crown",
+    surface: "host",
+  },
   { appId: "tv-credits", label: "TV: credits", surface: "host" },
   { appId: "tv-reconnecting", label: "TV: reconnecting overlay", surface: "host" },
 ];
