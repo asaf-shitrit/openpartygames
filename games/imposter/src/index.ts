@@ -1,6 +1,6 @@
 import { z, type ZodType } from "zod";
 // Imposter: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { pullInDeadline, restoreDeadline } from "@opg/sdk";
+import { answersMatch, pullInDeadline, restoreDeadline } from "@opg/sdk";
 import type {
   GameContext,
   GameDefinition,
@@ -8,7 +8,7 @@ import type {
   WordPairContent,
 } from "@opg/sdk";
 import type { PlayerId } from "@opg/protocol";
-import { isCaught, normalizeAnswer, scoreWord, tallyVotes } from "./rules";
+import { isCaught, scoreWord, tallyVotes } from "./rules";
 import {
   IMPOSTER_MAX_PLAYERS,
   IMPOSTER_MIN_PLAYERS,
@@ -415,7 +415,7 @@ function applyGuess(
   const word = state.words[state.wordIndex];
   if (word === undefined || word.imposterId !== playerId) return state;
   if (state.guess !== null) return state; // one guess only
-  const guessCorrect = normalizeAnswer(text) === normalizeAnswer(word.crew);
+  const guessCorrect = answersMatch(text, word.crew);
   return startResult({ ...state, guess: text, guessCorrect }, ctx);
 }
 

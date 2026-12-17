@@ -4,12 +4,13 @@ export type * from "./types";
 //   createRoom(options: CreateRoomOptions): RoomCore
 //   restoreRoom(snapshot: RoomSnapshot, games: AnyGame[], newToken: () => string): RoomCore
 //   normalizeAnswer(text: string): string   (lowercase, trim, strip punctuation and leading a/an/the, collapse spaces)
+//   answersMatch(a: string, b: string): boolean   (normalized equality, plus Hebrew's attached article ה on either side)
 export { dedupeContent, mergeContent } from "./content";
 export { createRng, restoreRng } from "./rng";
 export { createRoom, restoreRoom, START_TIMEOUT_MS, VIP_GRACE_MS } from "./room";
 export { LEFT_PLAYER_GRACE_MS, pullInDeadline, restoreDeadline } from "./grace";
 export type { GraceRestore } from "./grace";
-export { normalizeAnswer } from "./text";
+export { answersMatch, normalizeAnswer } from "./text";
 export {
   chainHeldBy,
   chainLength,

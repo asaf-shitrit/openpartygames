@@ -1,7 +1,14 @@
 // Pure helpers for Doodle Bluff: none of these touch GameContext, so they are unit-testable
 // without a clock or an rng. Phase transitions that need `ctx` live in index.ts and call these.
 import type { PlayerId } from "@opg/protocol";
-import { MAX_POINTS_PER_DOODLE, MAX_STROKES_PER_DOODLE, normalizeAnswer, type Doodle, type Stroke } from "@opg/sdk";
+import {
+  answersMatch,
+  MAX_POINTS_PER_DOODLE,
+  MAX_STROKES_PER_DOODLE,
+  normalizeAnswer,
+  type Doodle,
+  type Stroke,
+} from "@opg/sdk";
 import {
   drawingIdOf,
   MAX_POINTS_PER_CHUNK,
@@ -32,7 +39,7 @@ export function cleanTitle(text: string): string {
 }
 
 function isTruthTitle(promptText: string, cleaned: string): boolean {
-  return normalizeTitle(cleaned) === normalizeTitle(promptText);
+  return answersMatch(cleaned, promptText);
 }
 
 function isDuplicateTitle(existing: Record<PlayerId, string>, playerId: PlayerId, cleaned: string): boolean {

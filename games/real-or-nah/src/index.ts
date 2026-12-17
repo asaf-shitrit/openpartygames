@@ -1,6 +1,6 @@
 import { z, type ZodType } from "zod";
 // Real or Nah: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { normalizeAnswer, pullInDeadline, restoreDeadline } from "@opg/sdk";
+import { answersMatch, normalizeAnswer, pullInDeadline, restoreDeadline } from "@opg/sdk";
 import type {
   Fact,
   FactContent,
@@ -88,9 +88,7 @@ function cleanLie(text: string): string {
 }
 
 function isTruthText(fact: Fact, cleaned: string): boolean {
-  const normalized = normalizeLie(cleaned);
-  if (normalized === normalizeLie(fact.answer)) return true;
-  return fact.alternates.some((alt) => normalizeLie(alt) === normalized);
+  return [fact.answer, ...fact.alternates].some((truth) => answersMatch(cleaned, truth));
 }
 
 // ---------- Setup ----------

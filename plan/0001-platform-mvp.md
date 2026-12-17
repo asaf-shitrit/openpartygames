@@ -64,7 +64,7 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
 - **Snapshot:** everything, including rng state, tokens, host token, pack catalog and game state. `restoreRoom(snapshot, games, newToken)` resumes exactly.
 - `isIdleSince(now, idleMs)`: no socket connected and no game running for `idleMs`.
 
-`normalizeAnswer(text)`: lowercase, trim, strip punctuation, drop a leading "a ", "an " or "the ", collapse inner whitespace.
+`normalizeAnswer(text)`: lowercase, trim, strip punctuation, drop a leading "a ", "an " or "the ", collapse inner whitespace. `answersMatch(a, b)` is the comparison the games use: normalized equality, or equality but for Hebrew's attached article ה on one side ("הכלב" matches "כלב"). ה is not stripped, because many words begin with it.
 
 ### Testing harness (packages/sdk/src/testing.ts)
 
@@ -90,7 +90,7 @@ Constants (export them; the UI uses them): `WORDS_PER_GAME = 6`, `WORD_CHECK_MS 
   6. `result` (8s), then the next word or game over.
 - **Scoring per word:**
   - Caught, wrong or missing guess: every player who voted for the imposter gets +500.
-  - Caught, right guess (`normalizeAnswer` equality with the crew word): imposter +1000, voters get 0.
+  - Caught, right guess (`answersMatch` with the crew word): imposter +1000, voters get 0.
   - Not caught: imposter +1000.
 - **HostView:**
   - Always: `phase`, `wordNumber`, `wordCount`, `playerIds`, `clueOrder`, `currentSpeakerId`, `doneSpeakerIds`, `votedIds`, `totals`.
@@ -111,7 +111,7 @@ Constants: `FACTS_PER_GAME = 6`, `WRITE_MS = 60000`, `VOTE_MS = 30000`, `REVEAL_
 - **Setup:** pick `min(6, items.length)` facts without repeats.
 - **Phases per fact:**
   1. `write` (60s): `{type:"lie", text}`. Clean the text (trim, collapse spaces); it must be 1–40 characters.
-     - If it normalizes equal to the answer or an alternate, reject with `lieError: "truth"`.
+     - If it matches the answer or an alternate (`answersMatch`), reject with `lieError: "truth"`.
      - If it matches another player's accepted lie, reject with `lieError: "duplicate"`.
      - Any other invalid text gets `lieError: "invalid"`.
      - One accepted lie per player. The phase ends early when every connected game player has one.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeAnswer } from "./text";
+import { answersMatch, normalizeAnswer } from "./text";
 
 describe("normalizeAnswer", () => {
   it("lowercases and trims", () => {
@@ -77,5 +77,32 @@ describe("normalizeAnswer, gershayim", () => {
   it("still treats a quote around words as punctuation", () => {
     expect(normalizeAnswer('"hello" world')).toBe("hello world");
     expect(normalizeAnswer('say "שלום" now')).toBe("say שלום now");
+  });
+});
+
+describe("answersMatch", () => {
+  it("matches text that normalizes equal, as English 'the' does", () => {
+    expect(answersMatch("The Giraffe!", "giraffe")).toBe(true);
+    expect(answersMatch("שָׁלוֹם", "שלום")).toBe(true);
+    expect(answersMatch("giraffe", "zebra")).toBe(false);
+  });
+
+  it("matches a Hebrew word with its attached article on either side", () => {
+    expect(answersMatch("הטסט", "טסט")).toBe(true);
+    expect(answersMatch("כותל", "הכותל")).toBe(true);
+    expect(answersMatch("הדוד שמש על הגג", "דוד שמש על הגג")).toBe(true);
+    expect(answersMatch("ה-NBA", "NBA")).toBe(true);
+  });
+
+  it("still tells apart words that only begin with ה", () => {
+    expect(normalizeAnswer("הר")).toBe("הר");
+    expect(answersMatch("הר", "ר")).toBe(false);
+    expect(answersMatch("ההר", "הר")).toBe(true);
+    expect(answersMatch("ה", "")).toBe(false);
+  });
+
+  it("takes the article once, not twice, and not in the middle", () => {
+    expect(answersMatch("ההטסט", "טסט")).toBe(false);
+    expect(answersMatch("טסהט", "טסט")).toBe(false);
   });
 });
