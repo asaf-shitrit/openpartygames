@@ -4,7 +4,7 @@ import { LocaleProvider } from "@opg/i18n";
 import { SoundProvider } from "@opg/ui";
 import type { CueHandle, SoundEngine, SoundStatus } from "@opg/ui";
 import { AUDIO_CREDITS, MUSIC_CREDITS } from "@opg/ui";
-import { TvCredits, musicCreditLines, soundCreditLines } from "./TvCredits";
+import { PhoneCredits, TvCredits, musicCreditLines, soundCreditLines } from "./TvCredits";
 
 class FakeEngine implements SoundEngine {
   status(): SoundStatus {
@@ -137,5 +137,22 @@ describe("TvCredits", () => {
     expect(screen.getByText("עיצוב משחק וקוד")).toBeTruthy();
     expect(screen.getByText("אפקטים קוליים")).toBeTruthy();
     expect(screen.getByText("הקוד ברישיון AGPL-3.0")).toBeTruthy();
+  });
+});
+
+describe("PhoneCredits", () => {
+  it("lists the same cards in one phone column, without the TV header's chips", () => {
+    const { container } = render(
+      <LocaleProvider>
+        <PhoneCredits />
+      </LocaleProvider>,
+    );
+    expect(container.querySelector(".opg-grid-phone")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Credits" })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(6);
+    for (const credit of AUDIO_CREDITS) {
+      expect(screen.getAllByText(credit.author).length).toBeGreaterThan(0);
+    }
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

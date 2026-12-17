@@ -72,6 +72,13 @@ function restoreMatchMedia(): void {
   }
 }
 
+const initialViewport = { width: window.innerWidth, height: window.innerHeight };
+
+function setViewport(width: number, height: number): void {
+  window.innerWidth = width;
+  window.innerHeight = height;
+}
+
 beforeEach(() => {
   resetFakeSockets();
   localStorage.clear();
@@ -82,6 +89,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   restoreMatchMedia();
+  setViewport(initialViewport.width, initialViewport.height);
 });
 
 describe("App routing", () => {
@@ -152,6 +160,27 @@ describe("App routing", () => {
   it("renders the privacy page", () => {
     renderAt("/privacy");
     expect(screen.getByText("Privacy")).toBeTruthy();
+  });
+
+  it("scales the privacy page inside the TV stage", () => {
+    const { container } = renderAt("/privacy");
+    expect(container.querySelector(".opg-grid-tv")?.textContent).toContain("Privacy");
+  });
+
+  it.each(["/privacy", "/credits"])(
+    "gives %s a phone column, not a letterboxed stage, on a phone-width screen",
+    (path) => {
+      setViewport(393, 851);
+      const { container } = renderAt(path);
+      expect(container.querySelector(".opg-grid-tv")).toBeNull();
+      expect(container.querySelector(".opg-grid-phone")).not.toBeNull();
+    },
+  );
+
+  it("gives the privacy page a phone column on an iPad in portrait", () => {
+    setViewport(768, 1024);
+    const { container } = renderAt("/privacy");
+    expect(container.querySelector(".opg-grid-phone")).not.toBeNull();
   });
 
   it("uses the injected engine on TV routes", () => {

@@ -15,8 +15,9 @@ import { HostApp } from "./screens/HostApp";
 import { PhoneJoinRoute } from "./screens/PhoneJoinRoute";
 import { PhoneLanding } from "./screens/PhoneLanding";
 import { PlayerApp } from "./screens/PlayerApp";
-import { Privacy } from "./screens/Privacy";
-import { TvCredits } from "./screens/TvCredits";
+import { PhonePrivacy, Privacy } from "./screens/Privacy";
+import { StagedPage } from "./screens/StagedPage";
+import { PhoneCredits, TvCredits } from "./screens/TvCredits";
 import { TvLanding } from "./screens/TvLanding";
 
 /** Dev-only pages, dropped from production builds with the dead branch below. */
@@ -44,12 +45,9 @@ function DevPage({ mode }: { mode: "sounds" | "moments" | "screens" }) {
 
 function pageRoute(route: Route) {
   if (route.kind === "credits")
-    return (
-      <Stage>
-        <TvCredits />
-      </Stage>
-    );
-  if (route.kind === "privacy") return <Privacy />;
+    return <StagedPage tv={<TvCredits />} phone={<PhoneCredits />} />;
+  if (route.kind === "privacy")
+    return <StagedPage tv={<Privacy />} phone={<PhonePrivacy />} />;
   if (route.kind === "dev-sounds") return <DevPage mode="sounds" />;
   if (route.kind === "dev-moments") return <DevPage mode="moments" />;
   if (route.kind === "dev-screens") return <DevPage mode="screens" />;
