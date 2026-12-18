@@ -24,6 +24,7 @@ import {
   createRoom,
   restoreRoom,
   sanitizeAwards,
+  STALE_SEAT_MS,
   START_TIMEOUT_MS,
 } from "./room";
 
@@ -186,6 +187,11 @@ function join(room: RoomCore, name: string, now: number): PlayerWelcome {
   return welcomeOf(
     room.handle({ kind: "anonymous" }, { t: "join", name }, now).reply,
   );
+}
+
+/** An anonymous join, as a fresh phone (or one holding a token) sends it. */
+function joinAs(h: Harness, name: string, token?: string) {
+  return h.room.handle({ kind: "anonymous" }, { t: "join", name, token }, h.now());
 }
 
 function joinMany(
@@ -408,6 +414,90 @@ describe("join", () => {
       0,
     );
     expect(errorCode(res.reply)).toBe("not-joined");
+  });
+});
+
+describe("reclaiming a seat by name", () => {
+  it("hands a disconnected lobby seat to its name under a fresh token, keeping crowns and avatar", () => {
+    const h = makeRoom();
+    const ben = at(joinMany(h.room, ["Ava", "Ben", "Cleo"], 0), 1);
+    const benId = ben.playerId;
+    h.room.handle(vip(h.room, benId), { t: "set-avatar", avatar: "star" }, 0);
+    h.room.setConnected(benId, false, 0);
+
+    const res = joinAs(h, " ben ");
+    const w = welcomeOf(res.reply);
+    expect(w.playerId).toBe(benId);
+    expect(w.token).not.toBe(ben.token);
+    expect(res.changed).toBe(true);
+    const seat = h.room.hostView(0).players.find((p) => p.id === benId);
+    expect(seat).toMatchObject({ name: "Ben", avatar: "star", connected: true });
+    expect(h.room.playerIds()).toHaveLength(3);
+  });
+
+  it("stops the old device's token from rejoining once the seat is reclaimed", () => {
+    const h = makeRoom();
+    const ben = at(joinMany(h.room, ["Ava", "Ben", "Cleo"], 0), 1);
+    h.room.setConnected(ben.playerId, false, 0);
+    joinAs(h, "Ben");
+
+    const stale = joinAs(h, "Ben", ben.token);
+    expect(errorCode(stale.reply)).toBe("name-taken");
+    expect(h.room.playerIds()).toHaveLength(3);
+  });
+
+  it("never takes over a seat that is still connected", () => {
+    const h = makeRoom();
+    const ben = at(joinMany(h.room, ["Ava", "Ben", "Cleo"], 0), 1);
+    const res = joinAs(h, "Ben");
+    expect(errorCode(res.reply)).toBe("name-taken");
+    expect(res.changed).toBe(false);
+    // The seat's own phone still gets back in on its token.
+    expect(joinAs(h, "Ben", ben.token).reply).toContainEqual(ben);
+  });
+
+  it("never takes over a seat dealt into the running game, whose view carries its secrets", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY] });
+    const players = joinMany(h.room, ["Ava", "Ben", "Cleo"], 0);
+    startTap(h, idsOf(players));
+    h.room.setConnected(at(players, 1).playerId, false, 0);
+    expect(errorCode(joinAs(h, "Ben").reply)).toBe("name-taken");
+  });
+
+  it("never takes over a seat in a start that is still loading", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY] });
+    const players = joinMany(h.room, ["Ava", "Ben", "Cleo"], 0);
+    h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    h.room.setConnected(at(players, 1).playerId, false, 0);
+    expect(errorCode(joinAs(h, "Ben").reply)).toBe("name-taken");
+  });
+
+  it("hands back a seat that is sitting the running game out", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY] });
+    const players = joinMany(h.room, ["Ava", "Ben", "Cleo"], 0);
+    startTap(h, idsOf(players));
+    const late = join(h.room, "Dov", 0);
+    h.room.setConnected(late.playerId, false, 0);
+
+    const w = welcomeOf(joinAs(h, "Dov").reply);
+    expect(w.playerId).toBe(late.playerId);
+    expect(h.room.playerView(late.playerId, 0).game?.view).toBeNull();
+  });
+
+  it("keeps a locked room locked", () => {
+    const h = makeRoom();
+    const players = joinMany(h.room, ["Ava", "Ben", "Cleo"], 0);
+    h.room.handle(vip(h.room, at(players, 0).playerId), { t: "set-locked", locked: true }, 0);
+    h.room.setConnected(at(players, 1).playerId, false, 0);
+    expect(errorCode(joinAs(h, "Ben").reply)).toBe("room-locked");
+  });
+
+  it("lets a player back into a full room after their phone died", () => {
+    const h = makeRoom();
+    const players = joinMany(h.room, ["A", "B", "C", "D", "E", "F", "G", "H"], 0);
+    h.room.setConnected(at(players, 1).playerId, false, 0);
+    expect(errorCode(joinAs(h, "B 2").reply)).toBe("room-full");
+    expect(welcomeOf(joinAs(h, "B").reply).playerId).toBe(at(players, 1).playerId);
   });
 });
 
@@ -1392,6 +1482,37 @@ describe("waiting players", () => {
       0,
     );
     expect(errorCode(res.reply)).toBe("not-enough-players");
+  });
+
+  it("does not deal a long-disconnected player into a new game", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY] });
+    const players = joinMany(h.room, ["Ava", "Ben", "Cleo", "Dov"], 0);
+    const benId = at(players, 1).playerId;
+    h.room.setConnected(benId, false, 0);
+    h.setNow(STALE_SEAT_MS);
+
+    startTap(h, idsOf(players));
+
+    expect(h.room.hostView(h.now()).game?.id).toBe(tapGame.id);
+    expect(h.room.hostView(h.now()).players.find((p) => p.id === benId)).toMatchObject({
+      waitingForNextGame: true,
+    });
+    // Back mid-game, they wait it out rather than joining a game that never counted them.
+    h.room.setConnected(benId, true, h.now());
+    expect(h.room.playerView(benId, h.now()).game?.view).toBeNull();
+  });
+
+  it("still deals in a player who only just dropped", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY] });
+    const players = joinMany(h.room, ["Ava", "Ben", "Cleo", "Dov"], 0);
+    const benId = at(players, 1).playerId;
+    h.room.setConnected(benId, false, 0);
+    h.setNow(STALE_SEAT_MS - 1);
+
+    startTap(h, idsOf(players));
+
+    h.room.setConnected(benId, true, h.now());
+    expect(h.room.playerView(benId, h.now()).game?.view).not.toBeNull();
   });
 
   it("clears the waiting flag when an aborted start drops back to the lobby", () => {
