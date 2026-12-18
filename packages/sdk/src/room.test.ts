@@ -102,6 +102,11 @@ interface RoomOptions {
   seed?: number;
   game?: typeof tapGame;
   sharedScreen?: boolean;
+  /**
+   * Whether a host screen is open. Defaults to on in a shared-screen room, which cannot
+   * start a game without one, and off in a room with no shared screen.
+   */
+  hostScreen?: boolean;
   contentLanguage?: "en" | "he";
 }
 
@@ -139,6 +144,9 @@ function makeRoom(options: RoomOptions = {}): Harness {
     contentLanguage,
   });
   if (packs) room.setPackCatalog(packs, clock);
+  if (options.hostScreen ?? sharedScreen !== false) {
+    room.handle({ kind: "host" }, { t: "host-hello", hostToken: HOST_TOKEN }, clock);
+  }
   return {
     room,
     host: { kind: "host" },
@@ -938,6 +946,60 @@ describe("sharedScreen", () => {
   });
 });
 
+describe("a shared screen that is not open", () => {
+  const OPEN_IT_FIRST: ServerMessage = {
+    t: "error",
+    code: "invalid-action",
+    message: "Open the shared screen first.",
+  };
+
+  it("refuses to start a game with no host screen connected", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY], hostScreen: false });
+    const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
+    const res = h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    expect(res.reply).toContainEqual(OPEN_IT_FIRST);
+    expect(hasLoadContent(res.effects)).toBe(false);
+    expect(h.room.hostView(0).phase).toBe("lobby");
+  });
+
+  it("refuses a game that opted into no-TV too, since its stage would go to the host screen", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY], game: tapGameNoTv, hostScreen: false });
+    const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
+    const res = h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    expect(res.reply).toContainEqual(OPEN_IT_FIRST);
+    expect(hasLoadContent(res.effects)).toBe(false);
+  });
+
+  it("refuses a phone-started room the VIP switched to a shared screen with nothing open", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY], sharedScreen: false });
+    const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
+    const vipCaller = vip(h.room, at(players, 0).playerId);
+    h.room.handle(vipCaller, { t: "set-shared-screen", sharedScreen: true }, 0);
+    const res = h.room.handle(vipCaller, { t: "start-game" }, 0);
+    expect(res.reply).toContainEqual(OPEN_IT_FIRST);
+    expect(h.room.hostView(0).phase).toBe("lobby");
+  });
+
+  it("starts once the host screen connects", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY], hostScreen: false });
+    const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
+    h.room.handle(h.host, { t: "host-hello", hostToken: HOST_TOKEN }, 0);
+    const res = h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    expect(hasLoadContent(res.effects)).toBe(true);
+  });
+
+  it("tells every view whether a host screen is connected", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY], hostScreen: false });
+    const id = at(joinMany(h.room, ["Maya"], 0), 0).playerId;
+    expect(h.room.playerView(id, 0).hostConnected).toBe(false);
+    h.room.handle(h.host, { t: "host-hello", hostToken: HOST_TOKEN }, 0);
+    expect(h.room.playerView(id, 0).hostConnected).toBe(true);
+    expect(h.room.hostView(0).hostConnected).toBe(true);
+    h.room.setHostConnected(false, 0);
+    expect(h.room.playerView(id, 0).hostConnected).toBe(false);
+  });
+});
+
 describe("contentLanguage", () => {
   it("defaults to English", () => {
     const h = makeRoom({ packs: [PACK_FAMILY] });
@@ -1247,6 +1309,7 @@ describe("a start that never finished", () => {
   it("is reclaimed by the idle sweep once nobody is left and the window has passed", () => {
     const { h, ids } = startingRoom();
     for (const id of ids) h.room.setConnected(id, false, 0);
+    h.room.setHostConnected(false, 0);
 
     // Still inside the window: the start may yet land, so the room is not up for collection.
     expect(h.room.isIdleSince(START_TIMEOUT_MS - 1, 1)).toBe(false);
@@ -1766,7 +1829,7 @@ describe("privacy", () => {
 
 describe("isIdleSince", () => {
   it("is idle only after a quiet empty lobby", () => {
-    const h = makeRoom();
+    const h = makeRoom({ hostScreen: false });
     expect(h.room.isIdleSince(0, 1_000)).toBe(false);
     expect(h.room.isIdleSince(1_000, 1_000)).toBe(true);
 
@@ -1892,7 +1955,7 @@ describe("awards", () => {
 
 describe("persisted presence", () => {
   it("reports a change when the host connects or disconnects", () => {
-    const h = makeRoom();
+    const h = makeRoom({ hostScreen: false });
     expect(h.room.setHostConnected(true, 0).changed).toBe(true);
     expect(h.room.setHostConnected(true, 0).changed).toBe(false);
     expect(h.room.setHostConnected(false, 0).changed).toBe(true);
@@ -1900,7 +1963,7 @@ describe("persisted presence", () => {
   });
 
   it("starts the idle clock as a change, so the snapshot records it", () => {
-    const h = makeRoom();
+    const h = makeRoom({ hostScreen: false });
     const players = joinMany(h.room, ["Maya"], 0);
     const id = at(idsOf(players), 0);
 

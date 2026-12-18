@@ -15,6 +15,7 @@ export const picker = {
   adultPacksNote: "Adult packs stay off unless the VIP turns them on.",
   addSharedScreen: "Add a shared screen",
   sharedScreenOnRoom: "A shared screen is on for this room.",
+  sharedScreenWaiting: "Waiting for the shared screen to open this room.",
   playOnTvLaptop: "Play on a TV or laptop.",
   playOnTvLaptopAdds: "Play on a TV or laptop — adds {names}",
   lockRoom: "Lock room",
@@ -31,6 +32,7 @@ export const picker = {
   noContentInLanguage: "No content in this language yet",
   gameNeedsSharedScreen:
     "{game} plays on a shared screen. Turn that on to start it.",
+  gameWaitsForSharedScreen: "{game} starts once the shared screen is open.",
   needAtLeastPlayers: "Need at least {count} players",
   turnOnPack: "Turn on at least one pack",
   startGame: "Start game",

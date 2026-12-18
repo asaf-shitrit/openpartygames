@@ -75,6 +75,7 @@ function testView(): RoomView {
     you: "p1",
     code: "BKTZ",
     sharedScreen: true,
+    hostConnected: true,
     contentLanguage: "en",
     phase: "lobby",
     lobbyScreen: "join",

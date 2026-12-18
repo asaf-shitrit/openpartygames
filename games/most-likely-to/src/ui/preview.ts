@@ -214,6 +214,7 @@ function commonRoom(view: MltHostView | MltPlayerView, timing: RoomTiming) {
   return {
     code: "BKTZ",
     sharedScreen: stage === null,
+    hostConnected: stage === null,
     phase: "in-game" as const,
     lobbyScreen: "join" as const,
     players,

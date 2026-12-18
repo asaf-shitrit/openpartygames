@@ -295,6 +295,35 @@ function VipControlsWorstScreen() {
   );
 }
 
+/**
+ * The VIP turned on a shared screen, but no host screen has opened the room yet: the toggle
+ * says it is waiting, and Start stays disabled with `gameWaitsForSharedScreen`, because the
+ * server would refuse a game whose stage has nowhere to show. Eight long names keep the start
+ * footer and its longer reason under the same pressure as the worst case above.
+ */
+function VipControlsScreenNotOpenScreen() {
+  const view = makePlayerView({
+    you: "stress-0",
+    players: stressPlayers(),
+    games: ALL_GAMES,
+    packs: MANY_PACKS,
+    sharedScreen: true,
+    hostConnected: false,
+    selectedGameId: "real-or-nah",
+  });
+  return (
+    <PhoneVipControls
+      view={view}
+      onPickGame={ignore}
+      onSetPack={ignore}
+      onSetLocked={ignore}
+      onSetSharedScreen={ignore}
+      onKick={ignore}
+      onStartGame={ignore}
+    />
+  );
+}
+
 // ---------- phone: results ----------
 
 // The crown beat, live: awardCount 3 (2000 + 3*3000 = 11000) plus the 8000ms to "crown",
@@ -760,6 +789,7 @@ const APP_SCREEN_COMPONENTS = {
   "lobby-worst": LobbyWorstScreen,
   "vip-controls": VipControlsScreen,
   "vip-controls-worst": VipControlsWorstScreen,
+  "vip-controls-screen-not-open": VipControlsScreenNotOpenScreen,
   results: ResultsScreen,
   "results-worst": ResultsWorstScreen,
   "results-worst-no-tv": ResultsWorstNoTvScreen,

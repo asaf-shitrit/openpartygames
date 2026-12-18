@@ -130,6 +130,7 @@ const BASE_VIEW: RoomViewBase = {
   game: null,
   serverNow: 1_700_000_000_000,
   sharedScreen: true,
+  hostConnected: true,
   contentLanguage: "en",
 };
 

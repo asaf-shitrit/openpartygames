@@ -1207,6 +1207,33 @@ describe("api e2e", () => {
     await closeAllPlayers(lobby);
   });
 
+  it("refuses to start a phone-started room switched to a shared screen nobody opened", async () => {
+    const lobby = await makeNoTvLobby(3);
+    const vip = noTvVipOf(lobby);
+    vip.send({ t: "set-shared-screen", sharedScreen: true });
+    vip.send({ t: "pick-game", gameId: "real-or-nah" });
+    await vip.waitFor(
+      safe((client) => {
+        const view = playerViewOf(client);
+        return view.sharedScreen && view.selectedGameId === "real-or-nah";
+      }),
+      WAIT_MS,
+      "shared screen on, real-or-nah picked",
+    );
+    expect(playerViewOf(vip).hostConnected).toBe(false);
+    vip.send({ t: "start-game" });
+    await vip.waitFor(
+      (client) =>
+        client.errors.some((error) => error.code === "invalid-action"),
+      WAIT_MS,
+      "invalid-action (shared screen not open)",
+    );
+    const refusal = vip.errors.find((error) => error.code === "invalid-action");
+    expect(refusal?.message).toBe("Open the shared screen first.");
+    expect(playerViewOf(vip).phase).toBe("lobby");
+    await closeAllPlayers(lobby);
+  });
+
   it("plays Real or Nah in Hebrew from the Hebrew pack", async () => {
     const lobby = await makeHebrewLobby(3);
     const games = hostViewOf(lobby.host).games;

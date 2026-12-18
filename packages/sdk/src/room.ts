@@ -720,8 +720,9 @@ class RoomImpl implements RoomCore {
 
   setHostConnected(connected: boolean, now: number): HandleResult {
     const out = newOut();
-    // Host presence is not part of any view, but it is part of the snapshot: the idle
-    // sweep reads it after a restart, so a change here must be persisted.
+    // Host presence is in every view (`hostConnected`), so the VIP can see why a game that
+    // plays on a shared screen will not start yet, and in the snapshot: the idle sweep
+    // reads it after a restart. A change here is persisted and broadcast.
     if (this.hostConnected !== connected) {
       this.hostConnected = connected;
       out.changed = true;
@@ -1151,9 +1152,19 @@ class RoomImpl implements RoomCore {
 
   /** False when the selected game cannot run in the room's current mode. */
   private requireStartableMode(def: AnyGame, out: Out): boolean {
-    if (this.sharedScreen || def.noTv === true) return true;
-    this.fail(out, "invalid-action", "This game plays on a shared screen.");
-    return false;
+    if (!this.sharedScreen) {
+      if (def.noTv === true) return true;
+      this.fail(out, "invalid-action", "This game plays on a shared screen.");
+      return false;
+    }
+    // A shared-screen room draws every stage on the host screen alone (phones get no
+    // `stage`), so with no host screen open the game, its reveals and its standings would
+    // show nowhere.
+    if (!this.hostConnected) {
+      this.fail(out, "invalid-action", "Open the shared screen first.");
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -1437,6 +1448,7 @@ class RoomImpl implements RoomCore {
       lastResult: this.lastResult ? resultSummary(this.lastResult) : null,
       serverNow: now,
       sharedScreen: this.sharedScreen,
+      hostConnected: this.hostConnected,
       contentLanguage: this.contentLanguage,
     };
   }

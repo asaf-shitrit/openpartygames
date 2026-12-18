@@ -222,6 +222,7 @@ function commonRoom(view: SketchHostView | SketchPlayerView, timing: RoomTiming)
   return {
     code: "BKTZ",
     sharedScreen: stage === null,
+    hostConnected: stage === null,
     phase: "in-game",
     lobbyScreen: "join",
     players: PLAYERS,

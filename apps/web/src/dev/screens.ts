@@ -158,6 +158,11 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     label: "Phone: VIP controls, worst case (8 long names, every pack, an error)",
     surface: "phone",
   },
+  {
+    appId: "vip-controls-screen-not-open",
+    label: "Phone: VIP controls, shared screen on but not open yet (8 long names)",
+    surface: "phone",
+  },
   { appId: "results", label: "Phone: results, crown with awards", surface: "phone" },
   {
     appId: "results-worst",

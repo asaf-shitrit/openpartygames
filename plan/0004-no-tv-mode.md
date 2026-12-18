@@ -455,6 +455,8 @@ Settled with the maintainer on 2026-09-18. Every recommendation in the draft was
 **10. Can a no-TV room gain a TV mid-session?**
 **Decided:** Yes, in the lobby only, using the host token the starter's phone already holds. Never mid-game.
 
+> **Follow-up (issue #191).** Switching on a shared screen does not by itself put a screen in the room: the host token lives only in the starter's browser, so a laptop that opens `/host/<CODE>` is refused. A shared-screen room now refuses `start-game` while no host screen is connected (`invalid-action`, "Open the shared screen first."), because its phones carry no `stage` and the game would show nowhere. Host presence is therefore in every view as `RoomViewBase.hostConnected`, used only to explain why Start is off; the room's mode still never follows it (§10.1). Handing the host token to another device is a separate decision.
+
 **11. Daily room cap.** Creating a room gets easier, so more rooms get created. The cap is 150 (`apps/worker/src/routes.ts:11`) and the cost model assumed TV-hosted sessions (`intent/0001-platform-mvp.md:151`).
 **Decided:** No change now. Watch the counter for the first weeks and retune, exactly as the intent already plans to.
 
