@@ -238,7 +238,7 @@ function votesTied(state: ImposterState) {
 }
 
 describe("setup", () => {
-  it("picks min(6, items) distinct pairs and never makes the imposter the first speaker", () => {
+  it("picks min(6, items) distinct pairs and seats everyone in the clue order", () => {
     const c = makeCtx({ n: 5, seed: 42 });
     const state = setup(c);
 
@@ -246,7 +246,6 @@ describe("setup", () => {
     expect(new Set(state.words.map((w) => w.crew)).size).toBe(6);
     expect(state.playerIds).toEqual(["p1", "p2", "p3", "p4", "p5"]);
     expect(new Set(state.clueOrder)).toEqual(new Set(state.playerIds));
-    expect(state.clueOrder[0]).not.toBe(imposterOf(state));
     expect(state.phase).toBe("word-check");
     expect(state.deadline).toBe(BASE_NOW + WORD_CHECK_MS);
     expect(state.scores).toEqual({ p1: 0, p2: 0, p3: 0, p4: 0, p5: 0 });
@@ -260,30 +259,34 @@ describe("setup", () => {
     expect(setup(c).words).toHaveLength(3);
   });
 
-  it("rotates the clue order per word and gives a previous imposter a break", () => {
+  it("rotates the clue order per word, whoever the imposter is", () => {
     const c = makeCtx({ n: 4, seed: 7 });
     let state = setup(c);
-    const snapshots: { order: PlayerId[]; imp: PlayerId }[] = [];
+    const orders: PlayerId[][] = [];
     for (let i = 0; i < state.words.length; i += 1) {
-      snapshots.push({ order: [...state.clueOrder], imp: imposterOf(state) });
+      orders.push([...state.clueOrder]);
       state = onDeadline(playWord(state, c, votesNotCaught(state), null), c);
     }
     expect(isOver(state)).toBe(true);
+    expect(orders).toEqual([
+      ["p1", "p2", "p3", "p4"],
+      ["p2", "p3", "p4", "p1"],
+      ["p3", "p4", "p1", "p2"],
+      ["p4", "p1", "p2", "p3"],
+      ["p1", "p2", "p3", "p4"],
+      ["p2", "p3", "p4", "p1"],
+    ]);
+  });
 
-    const playerIds: PlayerId[] = ["p1", "p2", "p3", "p4"];
-    const n = playerIds.length;
-    for (let i = 0; i < snapshots.length; i += 1) {
-      const { order, imp } = at(snapshots, i);
-      const start = i % n;
-      const rotated = [...playerIds.slice(start), ...playerIds.slice(0, start)];
-      // The imposter may never open the round, so they swap with the runner-up.
-      const expected =
-        rotated[0] === imp
-          ? [at(rotated, 1), at(rotated, 0), ...rotated.slice(2)]
-          : rotated;
-      expect(order).toEqual(expected);
-      expect(order[0]).not.toBe(imp);
-    }
+  it("lets the imposter speak first when the rotation lands on them", () => {
+    const openers = Array.from({ length: 40 }, (_, seed) =>
+      setup(makeCtx({ n: 4, seed })),
+    ).filter((state) => state.clueOrder[0] === imposterOf(state));
+    expect(openers.length).toBeGreaterThan(0);
+
+    const c = makeCtx({ n: 4 });
+    const clues = onDeadline(at(openers, 0), c);
+    expect(requiredSpeaker(clues)).toBe(imposterOf(clues));
   });
 
   it("never picks the same imposter two words in a row when it can avoid it", () => {
@@ -299,10 +302,11 @@ describe("setup", () => {
     }
   });
 
-  it("buildClueOrder wraps and keeps the imposter out of first place", () => {
-    expect(buildClueOrder(["a", "b", "c"], "a", 0)).toEqual(["b", "a", "c"]);
-    expect(buildClueOrder(["a", "b", "c"], "b", 1)).toEqual(["c", "b", "a"]);
-    expect(buildClueOrder(["a", "b", "c"], "c", 2)).toEqual(["a", "c", "b"]);
+  it("buildClueOrder starts at wordIndex and wraps", () => {
+    expect(buildClueOrder(["a", "b", "c"], 0)).toEqual(["a", "b", "c"]);
+    expect(buildClueOrder(["a", "b", "c"], 1)).toEqual(["b", "c", "a"]);
+    expect(buildClueOrder(["a", "b", "c"], 5)).toEqual(["c", "a", "b"]);
+    expect(buildClueOrder([], 0)).toEqual([]);
   });
 });
 
@@ -355,7 +359,7 @@ describe("happy path and scoring", () => {
     }
   });
 
-  it("caught + right guess: imposter gets 1000 and voters get nothing", () => {
+  it("caught + right guess: imposter gets 500 and voters keep 250 each", () => {
     const c = makeCtx({ n: 4, seed: 12, content: ONE_PAIR });
     const state = setup(c);
     const imp = imposterOf(state);
@@ -364,8 +368,16 @@ describe("happy path and scoring", () => {
     expect(result.caught).toBe(true);
     expect(result.guessCorrect).toBe(true);
     for (const id of result.playerIds) {
-      expect(result.scores[id]).toBe(id === imp ? 1000 : 0);
+      expect(result.scores[id]).toBe(id === imp ? 500 : 250);
     }
+  });
+
+  it("caught + a guess one letter off still steals the word", () => {
+    const c = makeCtx({ n: 4, seed: 12, content: ONE_PAIR });
+    const state = setup(c);
+    const crew = wordAt(state).crew;
+    const result = playWord(state, c, votesCaught(state), crew.slice(0, -1) + "x");
+    expect(result.guessCorrect).toBe(true);
   });
 
   it("caught + a Hebrew guess typed with niqqud matches the plain word", () => {

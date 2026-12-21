@@ -131,7 +131,7 @@ export const imposter = {
     caughtHeadline: "You got caught!",
     caughtSub: "Get ready to guess the crew's word.",
     spottedHeadline: "You spotted {name}!",
-    spottedSub: "+500 if they miss the word.",
+    spottedSub: "+{missed} if they miss the word, +{stolen} if they get it.",
     crewCaughtHeadline: "{name} was the imposter",
     crewCaughtSub: "Get ready for their last chance.",
     escapedHeadline: "You slipped away!",

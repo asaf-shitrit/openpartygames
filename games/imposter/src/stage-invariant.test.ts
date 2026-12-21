@@ -96,7 +96,7 @@ const resultCaughtStole: ImposterState = {
   ...resultCaughtNope,
   guess: "giraffe",
   guessCorrect: true,
-  pointsThisWord: { [P2]: 1000 },
+  pointsThisWord: { [P1]: 250, [P2]: 500, [P3]: 250, [P4]: 250 },
 };
 
 const resultEscaped = state({
