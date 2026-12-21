@@ -64,6 +64,16 @@ export function isCloseGuess(guess: string, crewWord: string): boolean {
   return isPluralOf(typed, crew) || isPluralOf(crew, typed) || isTypoOf(typed, crew);
 }
 
+/**
+ * Whether a last-chance guess steals the word. Some pairs are one letter apart ("hotel",
+ * "hostel"), so the imposter's own decoy is never forgiven as a typo of the crew's word.
+ */
+export function isStealingGuess(guess: string, word: ImposterWord): boolean {
+  if (answersMatch(guess, word.crew)) return true;
+  if (answersMatch(guess, word.decoy)) return false;
+  return isCloseGuess(guess, word.crew);
+}
+
 /** targetId -> voters. */
 export function tallyVotes(votes: Record<PlayerId, PlayerId>) {
   const tally: Record<PlayerId, PlayerId[]> = {};
