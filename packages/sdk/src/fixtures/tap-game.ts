@@ -18,6 +18,8 @@ export interface TapState {
   scores: Record<PlayerId, number>;
   over: boolean;
   deadline: number | null;
+  /** The crew words `tapGameDealing` dealt, which no view ever shows. */
+  dealt?: string[];
 }
 
 export interface TapHostView {
@@ -170,5 +172,26 @@ export const tapGamePlayersChanged: GameDefinition<
     );
     if (stillTapped.length === state.tapped.length) return state;
     return { ...state, tapped: stillTapped };
+  },
+};
+
+/** How many word pairs `tapGameDealing` deals. */
+export const TAP_DEAL = 2;
+
+/** Same fixture, but it deals content and reports it, so RoomCore's no-repeat rule has something to track. */
+export const tapGameDealing: GameDefinition<
+  TapState,
+  TapAction,
+  TapHostView,
+  TapPlayerView,
+  WordPairContent
+> = {
+  ...tapGame,
+  id: "tap-dealing",
+  itemsNeeded: () => TAP_DEAL,
+  usedContentIds: (state) => state.dealt ?? [],
+  setup(ctx) {
+    const dealt = ctx.rng.shuffle(ctx.content.items).slice(0, TAP_DEAL);
+    return { ...tapGame.setup(ctx), dealt: dealt.map((pair) => pair.crew) };
   },
 };

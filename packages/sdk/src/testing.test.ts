@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { tapGame, tapGameNoTv, TAP_POINTS, TAP_ROUNDS } from "./fixtures/tap-game";
-import { createMemoryContentSource, minutesMatchLength, runBotPlaythrough } from "./testing";
+import { tapGame, tapGameDealing, tapGameNoTv, TAP_POINTS, TAP_ROUNDS } from "./fixtures/tap-game";
+import {
+  createMemoryContentSource,
+  minutesMatchLength,
+  runBotPlaythrough,
+  startGamesInARow,
+  viewsOfPlaythrough,
+} from "./testing";
 import type { AnyGame, FactContent, WordPairContent } from "./types";
 
 const wordPairs: WordPairContent = {
@@ -304,5 +310,36 @@ describe("minutesMatchLength", () => {
     expect(minutesMatchLength(13, 10 * 60_000)).toBe(false);
     expect(minutesMatchLength(7, 10 * 60_000)).toBe(false);
     expect(minutesMatchLength(5, 15 * 60_000)).toBe(false);
+  });
+});
+
+describe("startGamesInARow", () => {
+  it("returns the state of every game the room started", () => {
+    const states = startGamesInARow({ game: tapGameDealing, content: wordPairs, players: 3, seed: 1, games: 3 });
+    expect(states.map((state) => new Set(state.dealt))).toEqual(
+      Array.from({ length: 3 }, () => new Set(["giraffe", "otter"])),
+    );
+  });
+
+  it("throws when a game cannot start", () => {
+    const empty: WordPairContent = { kind: "word-pairs", items: [] };
+    expect(() =>
+      startGamesInARow({ game: tapGame, content: empty, players: 3, seed: 1, games: 2 }),
+    ).toThrow("game 2 did not start");
+  });
+});
+
+describe("viewsOfPlaythrough", () => {
+  it("collects the host and player views, up to the last round", () => {
+    const views = viewsOfPlaythrough({ game: tapGame, content: wordPairs, players: 3, seed: 1 });
+    expect(views.some((view) => view.includes("tappedIds"))).toBe(true);
+    expect(views.some((view) => view.includes("myScore"))).toBe(true);
+    expect(views.some((view) => view.includes(`"round":${TAP_ROUNDS}`))).toBe(true);
+  });
+
+  it("throws when the game never finishes", () => {
+    expect(() =>
+      viewsOfPlaythrough({ game: stuckTap, content: wordPairs, players: 3, seed: 1 }),
+    ).toThrow("tap-stuck did not finish");
   });
 });

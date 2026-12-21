@@ -727,6 +727,8 @@ export const realOrNah: GameDefinition<
   maxPlayers: RON_MAX_PLAYERS,
   minutes: RON_MINUTES,
   contentKind: "facts",
+  itemsNeeded: () => FACTS_PER_GAME,
+  usedContentIds: (state) => state.facts.map((fact) => fact.id),
   setup,
   actionSchema: ronActionSchema,
   onAction,

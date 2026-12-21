@@ -126,9 +126,14 @@ function buildDrawings(playerIds: readonly PlayerId[], items: readonly DrawingPr
   return { drawings, drawOrder };
 }
 
+/** One prompt per drawing dealt. Setup cannot run a game on fewer. */
+function itemsNeeded(playerCount: number): number {
+  return playerCount * drawingsPerPlayer(playerCount);
+}
+
 export function setup(ctx: Ctx): DoodleState {
   const playerIds = ctx.players.map((p) => p.id);
-  const needed = playerIds.length * drawingsPerPlayer(playerIds.length);
+  const needed = itemsNeeded(playerIds.length);
   const items = ctx.rng.shuffle(ctx.content.items).slice(0, needed);
   const empty = items.length < needed;
   const startingScores: Record<PlayerId, number> = {};
@@ -529,6 +534,8 @@ export const doodleBluff: GameDefinition<
   maxPlayers: DOODLE_MAX_PLAYERS,
   minutes: DOODLE_MINUTES,
   contentKind: "drawing-prompts",
+  itemsNeeded,
+  usedContentIds: (state) => Object.values(state.drawings).map((drawing) => drawing.promptId),
   setup,
   actionSchema: doodleActionSchema,
   onAction,

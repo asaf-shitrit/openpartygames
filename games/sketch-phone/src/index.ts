@@ -48,6 +48,7 @@ import {
   SKETCH_MIN_PLAYERS,
   SKETCH_MINUTES,
   sketchActionSchema,
+  SUGGESTIONS_PER_PLAYER,
   TEXT_MAX_LENGTH,
   VOTE_MS,
   WRITE_MS,
@@ -140,8 +141,10 @@ function shuffledChains(rng: Rng, count: number): number[] {
   return order;
 }
 
-/** Phrase chips the write screen offers, so a player who is stuck has something to tap. */
-const SUGGESTIONS_PER_PLAYER = 3;
+/** Enough prompts for every player's suggestions to be their own. */
+function itemsNeeded(playerCount: number): number {
+  return playerCount * SUGGESTIONS_PER_PLAYER;
+}
 
 /**
  * The phrases each phone offers, dealt from the room's own drawing prompts: the packs are the
@@ -149,9 +152,15 @@ const SUGGESTIONS_PER_PLAYER = 3;
  * a different window onto the shuffled prompts, so a table does not write the same phrase twice.
  */
 function dealSuggestions(rng: Rng, content: DrawingPromptContent, playerIds: readonly PlayerId[]) {
-  const prompts = rng.shuffle(content.items.map((item) => item.prompt));
+  const items = rng.shuffle(content.items).slice(0, itemsNeeded(playerIds.length));
+  const prompts = items.map((item) => item.prompt);
   const count = Math.min(SUGGESTIONS_PER_PLAYER, prompts.length);
-  return Object.fromEntries(playerIds.map((playerId, seat) => [playerId, promptsFor(prompts, seat, count)]));
+  return {
+    suggestions: Object.fromEntries(
+      playerIds.map((playerId, seat) => [playerId, promptsFor(prompts, seat, count)]),
+    ),
+    suggestionIds: items.map((item) => item.id),
+  };
 }
 
 /** One phone's window onto the shuffled prompts: `count` of them from its seat's offset. */
@@ -179,7 +188,7 @@ export function setup(ctx: Ctx): SketchState {
     revealed: 0,
     round: 0,
     chainsFor,
-    suggestions: dealSuggestions(ctx.rng, ctx.content, playerIds),
+    ...dealSuggestions(ctx.rng, ctx.content, playerIds),
     doneIds: {},
     votes: {},
     voters: {},
@@ -580,6 +589,8 @@ export const sketchPhone: GameDefinition<
   maxPlayers: SKETCH_MAX_PLAYERS,
   minutes: SKETCH_MINUTES,
   contentKind: "drawing-prompts",
+  itemsNeeded,
+  usedContentIds: (state) => state.suggestionIds ?? [],
   noTv: true,
   setup,
   actionSchema: sketchActionSchema,
