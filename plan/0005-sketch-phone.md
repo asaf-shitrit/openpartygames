@@ -14,8 +14,9 @@ as decisions here rather than left to the implementation:
 - **D1. Does Sketch Phone opt into no-TV?** Yes. The design set draws phone-only draw, vote,
   replay and favourite screens, and the replay is the payoff, so a room without a shared screen
   keeps it on one phone and everyone else watches. `noTv: true`.
-- **D2. How long is a chain, and does every chain replay?** Every chain is one link per player,
-  so a room of `n` plays `n` chains of `n` links. Every chain replays in full, one link at a
+- **D2. How long is a chain, and does every chain replay?** Every chain starts and ends on words,
+  because the last phrase next to the first is the punchline. A room of `n` plays `n` chains: of
+  `n` links when `n` is odd, of `n - 1` when it is even (issue #210). Every chain replays in full, one link at a
   time, then the room votes on that chain's links. The designs' "Chain 3 of 8" is the chain's
   position in the replay order, not a highlight.
 - **D3. Is there scoring?** Yes. A link earns 100 points for every vote it gets ("Each vote is
@@ -29,13 +30,14 @@ as decisions here rather than left to the implementation:
 `packages/sdk/src/chain.ts` holds the turn arithmetic, because it is the part of a chain game
 that is easy to get subtly wrong and it is the same for every chain game:
 
-- a chain has one link per player (`chainLength`);
+- a chain visits every player once (`chainLength`), or stops one short at an even table so that it
+  ends on words (`wordsEndingChainLength`, the one Sketch Phone deals);
 - links alternate words, drawing, words, … from the seed (`stepKind`);
 - in round `r`, seat `s` works on chain `(s - r) mod n` (`chainHeldBy`), so a chain moves one
   seat per round and no player ever works on the same chain twice.
 
 The deal is `chainHeldBy` for every (seat, round) pair at setup, so the rules never repeat the
-formula; `transferRounds` counts the rounds a chain is passed on.
+formula. `transferRounds` counts the rounds a chain that visits everyone is passed on.
 
 It is pure arithmetic with no state, so it is unit-tested on its own and the game's rules are
 thin on top of it.
@@ -51,9 +53,9 @@ thin on top of it.
 | `vote` | everyone but nobody's own link | pick a favourite link (`PhoneSketchPhoneVote`) | every link of the chain, and the vote count (`TVSketchPhoneVote`) |
 | `favourite` | nobody | the winner and what you earned (`PhoneNoTvSketchPhoneFavourite`) | the winner and the points (`TVSketchPhoneFavourite`) |
 
-Rounds: the room deals one round per player at setup, and the deal is what the rules count.
-Round 1 is `write`, then `n - 1` transfer rounds, alternating `draw` and `describe`. Seven
-players therefore see "Round 4 of 7" — the seed is round 1 — and "Link 4 of 7" in the replay,
+Rounds: the room deals 3 rounds to 3 or 4 players, 5 to 5 or 6, and 7 to 7 or 8, and the deal is
+what the rules count. Round 1 is `write`, then the transfer rounds alternate `draw` and `describe`
+and finish on `describe`. Everyone works in every round. Seven or eight players therefore see "Round 4 of 7" — the seed is round 1 — and "Link 4 of 7" in the replay,
 where a link is one player's contribution to a chain. Both counts come from the deal rather than
 the live roster: a kick in round three cannot skip a dealt round or cut the last links off a
 chain the room already played.
@@ -69,18 +71,23 @@ from the replay). One player's link is never on the wire to anyone else until th
 | `WRITE_MS` | 40s | writing a phrase is quick; the design shows 0:38 left |
 | `DRAW_MS` | 75s | one drawing, not Doodle Bluff's two; the design shows 1:04 left |
 | `DESCRIBE_MS` | 35s | the design shows 0:31 left |
-| `PRESENT_MS` | 4s | the fallback pace for a chain nobody taps through |
+| `PRESENT_MS` | 25s | a backstop for a presenter who stopped tapping; the presenter's Next sets the pace |
 | `VOTE_MS` | 20s | a little under Doodle Bluff's vote: one chain, not a whole ballot |
 | `FAVOURITE_MS` | 6s | one card, one beat |
 
-The eight-player table stays inside the standard length. Seven transfer rounds are four drawings
-and three descriptions, so the phases are 40 + 75 × 4 + 35 × 3 = 445 seconds. Each of the eight
-chains then costs 8 × 4 + 20 + 6 = 58 seconds to replay and vote on, so 8 × 58 = 464.
-Together ≈ 909 seconds: about 15 minutes, and `minutes.test.ts` holds the advertised 15 to it.
+The eight-player table stays inside the standard length. Six transfer rounds are three drawings
+and three descriptions, so the phases are 40 + 75 × 3 + 35 × 3 = 370 seconds. A presenter taps
+Next about every 4 seconds, so each of the eight chains costs 7 × 4 + 20 + 6 = 54 seconds to replay
+and vote on, and 8 × 54 = 432. Together ≈ 802 seconds, a little over 13 minutes: `minutes.test.ts`
+holds the advertised 15 to within 20% of it.
 
 When only disconnected players have not acted, the phase deadline is pulled in to the left-player
 grace, exactly like Doodle Bluff: a phone that blinks off keeps its half-made link and can still
 finish it if it comes back in time.
+
+The replay does the same for its presenter. While they are disconnected or gone nobody can tap Next,
+so each link moves on after the grace instead of `PRESENT_MS`; a presenter who comes back gets the
+rest of that link's time.
 
 ## State and the wire
 
@@ -119,6 +126,6 @@ keeps the words and sends them as their own.
   replays with the links it has. Their votes go, and no view names them.
 - **An empty link at the deadline.** A words link with no words, or a drawing with no strokes, is
   dropped from the chain. If a chain ends up with no links at all, it is skipped.
-- **The chain's owner disconnects during its replay.** The links still advance on the timer; the
-  Next button is a shortcut, not the clock.
+- **The chain's owner disconnects during its replay.** The links still advance, each after the
+  left-player grace, and so do a kicked owner's.
 - **Too few players.** Three is the floor at setup, as everywhere else.

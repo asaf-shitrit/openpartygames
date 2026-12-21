@@ -12,6 +12,7 @@ import {
   DRAW_MS,
   FAVOURITE_MS,
   PRESENT_MS,
+  dealRounds,
   VOTE_MS,
   WRITE_MS,
   type ChainLink,
@@ -145,7 +146,7 @@ function stateAt(phase: SketchState["phase"], upto: number): SketchState {
     replayOrder: [2, 0, 1, 3, 4, 5, 6, 7],
     replayPos: 0,
     deadline,
-    round: Math.min(upto, PLAYERS.length - 1),
+    round: Math.min(upto, dealRounds(base) - 1),
   };
 }
 
@@ -180,12 +181,15 @@ function votedBy(state: SketchState, voter: PlayerId): SketchState {
   };
 }
 
+/** Every link of the chain filled: the deal's own length, one short of this even table. */
+const FULL_CHAIN = dealRounds(setup(ctx()));
+
 const WRITE = stateAt("write", 0);
 const DRAW = stateAt("draw", 1);
 const DESCRIBE = stateAt("describe", 2);
-const REPLAY = { ...stateAt("replay", 8), revealed: 4 };
-const VOTE = votesFor(stateAt("vote", 8), 2);
-const FAVOURITE = votesFor(stateAt("favourite", 8), 2);
+const REPLAY = { ...stateAt("replay", FULL_CHAIN), revealed: 4 };
+const VOTE = votesFor(stateAt("vote", FULL_CHAIN), 2);
+const FAVOURITE = votesFor(stateAt("favourite", FULL_CHAIN), 2);
 /** Sam has already voted: the lock-in footer reads "Picked" instead of the button. */
 const VOTED = votedBy(VOTE, SAM);
 /** The draw round with the links of `authors` handed in, so `SentStage` sees a known wait. */
@@ -293,7 +297,7 @@ export const sketchPhonePreviews: SketchPhonePreview[] = [
   hostPreview("Host: describing", stateAt("describe", 2)),
   hostPreview("Host: vote", VOTE),
   hostPreview("Host: favourite", FAVOURITE),
-  hostPreview("Host: favourite, no votes", stateAt("favourite", 8)),
+  hostPreview("Host: favourite, no votes", stateAt("favourite", FULL_CHAIN)),
   phonePreview("Phone: Maya writing", WRITE, MAYA),
   phonePreview("Phone: Sam drawing", DRAW, SAM),
   phonePreview("Phone: Noa describing", DESCRIBE, NOA),

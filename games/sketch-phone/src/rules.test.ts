@@ -93,7 +93,7 @@ describe("links", () => {
       expect(link?.authorId).toBe(id);
       expect(myLinkOf(state, id)?.step).toBe(0);
     }
-    expect(Object.keys(state.links)).toHaveLength(16);
+    expect(Object.keys(state.links)).toHaveLength(12);
   });
 
   it("hands a drawing its words and words their drawing", () => {

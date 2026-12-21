@@ -1,7 +1,7 @@
 // Phone screens for Sketch Phone: writing a phrase, drawing, describing, the sent-away wait,
 // presenting and watching a replay, voting, and the favourite. In a no-TV room the phone also
 // carries the chain itself, so a phones-only table still sees what a shared screen would show.
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { PlayerRoomView, PlayerSummary } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
@@ -15,6 +15,8 @@ import {
   PhoneStrip,
   PhaseEnter,
   Timer,
+  msUntilNextSecond,
+  secondsLeft,
   phoneRoomCode,
 } from "@opg/ui";
 import { format, pickPluralByCount, useLocale } from "@opg/i18n";
@@ -259,9 +261,23 @@ function ChainLinks({
   );
 }
 
-function secondsHint(t: Dictionary, deadline: number | null, clock: ServerClock): string {
-  if (deadline === null) return "";
-  return format(t.sketchPhone.movesOnIn, { seconds: Math.max(0, Math.ceil((deadline - clock.now()) / 1000)) });
+/** Re-renders its component on each whole second until the deadline. */
+function useEachSecond(deadline: number | null, now: number): void {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (deadline === null || now >= deadline) return undefined;
+    const id = window.setTimeout(() => setTick((tick) => tick + 1), msUntilNextSecond(deadline, now));
+    return () => window.clearTimeout(id);
+  }, [deadline, now]);
+}
+
+/** "Moves on by itself in 25", counting down with the timer above it. */
+function MovesOnHint({ deadline, clock }: { deadline: number | null; clock: ServerClock }) {
+  const { t } = useLocale();
+  const now = clock.now();
+  useEachSecond(deadline, now);
+  const seconds = secondsLeft(deadline, now);
+  return seconds === null ? null : <>{format(t.sketchPhone.movesOnIn, { seconds })}</>;
 }
 
 /** One dot of the chain strip: whose link it is, the shown one ringed, the ones to come dashed. */
@@ -355,7 +371,7 @@ function PresentStage(props: BodyProps) {
         {t.sketchPhone.nextLink}
       </Button>
       <div style={{ fontSize: 16, textAlign: "center", color: "var(--opg-ink-secondary)" }}>
-        {secondsHint(t, deadline, clock)}
+        <MovesOnHint deadline={deadline} clock={clock} />
       </div>
     </div>
   );
@@ -451,7 +467,9 @@ function VoteStage({ view, players, deadline, clock, send }: BodyProps) {
         <div style={{ fontSize: 16, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>
           {format(t.sketchPhone.votedOfTotal, { voted: view.votedCount, total: view.playerCount })}
         </div>
-        <div style={{ fontSize: 16, color: "var(--opg-ink-secondary)" }}>{secondsHint(t, deadline, clock)}</div>
+        <div style={{ fontSize: 16, color: "var(--opg-ink-secondary)" }}>
+          <MovesOnHint deadline={deadline} clock={clock} />
+        </div>
       </Card>
       {options.map((option) => (
         <OptionRow

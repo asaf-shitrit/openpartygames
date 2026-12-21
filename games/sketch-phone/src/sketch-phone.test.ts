@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { DrawingPromptContent, GameContext, Stroke } from "@opg/sdk";
-import { createRng, LEFT_PLAYER_GRACE_MS } from "@opg/sdk";
+import { chainHeldBy, createRng, emptyDoodle, LEFT_PLAYER_GRACE_MS } from "@opg/sdk";
 import { onAction, onDeadline, onPlayerRemoved, setup, sketchPhone } from "./index";
 import { canWork, chainLinks, chainOwner, currentChain, myLinkOf, votableLinks, withoutKey } from "./rules";
 import {
+  dealRounds,
   DRAW_MS,
+  kindOfStep,
   linkIdOf,
   POINTS_PER_VOTE,
   PRESENT_MS,
@@ -91,12 +93,35 @@ describe("setup", () => {
     expect(state.phase).toBe("write");
     expect(state.deadline).toBe(NOW + WRITE_MS);
     expect(state.playerIds).toEqual(["p1", "p2", "p3", "p4"]);
-    expect(Object.keys(state.links)).toHaveLength(16);
+    expect(Object.keys(state.links)).toHaveLength(12);
     expect(new Set(state.replayOrder)).toEqual(new Set([0, 1, 2, 3]));
     expect(state.scores).toEqual({ p1: 0, p2: 0, p3: 0, p4: 0 });
   });
 
-  it("gives each chain every player exactly once", () => {
+  it.each([
+    [3, 3],
+    [4, 3],
+    [5, 5],
+    [6, 5],
+    [7, 7],
+    [8, 7],
+  ])("deals %i players %i rounds, from words to words, with no chain held twice", (players, rounds) => {
+    const state = setup(makeCtx(players));
+    expect(dealRounds(state)).toBe(rounds);
+    const links = Object.values(state.links);
+    expect(links).toHaveLength(players * rounds);
+    for (const step of [0, rounds - 1]) {
+      const kinds = links.filter((link) => link.step === step).map((link) => link.kind);
+      expect(kinds).toEqual(Array.from({ length: players }, () => "words"));
+    }
+    for (const id of state.playerIds) {
+      const mine = links.filter((link) => link.authorId === id);
+      expect(new Set(mine.map((link) => link.step)).size).toBe(rounds);
+      expect(new Set(mine.map((link) => link.chain)).size).toBe(rounds);
+    }
+  });
+
+  it("gives each chain every player exactly once at an odd table", () => {
     const state = setup(makeCtx(5));
     const links = { ...state.links };
     for (const [id, link] of Object.entries(links)) {
@@ -288,6 +313,7 @@ describe("the next-link shortcut", () => {
     expect(onAction(state, other, { type: "next-link" }, ctx)).toBe(state);
     const advanced = onAction(state, owner, { type: "next-link" }, ctx);
     expect(buildHostView(advanced).revealed).toBe(2);
+    expect(PRESENT_MS).toBe(25_000);
   });
 });
 
@@ -376,34 +402,34 @@ describe("kicks and connections", () => {
   });
 
   it("plays every round the room dealt when a player is kicked mid-game", () => {
-    const ctx = makeCtx(4);
+    const ctx = makeCtx(5);
     let state = fillRound(setup(ctx), ctx);
-    // Four players, so four rounds: the seed and three hand-offs. p4 leaves during the first.
+    // Five players, so five rounds: the seed and four hand-offs. p5 leaves during the first.
     expect(state.round).toBe(1);
-    state = onPlayerRemoved(state, "p4", ctx);
-    expect(state.playerIds).toEqual(["p1", "p2", "p3"]);
+    state = onPlayerRemoved(state, "p5", ctx);
+    expect(state.playerIds).toEqual(["p1", "p2", "p3", "p4"]);
 
     const played = playOut(state, ctx, (s) => s.phase === "replay");
     expect(played.phase).toBe("replay");
-    expect(played.round).toBe(3);
-    // The last round was played and its links stay: three players held a chain in round 3.
-    const lastSteps = [0, 1, 2, 3].map(
-      (chain) => chainLinks(played, chain).filter((link) => link.step === 3).length,
+    expect(played.round).toBe(4);
+    // The last round was played and its links stay: four players held a chain in round 4.
+    const lastSteps = [0, 1, 2, 3, 4].map(
+      (chain) => chainLinks(played, chain).filter((link) => link.step === 4).length,
     );
-    expect(lastSteps.reduce((sum, count) => sum + count, 0)).toBe(3);
+    expect(lastSteps.reduce((sum, count) => sum + count, 0)).toBe(4);
   });
 
   it("counts rounds and links by the deal, whatever the roster does", () => {
     const ctx = makeCtx(8);
     const state = setup(ctx);
     const atDraw = onDeadline(state, { ...ctx, now: (state.deadline ?? 0) + 1 });
-    // Eight players are dealt eight rounds, the seed included, and every chain holds eight links.
+    // Eight players are dealt seven rounds, the seed included, and every chain holds seven links.
     expect(buildHostView(atDraw).roundNumber).toBe(2);
-    expect(buildHostView(atDraw).roundCount).toBe(8);
-    expect(buildHostView(atDraw).linkCount).toBe(8);
+    expect(buildHostView(atDraw).roundCount).toBe(7);
+    expect(buildHostView(atDraw).linkCount).toBe(7);
     const kicked = onPlayerRemoved(atDraw, "p8", ctx);
-    expect(buildPlayerView(kicked, "p1").roundCount).toBe(8);
-    expect(buildPlayerView(kicked, "p1").linkCount).toBe(8);
+    expect(buildPlayerView(kicked, "p1").roundCount).toBe(7);
+    expect(buildPlayerView(kicked, "p1").linkCount).toBe(7);
   });
 
   it("counts the replay's links by the ones the chain shows, not the ones the deal made", () => {
@@ -538,6 +564,89 @@ describe("a phone that blinks off and back", () => {
   });
 });
 
+describe("a presenter who is not there", () => {
+  /** A three-player replay on its first link, and who presents it. */
+  function presenting() {
+    const ctx = makeCtx(3);
+    const state = playOut(setup(ctx), ctx, (s) => s.phase === "replay");
+    const owner = buildHostView(state).ownerId ?? "";
+    const away = { ...ctx, connectedIds: state.playerIds.filter((id) => id !== owner) };
+    return { ctx, state, owner, away };
+  }
+
+  it("moves each link on after the grace while the presenter is disconnected", () => {
+    const { state, away } = presenting();
+    const pulled = changed(state, { ...away, now: NOW + 5000 });
+    expect(pulled.deadline).toBe(NOW + 5000 + LEFT_PLAYER_GRACE_MS);
+    const at = pulled.deadline ?? 0;
+    const next = onDeadline(pulled, { ...away, now: at });
+    expect(next.revealed).toBe(2);
+    expect(next.deadline).toBe(at + LEFT_PLAYER_GRACE_MS);
+  });
+
+  it("gives a returning presenter the rest of the link's time, and Next still works", () => {
+    const { ctx, state, owner, away } = presenting();
+    const pulled = changed(state, { ...away, now: NOW + 5000 });
+    const back = changed(pulled, { ...ctx, now: NOW + 7000 });
+    expect(back.deadline).toBe(NOW + PRESENT_MS);
+    const tapped = onAction(back, owner, { type: "next-link" }, { ...ctx, now: NOW + 8000 });
+    expect(tapped.revealed).toBe(2);
+    expect(tapped.deadline).toBe(NOW + 8000 + PRESENT_MS);
+  });
+
+  it("leaves the clock alone when somebody else drops", () => {
+    const { ctx, state, owner } = presenting();
+    expect(changed(state, { ...ctx, now: NOW + 5000, connectedIds: [owner] })).toBe(state);
+  });
+
+  it("keeps a removed presenter's chain moving on the grace", () => {
+    const { state, owner, away } = presenting();
+    const kicked = onPlayerRemoved(state, owner, { ...away, now: NOW + 5000 });
+    expect(kicked.phase).toBe("replay");
+    expect(kicked.deadline).toBe(NOW + 5000 + LEFT_PLAYER_GRACE_MS);
+  });
+
+  it("starts an absent presenter's chain on the grace", () => {
+    const { ctx, state } = presenting();
+    const favourite = playOut(state, ctx, (s) => s.phase === "favourite");
+    const nextChain = favourite.replayOrder[favourite.replayPos + 1] ?? 0;
+    const nextOwner = chainOwner(favourite, nextChain);
+    const away = { ...ctx, connectedIds: ctx.connectedIds.filter((id) => id !== nextOwner) };
+    const started = onDeadline(favourite, { ...away, now: NOW + 9000 });
+    expect(started.phase).toBe("replay");
+    expect(started.deadline).toBe(NOW + 9000 + LEFT_PLAYER_GRACE_MS);
+  });
+});
+
+/** An even table as it was dealt before chains ended on words: one round per player. */
+function dealtOneRoundPerPlayer(ctx: GameContext<DrawingPromptContent>): SketchState {
+  const state = setup(ctx);
+  const round = dealRounds(state);
+  const count = state.playerIds.length;
+  const chains = state.playerIds.map((id, seat) => ({ authorId: id, chain: chainHeldBy(seat, round, count) }));
+  const links = { ...state.links };
+  for (const { authorId, chain } of chains) {
+    const id = linkIdOf(chain, round);
+    links[id] = { id, chain, step: round, kind: kindOfStep(round), authorId, text: "", doodle: emptyDoodle(), done: false };
+  }
+  const byPlayer = Object.fromEntries(chains.map(({ authorId, chain }) => [authorId, chain]));
+  return { ...state, links, chainsFor: [...state.chainsFor, byPlayer] };
+}
+
+describe("a game saved before even tables ended on words", () => {
+  it.each([4, 6, 8])("plays every round it was dealt and finishes with %i players", (players) => {
+    const ctx = makeCtx(players);
+    const state = dealtOneRoundPerPlayer(ctx);
+    expect(buildHostView(state).roundCount).toBe(players);
+    const replay = playOut(state, ctx, (s) => s.phase === "replay");
+    expect(replay.round).toBe(players - 1);
+    const links = chainLinks(replay, currentChain(replay) ?? 0);
+    expect(links).toHaveLength(players);
+    expect(links.at(-1)?.kind).toBe("drawing");
+    expect(playOut(replay, ctx).finished).toBe(true);
+  });
+});
+
 describe("deadlines", () => {
   it("closes the write phase on whatever the room has, empty links included", () => {
     const ctx = makeCtx(3);
@@ -585,7 +694,7 @@ describe("no-TV mode", () => {
   it("leaves every player with a link to fill in every round they are dealt", () => {
     const ctx = makeCtx(4);
     let state = setup(ctx);
-    for (let round = 0; round < 4; round += 1) {
+    for (let round = 0; round < dealRounds(state); round += 1) {
       for (const id of state.playerIds) expect(canWork(state, id)).toBe(true);
       state = fillRound(state, ctx);
       if (state.phase === "replay") break;

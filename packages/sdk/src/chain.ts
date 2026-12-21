@@ -3,10 +3,11 @@
 // stays here rather than in that game because the arithmetic — who holds which chain in which
 // round — is the same for any chain game, and getting it wrong in a game is hard to see.
 //
-// A chain is one row of links. Every player seeds one chain and every chain ends up with exactly
-// one link per player, so a room of n players plays n chains of n links. Links alternate between
-// free text ("words") and a drawing, starting with words: the seed is a phrase, the next player
-// draws it, the next describes the drawing, and so on.
+// A chain is one row of links. Every player seeds one chain, and a chain holds at most one link per
+// player, so a room of n players plays n chains of up to n links. Links alternate between free
+// text ("words") and a drawing, starting with words: the seed is a phrase, the next player draws
+// it, the next describes the drawing, and so on. A game picks its chain length: `chainLength` for
+// one link per player, or `wordsEndingChainLength` for chains that also finish on words.
 
 export type ChainStepKind = "words" | "drawing";
 
@@ -15,9 +16,18 @@ export function stepKind(step: number): ChainStepKind {
   return step % 2 === 0 ? "words" : "drawing";
 }
 
-/** Links in every chain of a room: one per player. */
+/** Links in a chain that visits every player: one per player. */
 export function chainLength(playerCount: number): number {
   return Math.max(0, playerCount);
+}
+
+/**
+ * Links in the longest chain that starts and ends on words without visiting a player twice: one
+ * per player at an odd table, one fewer at an even one. Everyone still works in every round.
+ */
+export function wordsEndingChainLength(playerCount: number): number {
+  const longest = chainLength(playerCount);
+  return longest % 2 === 0 ? Math.max(0, longest - 1) : longest;
 }
 
 /** How many transfer rounds follow the seed: everyone works on one link per round. */

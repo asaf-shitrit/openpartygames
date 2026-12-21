@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ServerClock } from "@opg/ui";
 import { en, LocaleProvider } from "@opg/i18n";
 import type { SketchAction } from "../state";
@@ -20,7 +20,7 @@ function previewOf(label: string) {
   return preview;
 }
 
-function renderPhone(label: string) {
+function renderPhone(label: string, clock: ServerClock = CLOCK) {
   const preview = previewOf(label);
   const send = vi.fn<(action: SketchAction) => void>();
   const game = preview.room.game;
@@ -31,7 +31,7 @@ function renderPhone(label: string) {
         room={preview.room}
         deadline={game?.deadline ?? null}
         timerStartedAt={game?.timerStartedAt ?? null}
-        clock={CLOCK}
+        clock={clock}
         send={send}
         stage={preview.room.sharedScreen ? null : preview.view}
       />
@@ -129,6 +129,22 @@ describe("the phone screens", () => {
     expect(screen.getByText(en.sketchPhone.yourChainHint)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: en.sketchPhone.nextLink }));
     expect(send).toHaveBeenCalledWith({ type: "next-link" });
+  });
+
+  it("counts the presenter's fallback down while the link stays up", () => {
+    vi.useFakeTimers();
+    try {
+      let now = CLOCK.now();
+      renderPhone("Phone: Priya presenting", { now: () => now });
+      expect(screen.getByText("Moves on by itself in 25")).toBeTruthy();
+      now += 1000;
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.getByText("Moves on by itself in 24")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not send the presenter to a TV in a phone-only room", () => {
