@@ -11,20 +11,20 @@ describe("doodleBluffAwardCopy", () => {
   it("pen-of-the-people: singular and plural", () => {
     expect(doodleBluffAwardCopy(award("pen-of-the-people", 1), en)).toEqual({
       title: "Pen of the people",
-      detail: "1 person found your real titles",
+      detail: "1 person knew what you drew",
     });
     expect(doodleBluffAwardCopy(award("pen-of-the-people", 4), en)).toEqual({
       title: "Pen of the people",
-      detail: "4 people found your real titles",
+      detail: "4 people knew what you drew",
     });
   });
 
   it("pen-of-the-people in Hebrew: nothing plural is asked to agree with a single person", () => {
     expect(doodleBluffAwardCopy(award("pen-of-the-people", 1), he)?.detail).toBe(
-      "הכותרות האמיתיות שלכם נמצאו על ידי אדם אחד",
+      "מה שציירתם זוהה על ידי אדם אחד",
     );
     expect(doodleBluffAwardCopy(award("pen-of-the-people", 4), he)?.detail).toBe(
-      "הכותרות האמיתיות שלכם נמצאו על ידי 4 אנשים",
+      "מה שציירתם זוהה על ידי 4 אנשים",
     );
   });
 

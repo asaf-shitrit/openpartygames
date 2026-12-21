@@ -2,9 +2,9 @@
 // inking in as a staggered cascade (plan/0003-doodle-bluff.md, "The gallery").
 //
 // Sizing is the whole job here. The TV stage is a fixed 1080 box that does not scroll, so a
-// tile that looks right for a three-player room's six drawings pushes a full room's sixteen
-// clean off the bottom — whole rows of drawings the room never gets to see. The tile therefore
-// shrinks to the number of drawings, in the six-column grid of design/TVDoodleBluffGallery.dc.html.
+// tile that looks right for a three-player room's six drawings pushes sixteen clean off the
+// bottom — whole rows of drawings the room never gets to see. The tile therefore shrinks to the
+// number of drawings, in the six-column grid of design/TVDoodleBluffGallery.dc.html.
 import type { CSSProperties } from "react";
 import type { PlayerSummary } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
@@ -29,11 +29,13 @@ const TV_COLUMNS = 6;
 /** Stage height left for the grid under the TV header and the gallery's own heading, measured
  * on the 1080 stage. Everything below is sized to stay inside it. */
 const TV_GRID_HEIGHT = 808;
-/** A tile minus its drawing: card padding and border, two row gaps, the artist row and two
+/** A tile minus its drawing: card padding and border, two row gaps, the artist row and three
  * lines of title, as design/TVDoodleBluffGallery.dc.html draws it, plus a few px of slack. */
 const TILE_CHROME = 177;
-/** The one extra line that says how a drawing did: found by N, or never shown. */
-const STATUS_HEIGHT = 40;
+/** How a drawing did: found by N, or never shown. "Found by 2 players" is wider than the column
+ * beside its check, so this is a row gap and two lines. */
+const STATUS_HEIGHT = 76;
+const STATUS_LINE_HEIGHT = 1.2;
 const TITLE_LINES = 3;
 const TITLE_LINE_HEIGHT = 1.18;
 const MAX_DOODLE = 220;
@@ -42,13 +44,14 @@ const MIN_USEFUL_DOODLE = 110;
 
 export interface GalleryFit {
   doodleSize: number;
-  /** False in a full room: sixteen drawings only fit once the found-by line gives up its row. */
+  /** False past twelve drawings: three rows only fit once the found-by line gives up its row. */
   withStatus: boolean;
 }
 
 /** How big each drawing may be for the whole gallery to land inside the stage, and whether
  * there is still a row to spare for the found-by line. A small room gets big drawings and the
- * full card; eight players' sixteen drawings get three rows of small ones. */
+ * full card. A game deals ten drawings at most now; sixteen is a room saved when eight players
+ * drew two each, and it gets three rows of small ones. */
 export function galleryFit(count: number): GalleryFit {
   const rows = Math.max(1, Math.ceil(count / TV_COLUMNS));
   const perRow = (TV_GRID_HEIGHT - (rows - 1) * GRID_GAP) / rows;
@@ -129,7 +132,7 @@ function ShownTag({ entry, t }: { entry: DoodleGalleryEntry; t: Dictionary }) {
   }
   const count = entry.foundByCount ?? 0;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 28, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 28, fontWeight: 700, lineHeight: STATUS_LINE_HEIGHT, color: "var(--opg-ink-secondary)" }}>
       <Icon name="check" size={28} color="var(--opg-marker)" />
       {format(pickPluralByCount(count, t.doodleBluff.foundByPlayers), { count })}
     </div>

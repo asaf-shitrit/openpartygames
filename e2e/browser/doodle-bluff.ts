@@ -9,14 +9,13 @@
 // advanceVoteIfReady), so driving every phone keeps this from ever depending on a deadline.
 import { expect, type Browser, type Page } from "@playwright/test";
 import { assertLayout, expectPainted } from "./layout-check";
+import { shownCount } from "../../games/doodle-bluff/src/state";
 import { joinPhone, newPhonePage, repeat, type Phone } from "./harness";
 
-// shownCount(3 players) = min(2 * 3, TITLED_MAX) = 6 (games/doodle-bluff/src/state.ts)
-const ROUNDS_PER_GAME = 6;
-
-// Both of a phone's two drawings stay mounted at once (games/doodle-bluff/src/ui/PhoneDraw.tsx
-// hides the inactive one with CSS, not by unmounting it), so every canvas lookup below is scoped
-// to the one that is actually on screen.
+// Three phones play here, so each is dealt two drawings (drawingsPerPlayer in
+// games/doodle-bluff/src/state.ts; a room of six or more gets one). Both stay mounted at once
+// (games/doodle-bluff/src/ui/PhoneDraw.tsx hides the inactive one with CSS, not by unmounting
+// it), so every canvas lookup below is scoped to the one that is actually on screen.
 function activeCanvas(page: Page) {
   return page.locator("canvas:visible");
 }
@@ -113,7 +112,7 @@ async function playRound(tv: Page, phones: Phone[], vip: Phone): Promise<void> {
 /** Draws every drawing, then plays every round through to the gallery. */
 export async function playDoodleBluff(tv: Page, phones: Phone[], vip: Phone): Promise<void> {
   await playDoodleDraw(tv, phones);
-  await repeat(ROUNDS_PER_GAME, () => playRound(tv, phones, vip));
+  await repeat(shownCount(phones.length), () => playRound(tv, phones, vip));
   await expect(tv.getByText("The gallery — gone after tonight")).toBeVisible({ timeout: 45_000 });
   await assertLayout(tv, "tv", "doodle-bluff gallery (tv)");
 }

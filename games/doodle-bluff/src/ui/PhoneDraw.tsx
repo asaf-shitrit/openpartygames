@@ -1,4 +1,4 @@
-// The draw phase: two prompts, one phase. Wraps the shared DoodlePad, batches new strokes to the
+// The draw phase: one or two prompts (a bigger room draws one each), one phase. Wraps the shared DoodlePad, batches new strokes to the
 // "strokes" action, and mirrors each drawing to sessionStorage so a reload doesn't lose it
 // (plan/0003-doodle-bluff.md, "The phone drawing pad").
 //

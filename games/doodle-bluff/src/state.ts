@@ -15,7 +15,10 @@ import {
 
 // ---------- Timing constants ----------
 
+/** The draw phase when everyone draws two. */
 export const DRAW_MS = 130000;
+/** The draw phase when everyone draws one: more time per drawing than two in DRAW_MS. */
+export const DRAW_SINGLE_MS = 80000;
 export const TITLE_MS = 35000;
 export const VOTE_MS = 30000;
 /** Fixed for every reveal, one storyboard, like Most Likely To's REVEAL_MS. */
@@ -24,13 +27,27 @@ export const GALLERY_MS = 20000;
 
 export const TITLED_MAX = 10;
 
+/** The most players who draw two each: one more, and TITLED_MAX would leave drawings unplayed. */
+const TWO_DRAWINGS_MAX_PLAYERS = TITLED_MAX / 2;
+
+/** How many drawings each player is dealt at setup, so every one of them gets its round. */
+export function drawingsPerPlayer(playerCount: number): 1 | 2 {
+  return playerCount <= TWO_DRAWINGS_MAX_PLAYERS ? 2 : 1;
+}
+
+/** How long the draw phase lasts for a room dealt at this size. */
+export function drawMsFor(playerCount: number): number {
+  return drawingsPerPlayer(playerCount) === 2 ? DRAW_MS : DRAW_SINGLE_MS;
+}
+
 export function shownCount(playerCount: number): number {
-  return Math.min(2 * playerCount, TITLED_MAX);
+  return Math.min(drawingsPerPlayer(playerCount) * playerCount, TITLED_MAX);
 }
 
 export const DOODLE_MIN_PLAYERS = 3;
 export const DOODLE_MAX_PLAYERS = 8;
-export const DOODLE_MINUTES = 15;
+/** Between the longest game (five players, ~15) and a full room's (~12). */
+export const DOODLE_MINUTES = 13;
 
 export const MIN_STROKES = 1;
 export const MIN_OPTIONS = 4;
@@ -47,8 +64,9 @@ export const POINTS_PER_FOUND = 500;
  */
 export const MAX_POINTS_PER_CHUNK = 400;
 
-/** The two drawing slots a player fills during `draw`, 0 and 1. */
+/** A player's drawing slots during `draw`. A room of six or more is dealt only slot 0. */
 export type DrawingSlot0or1 = 0 | 1;
+export const DRAWING_SLOTS: readonly DrawingSlot0or1[] = [0, 1];
 
 export function drawingIdOf(playerId: PlayerId, slot: DrawingSlot0or1): string {
   return `${playerId}:${slot}`;
@@ -66,7 +84,7 @@ export type DoodleTitleError = z.infer<typeof doodleTitleErrorSchema>;
 
 // ---------- Game state ----------
 
-/** One of the 2n drawings made in the game. Stays in state until the gallery, shown or not. */
+/** One of the drawings made in the game. Stays in state until the gallery, shown or not. */
 export interface DrawingSlot {
   artistId: PlayerId;
   promptId: string;
@@ -236,10 +254,15 @@ export type DoodleGalleryEntry = z.infer<typeof doodleGalleryEntrySchema>;
 export const doodleHostViewSchema = z.object({
   phase: doodlePhaseSchema,
   playerIds: z.array(z.string()),
-  /** Players who have finished both drawings, during `draw`. */
+  /** Players who have finished every drawing they were dealt, during `draw`. */
   drawnIds: z.array(z.string()),
   /** Finished drawings per player, 0-2, during `draw`. Empty in every other phase. */
   drawnCounts: z.record(z.string(), z.number()),
+  /**
+   * Drawings each player was dealt, 1 or 2, during `draw`. Empty in every other phase, and absent
+   * in views from before it existed, when everyone was dealt two.
+   */
+  dealtCounts: z.record(z.string(), z.number()).optional(),
   roundNumber: z.number(),
   roundCount: z.number(),
   artistId: z.string().nullable(),
@@ -269,7 +292,7 @@ export const doodlePlayerViewSchema = z.object({
    * left-player grace). Absent in views from before it existed.
    */
   gameStartedAt: z.number().optional(),
-  /** The viewer's own two secret prompts, during `draw`. */
+  /** The viewer's own secret prompts, one per drawing they were dealt, during `draw`. */
   myPrompts: z.array(doodlePlayerPromptSchema),
   /** drawingId -> accepted stroke count, so a reconnecting phone knows where to resume. */
   myStrokeCounts: z.record(z.string(), z.number()),

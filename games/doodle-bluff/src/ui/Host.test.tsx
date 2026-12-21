@@ -83,6 +83,13 @@ describe("Host", () => {
     expect(screen.getByText("Drawing 1 of 2")).toBeTruthy();
   });
 
+  it("draw: a room dealt one drawing each counts to one and says Done, not Both done", () => {
+    renderHost(hostView({ drawnIds: ["maya"], drawnCounts: { maya: 1, dov: 0 }, dealtCounts: { maya: 1, dov: 1 } }));
+    expect(screen.getByText("Done")).toBeTruthy();
+    expect(screen.getByText("Drawing 1 of 1")).toBeTruthy();
+    expect(screen.queryByText("Both done")).toBeNull();
+  });
+
   it("title: shows who has written and marks the artist", () => {
     renderHost(hostView({ phase: "title", artistId: "maya", doodle: { v: 1, s: [] }, writtenIds: ["dov"] }), 2000, 1000);
     expect(screen.getByText("drew this one")).toBeTruthy();

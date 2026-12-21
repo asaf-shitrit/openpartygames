@@ -165,7 +165,13 @@ describe("chunkFits", () => {
 
 describe("candidateOrder and nextValidDrawing", () => {
   it("orders every player's first drawing before anyone's second", () => {
-    expect(candidateOrder(["a", "b", "c"])).toEqual(["a:0", "b:0", "c:0", "a:1", "b:1", "c:1"]);
+    const drawings = Object.fromEntries(["a:0", "a:1", "b:0", "b:1", "c:0", "c:1"].map((id) => [id, drawing()]));
+    expect(candidateOrder({ drawings }, ["a", "b", "c"])).toEqual(["a:0", "b:0", "c:0", "a:1", "b:1", "c:1"]);
+  });
+
+  it("queues only the drawings that were dealt", () => {
+    const drawings = { "a:0": drawing(), "b:0": drawing(), "b:1": drawing() };
+    expect(candidateOrder({ drawings }, ["a", "b"])).toEqual(["a:0", "b:0", "b:1"]);
   });
 
   function stateWithDrawings(drawings: Record<string, DrawingSlot | undefined>, queueOrder: string[]): DoodleState {
@@ -256,7 +262,14 @@ describe("nonArtistIds, canVoteOption, isDoneDrawing", () => {
     expect(canVoteOption(null, "p1")).toBe(false);
   });
 
-  it("isDoneDrawing requires both slots done", () => {
+  it("isDoneDrawing needs only the one drawing a player was dealt", () => {
+    const state = baseState({ playerIds: ["p1"], drawings: { "p1:0": drawing({ done: false }) } });
+    expect(isDoneDrawing(state, "p1")).toBe(false);
+    state.drawings["p1:0"] = drawing({ done: true });
+    expect(isDoneDrawing(state, "p1")).toBe(true);
+  });
+
+  it("isDoneDrawing requires both slots done when two were dealt", () => {
     const state = baseState({
       playerIds: ["p1"],
       drawings: { "p1:0": drawing({ done: true }), "p1:1": drawing({ done: false }) },

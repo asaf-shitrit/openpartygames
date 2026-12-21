@@ -42,6 +42,7 @@ function expectViewsParse(state: DoodleState, ctx: GameContext<DrawingPromptCont
   // Progress is only ever on the TV during `draw`; every other phase keeps it off the wire.
   const countedIds = state.phase === "draw" ? state.playerIds : [];
   expect(Object.keys(host.drawnCounts)).toStrictEqual(countedIds);
+  expect(Object.keys(host.dealtCounts ?? {})).toStrictEqual(countedIds);
   for (const player of ctx.players) {
     const view = buildPlayerView(state, player.id);
     expect(doodlePlayerViewSchema.parse(view)).toStrictEqual(view);
