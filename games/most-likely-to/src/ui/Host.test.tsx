@@ -84,6 +84,6 @@ describe("Host reveal phase", () => {
 describe("Host chrome", () => {
   it("shows the round progress in the header", () => {
     renderHost("Host: vote");
-    expect(screen.getByText("Prompt 7 of 20")).toBeTruthy();
+    expect(screen.getByText("Prompt 7 of 10")).toBeTruthy();
   });
 });

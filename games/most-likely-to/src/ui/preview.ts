@@ -137,7 +137,7 @@ function pointsFor(reveal: MltReveal): Record<PlayerId, number> {
 
 const HOST_BASE = {
   roundNumber: 7,
-  roundCount: 20,
+  roundCount: 10,
   prompt: PROMPT,
   playerIds: ALL_IDS,
   totals: TOTALS,
@@ -163,7 +163,7 @@ function hostReveal(reveal: MltReveal): MltHostView {
 
 const PHONE_BASE = {
   roundNumber: 7,
-  roundCount: 20,
+  roundCount: 10,
   prompt: PROMPT,
   voteCandidates: ALL_IDS,
   playerCount: ALL_IDS.length,
@@ -295,7 +295,7 @@ const STRESS_TOTALS: Record<PlayerId, number> = Object.fromEntries(
 
 const STRESS_HOST_BASE = {
   roundNumber: 7,
-  roundCount: 20,
+  roundCount: 10,
   prompt: STRESS_TEXT,
   playerIds: STRESS_IDS,
   totals: STRESS_TOTALS,
@@ -337,7 +337,7 @@ const stressHostReveal: MltHostView = {
 
 const STRESS_PHONE_BASE = {
   roundNumber: 7,
-  roundCount: 20,
+  roundCount: 10,
   prompt: STRESS_TEXT,
   voteCandidates: STRESS_IDS,
   playerCount: STRESS_IDS.length,
@@ -404,58 +404,6 @@ function phoneRevealPreview(
     room: playerRoom(view, you, { deadline: REVEAL_DEADLINE }),
   };
 }
-
-// ---------- Two players ----------
-//
-// Two phones can play: each round asks whether the pair agrees. Both voting for the same
-// player is a pick (two votes) and scores them both; disagreeing is a split.
-
-const PAIR_PLAYERS: PlayerSummary[] = PLAYERS.slice(0, 2);
-const PAIR_IDS: PlayerId[] = PAIR_PLAYERS.map((each) => each.id);
-const PAIR_TOTALS = { [MAYA]: 1500, [DOV]: 1500 };
-
-const PAIR_AGREED_REVEAL: MltReveal = {
-  playerIds: PAIR_IDS,
-  tally: { [DOV]: [MAYA, DOV] },
-  outcome: { kind: "picked", pickedId: DOV },
-  matchedIds: PAIR_IDS,
-};
-
-const PAIR_SPLIT_REVEAL: MltReveal = {
-  playerIds: PAIR_IDS,
-  tally: { [MAYA]: [DOV], [DOV]: [MAYA] },
-  outcome: { kind: "split" },
-  matchedIds: [],
-};
-
-function pairHost(reveal: MltReveal | null): MltHostView {
-  const base = { ...HOST_BASE, playerIds: PAIR_IDS, totals: PAIR_TOTALS };
-  if (reveal === null) {
-    return { ...base, phase: "vote", votedIds: [MAYA], reveal: null, pointsThisRound: null };
-  }
-  const pointsThisRound = Object.fromEntries(
-    PAIR_IDS.map((id) => [id, reveal.matchedIds.includes(id) ? 500 : 0]),
-  );
-  return { ...base, phase: "reveal", votedIds: [], reveal, pointsThisRound };
-}
-
-function pairHostPreview(label: string, reveal: MltReveal | null): MltPreview {
-  const view = pairHost(reveal);
-  const deadline = reveal === null ? VOTE_DEADLINE : REVEAL_DEADLINE;
-  return { label, surface: "host", view, room: hostRoom(view, deadline, null, PAIR_PLAYERS) };
-}
-
-const pairPhoneReveal: MltPlayerView = {
-  ...PHONE_BASE,
-  voteCandidates: PAIR_IDS,
-  playerCount: 2,
-  totals: PAIR_TOTALS,
-  phase: "reveal",
-  myVote: DOV,
-  votedCount: 0,
-  reveal: PAIR_AGREED_REVEAL,
-  myPoints: 500,
-};
 
 export const mostLikelyToPreviews: MltPreview[] = [
   {
@@ -595,15 +543,6 @@ export const mostLikelyToPreviews: MltPreview[] = [
       players: STRESS_PLAYERS,
     }),
     stage: stressHostReveal,
-  },
-  pairHostPreview("Host: two players, vote", null),
-  pairHostPreview("Host: two players, reveal agreed", PAIR_AGREED_REVEAL),
-  pairHostPreview("Host: two players, reveal split", PAIR_SPLIT_REVEAL),
-  {
-    label: "Phone: two players, Maya reveal agreed",
-    surface: "phone",
-    view: pairPhoneReveal,
-    room: playerRoom(pairPhoneReveal, MAYA, { deadline: REVEAL_DEADLINE, players: PAIR_PLAYERS }),
   },
 ];
 

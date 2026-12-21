@@ -121,23 +121,25 @@ describe("addPoints", () => {
   });
 });
 
-describe("two players", () => {
-  const pair = ["a", "b"];
+// A phone that drops leaves two people voting in a game that started with three.
+describe("two voters left in a game of three", () => {
+  const roster = ["a", "b", "away"];
 
   it("scores both when they vote for the same player", () => {
     const votes = { a: "b", b: "b" };
-    const outcome = revealOutcome(tallyVotes(votes, pair), pair);
+    const outcome = revealOutcome(tallyVotes(votes, roster), roster);
     expect(outcome).toEqual({ kind: "picked", pickedId: "b" });
-    expect(roundPoints(pair, matchedVoters(votes, outcome, pair))).toEqual({
+    expect(roundPoints(roster, matchedVoters(votes, outcome, roster))).toEqual({
       a: POINTS_PER_MATCH,
       b: POINTS_PER_MATCH,
+      away: 0,
     });
   });
 
   it("scores nobody when they disagree", () => {
     const votes = { a: "b", b: "a" };
-    const outcome = revealOutcome(tallyVotes(votes, pair), pair);
+    const outcome = revealOutcome(tallyVotes(votes, roster), roster);
     expect(outcome).toEqual({ kind: "split" });
-    expect(matchedVoters(votes, outcome, pair)).toEqual([]);
+    expect(matchedVoters(votes, outcome, roster)).toEqual([]);
   });
 });

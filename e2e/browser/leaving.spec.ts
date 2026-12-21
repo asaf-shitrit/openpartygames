@@ -119,7 +119,7 @@ test("the TV reloads mid-vote and lands back on the same game", async ({ page, b
   await page.reload();
   await Promise.all(phones.map((phone) => lockVote(phone)));
 
-  await expect(page.getByText("Prompt 1 of 20")).toBeVisible();
+  await expect(page.getByText("Prompt 1 of 10")).toBeVisible();
   await expect(page.getByText("Most likely!").first()).toBeVisible({ timeout: 45_000 });
   await closeAll(phones);
 });
