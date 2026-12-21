@@ -17,6 +17,7 @@ export {
   holderSeat,
   stepKind,
   transferRounds,
+  wordsEndingChainLength,
 } from "./chain";
 export type { ChainStepKind } from "./chain";
 export {

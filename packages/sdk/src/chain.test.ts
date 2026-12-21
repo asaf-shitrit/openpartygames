@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chainHeldBy, chainLength, holderSeat, stepKind, transferRounds } from "./chain";
+import { chainHeldBy, chainLength, holderSeat, stepKind, transferRounds, wordsEndingChainLength } from "./chain";
 
 describe("chain step kinds", () => {
   it("starts with words and alternates", () => {
@@ -22,6 +22,13 @@ describe("chain length", () => {
     expect(transferRounds(1)).toBe(0);
     expect(transferRounds(5)).toBe(4);
     expect(transferRounds(0)).toBe(0);
+  });
+});
+
+describe("a chain that ends on words", () => {
+  it("is one link per player at an odd table and one fewer at an even one", () => {
+    expect([3, 4, 5, 6, 7, 8].map(wordsEndingChainLength)).toEqual([3, 3, 5, 5, 7, 7]);
+    expect([-2, 0, 1, 2].map(wordsEndingChainLength)).toEqual([0, 0, 1, 1]);
   });
 });
 
