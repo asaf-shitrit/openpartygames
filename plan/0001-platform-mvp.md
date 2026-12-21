@@ -59,6 +59,7 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
   - `skip-phase` (in-game): calls `onDeadline` immediately.
   - `end-game` (in-game): back to lobby with `lastResult` from current scores; no crowns; emits `game-finished{completed:false}`.
 - **`beginGame(content)`:** if the content has no items, call `abortStart`. Otherwise `setup` and move to `in-game`. `abortStart` returns to lobby.
+- **No repeats in a room:** RoomCore remembers the ids of the items its games dealt, per content kind (`usedItemIds`, in the snapshot, never in a view). `beginGame` hands `setup` only unplayed items. When fewer than the game's `itemsNeeded(playerCount)` are left, it adds just enough played ones (picked with the room rng) to reach that number, and the list starts over from what that game dealt. Ids come from the game's `usedContentIds(state)`, read once after `setup`, so a start that fails records nothing. Games of the same kind share a list (Doodle Bluff and Sketch Phone); a word pair's id is its `crew` word.
 - **`game-action`** from a player in the game: `parseAction` null → `invalid-action`; else `onAction`.
 - **`tick(now)`:** repeatedly apply `onDeadline` while `nextDeadline <= now` (cap at 50 iterations), and handle the VIP disconnect timeout.
 - **Game over** (checked after every game change): `scores`; winners = everyone with the top score if it is > 0; winners get `crowns + 1`; set `lastResult`, `lobbyScreen: "results"`; clear `waitingForNextGame`; emit `game-finished{completed:true}`.

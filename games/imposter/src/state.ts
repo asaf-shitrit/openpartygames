@@ -68,6 +68,11 @@ export interface ImposterWord {
  /** Word the imposter sees. */
  decoy: string;
  imposterId: PlayerId;
+ /**
+  * `contentItemId` of the pair this came from; `crew` cannot stand in for it, since setup may
+  * swap the words. Optional: snapshots saved before this field existed lack it.
+  */
+ id?: string;
 }
 
 export interface ImposterState {

@@ -109,7 +109,8 @@ a words link, a doodle for a drawing link. Nothing else is derived at send time.
 (`dealSuggestions`), and the write screen offers them as chips the player taps to start from.
 The packs are the content, so a room's language decides the phrases and the game ships no words
 of its own; the packs stay as they are. A suggestion is only a suggestion: the player edits or
-keeps the words and sends them as their own.
+keeps the words and sends them as their own. Every prompt offered counts as played for the room's
+next games, Doodle Bluff included (`plan/0001-platform-mvp.md`, "No repeats in a room").
 
 ## Registering the game
 

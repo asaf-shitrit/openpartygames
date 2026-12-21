@@ -9,6 +9,7 @@ import type {
 } from "@opg/protocol";
 import {
   tapGame,
+  tapGameDealing,
   tapGameNoTv,
   tapGamePlayersChanged,
 } from "./fixtures/tap-game";
@@ -2047,5 +2048,113 @@ describe("restore boundaries", () => {
       () => "r1",
     );
     expect(restored.hostView(0).lastResult).toBeNull();
+  });
+});
+
+/** The words the running game dealt, off the persisted state. */
+function dealtIn(room: RoomCore): string[] {
+  return JSON.parse(room.snapshot().data).game.state.dealt;
+}
+
+function usedIn(room: RoomCore): Record<string, string[]> {
+  return JSON.parse(room.snapshot().data).usedItemIds;
+}
+
+describe("prompts already played in the room", () => {
+  function openRoom() {
+    const h = makeRoom({ packs: [PACK_FAMILY], game: tapGameDealing });
+    const ids = idsOf(joinMany(h.room, ["Maya", "Leo", "Nia"], 0));
+    return { ...h, ids, vip: vip(h.room, at(ids, 0)) };
+  }
+
+  /** Ends whatever is running and plays the next game, as the VIP would. */
+  function playNext(room: RoomCore, leader: Caller, content: GameContent = CONTENT): string[] {
+    room.handle(leader, { t: "end-game" }, 0);
+    room.handle(leader, { t: "start-game" }, 0);
+    room.beginGame(content, 0);
+    return dealtIn(room);
+  }
+
+  it("deals nothing twice until the pack runs out, then starts the list over", () => {
+    const { room, vip: leader } = openRoom();
+    const first = playNext(room, leader);
+    const second = playNext(room, leader);
+    expect(new Set([...first, ...second])).toEqual(new Set(["bread", "giraffe", "moon", "river"]));
+    expect(usedIn(room)).toEqual({ "word-pairs": [...first, ...second] });
+
+    const third = playNext(room, leader);
+    expect(third).toHaveLength(2);
+    expect(usedIn(room)).toEqual({ "word-pairs": third });
+
+    // The new list works like the first one did.
+    expect(playNext(room, leader).filter((id) => third.includes(id))).toEqual([]);
+  });
+
+  it("deals the last unplayed item and tops up with a played one", () => {
+    const { room, vip: leader } = openRoom();
+    const content: GameContent = { kind: "word-pairs", items: CONTENT.items.slice(0, 3) };
+    const first = playNext(room, leader, content);
+    const second = playNext(room, leader, content);
+    expect(second).toHaveLength(2);
+    expect(new Set([...first, ...second]).size).toBe(3);
+    expect(usedIn(room)).toEqual({ "word-pairs": second });
+  });
+
+  it("remembers a pack's played items while the VIP has another pack on", () => {
+    const { room, vip: leader } = openRoom();
+    const other: GameContent = {
+      kind: "word-pairs",
+      items: [{ crew: "fork", decoy: "spoon" }, { crew: "piano", decoy: "organ" }],
+    };
+    const first = playNext(room, leader);
+    expect(new Set(playNext(room, leader, other))).toEqual(new Set(["fork", "piano"]));
+    expect(playNext(room, leader).filter((id) => first.includes(id))).toEqual([]);
+  });
+
+  it("records nothing for a start that fails", () => {
+    const { room, vip: leader } = openRoom();
+    room.handle(leader, { t: "start-game" }, 0);
+    room.beginGame(EMPTY_CONTENT, 0);
+    expect(room.hostView(0).phase).toBe("lobby");
+    room.handle(leader, { t: "start-game" }, 0);
+    room.abortStart(0);
+    expect(usedIn(room)).toEqual({});
+  });
+
+  it("records nothing for a game that does not report what it dealt", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY] });
+    startTap(h, idsOf(joinMany(h.room, ["Maya", "Leo", "Nia"], 0)));
+    expect(usedIn(h.room)).toEqual({});
+  });
+
+  it("keeps the list through a restart", () => {
+    const { room, vip: leader } = openRoom();
+    const first = playNext(room, leader);
+    const restored = restoreRoom(room.snapshot(), [tapGameDealing], () => "r1");
+    expect(restored.snapshot()).toEqual(room.snapshot());
+    expect(playNext(restored, leader).filter((id) => first.includes(id))).toEqual([]);
+  });
+
+  it("restores a running game saved before the list existed, and starts one from its next game", () => {
+    const { room, vip: leader } = openRoom();
+    playNext(room, leader);
+    const { usedItemIds: _dropped, ...legacy } = JSON.parse(room.snapshot().data);
+    const restored = restoreRoom({ version: 1, data: JSON.stringify(legacy) }, [tapGameDealing], () => "r1");
+    expect(restored.hostView(0)).toEqual(room.hostView(0));
+    expect(usedIn(restored)).toEqual({});
+    const next = playNext(restored, leader);
+    expect(usedIn(restored)).toEqual({ "word-pairs": next });
+  });
+
+  it("never puts the list, or an id in it, in any view", () => {
+    const { room, ids, vip: leader } = openRoom();
+    playNext(room, leader);
+    const dealt = playNext(room, leader);
+    const inGame = [room.hostView(0), ...ids.map((id) => room.playerView(id, 0))];
+    room.handle(leader, { t: "end-game" }, 0);
+    const inLobby = [room.hostView(0), ...ids.map((id) => room.playerView(id, 0))];
+    const json = JSON.stringify([inGame, inLobby]);
+    expect(json).not.toContain("usedItemIds");
+    for (const id of dealt) expect(json).not.toContain(id);
   });
 });

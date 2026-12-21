@@ -2,6 +2,7 @@
 // entry here; the mapped type makes a missing entry a type error.
 import { normalizeAnswer } from "./text";
 import type {
+  ContentItem,
   ContentKind,
   ContentOf,
   DrawingPrompt,
@@ -31,6 +32,40 @@ function superlativeIdentity(item: Superlative): string {
 }
 function drawingPromptIdentity(item: DrawingPrompt): string {
   return normalizeAnswer(item.prompt);
+}
+
+/**
+ * The id a room remembers an item by between games. A word pair ships without an `id`, so its
+ * `crew` word, already its identity above, stands in.
+ */
+export function contentItemId(item: ContentItem): string {
+  return "crew" in item ? item.crew : item.id;
+}
+
+type Keep = (item: ContentItem) => boolean;
+
+const CONTENT_FILTERS = {
+  "word-pairs": (content, keep) => ({
+    kind: "word-pairs",
+    items: content.kind === "word-pairs" ? content.items.filter(keep) : [],
+  }),
+  facts: (content, keep) => ({
+    kind: "facts",
+    items: content.kind === "facts" ? content.items.filter(keep) : [],
+  }),
+  superlatives: (content, keep) => ({
+    kind: "superlatives",
+    items: content.kind === "superlatives" ? content.items.filter(keep) : [],
+  }),
+  "drawing-prompts": (content, keep) => ({
+    kind: "drawing-prompts",
+    items: content.kind === "drawing-prompts" ? content.items.filter(keep) : [],
+  }),
+} satisfies { [K in ContentKind]: (content: GameContent, keep: Keep) => ContentOf<K> };
+
+/** The same payload with only the items `keep` accepts, in their original order. */
+export function filterContent(content: GameContent, keep: Keep): GameContent {
+  return CONTENT_FILTERS[content.kind](content, keep);
 }
 
 /** Keeps the first occurrence of each identity, in input order. */

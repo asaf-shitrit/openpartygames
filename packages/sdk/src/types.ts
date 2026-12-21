@@ -97,6 +97,9 @@ export type GameContent =
 
 export type ContentKind = GameContent["kind"];
 
+/** One item of any content payload. */
+export type ContentItem = GameContent["items"][number];
+
 /** The content payload of one kind. */
 export type ContentOf<K extends ContentKind> = Extract<GameContent, { kind: K }>;
 
@@ -149,6 +152,17 @@ export interface GameDefinition<State, Action, HostView, PlayerView, C extends G
   minutes: number;
   contentKind: C["kind"];
 
+  /**
+   * How many content items one game with this many players deals. RoomCore hands `setup` at
+   * least this many when the enabled packs hold them, recycling already played items only when
+   * too few unplayed ones are left. Defaults to 1.
+   */
+  itemsNeeded?(playerCount: number): number;
+  /**
+   * The `contentItemId` of every item `setup` dealt into this state, so the room's next games
+   * can avoid them. RoomCore reads it once, right after `setup`. A game without it repeats freely.
+   */
+  usedContentIds?(state: State): readonly string[];
   setup(ctx: GameContext<C>): State;
   /** Schema for untrusted action payloads from phones. RoomCore drops anything that fails it. */
   actionSchema: ZodType<Action>;
