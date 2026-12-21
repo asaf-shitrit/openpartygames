@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ServerClock } from "@opg/ui";
 import { en, LocaleProvider } from "@opg/i18n";
-import type { SketchAction } from "../state";
+import type { SketchAction, SketchPlayerView } from "../state";
 import { Phone } from "./Phone";
 import { sketchPhonePlayerPreviews } from "./preview";
 
@@ -20,14 +20,14 @@ function previewOf(label: string) {
   return preview;
 }
 
-function renderPhone(label: string, clock: ServerClock = CLOCK) {
+function renderPhone(label: string, clock: ServerClock = CLOCK, change: Partial<SketchPlayerView> = {}) {
   const preview = previewOf(label);
   const send = vi.fn<(action: SketchAction) => void>();
   const game = preview.room.game;
   render(
     <LocaleProvider>
       <Phone
-        view={preview.view}
+        view={{ ...preview.view, ...change }}
         room={preview.room}
         deadline={game?.deadline ?? null}
         timerStartedAt={game?.timerStartedAt ?? null}
@@ -115,6 +115,31 @@ describe("the phone screens", () => {
     cleanup();
     renderPhone("Phone: Maya sent the first line");
     expect(screen.getByText(en.sketchPhone.nextUpWords)).toBeTruthy();
+  });
+
+  it("tells the last describer that their words end the chain", () => {
+    const { preview } = renderPhone("Phone: Noa describing the last link");
+    expect(preview.view.roundNumber).toBe(preview.view.roundCount);
+    expect(screen.getByText(en.sketchPhone.describeLastHint)).toBeTruthy();
+    expect(screen.queryByText(en.sketchPhone.describeHint)).toBeNull();
+  });
+
+  it("promises the replay, not another link, once the last one is sent", () => {
+    renderPhone("Phone: Maya sent the last link");
+    expect(screen.getByText(en.sketchPhone.nextUpReplay)).toBeTruthy();
+    expect(screen.queryByText(en.sketchPhone.nextUpWords)).toBeNull();
+  });
+
+  it("promises the replay after a last drawing, in a game dealt one round per player", () => {
+    renderPhone("Phone: Maya sent", CLOCK, { roundNumber: 8, roundCount: 8 });
+    expect(screen.getByText(en.sketchPhone.nextUpReplay)).toBeTruthy();
+    expect(screen.queryByText(en.sketchPhone.nextUpDrawing)).toBeNull();
+  });
+
+  it("keeps describing on for a table whose deal has a drawing after this round", () => {
+    renderPhone("Phone: Noa describing the last link", CLOCK, { roundNumber: 7, roundCount: 8 });
+    expect(screen.getByText(en.sketchPhone.describeHint)).toBeTruthy();
+    expect(screen.queryByText(en.sketchPhone.describeLastHint)).toBeNull();
   });
 
   it("waits, rather than drawing, when it was pulled in mid-round", () => {
