@@ -8,7 +8,7 @@ import type {
   WordPairContent,
 } from "@opg/sdk";
 import type { PlayerId } from "@opg/protocol";
-import { isCaught, isCloseGuess, scoreWord, tallyVotes } from "./rules";
+import { isCaught, isStealingGuess, scoreWord, tallyVotes } from "./rules";
 import {
   IMPOSTER_MAX_PLAYERS,
   IMPOSTER_MIN_PLAYERS,
@@ -409,7 +409,7 @@ function applyGuess(
   const word = state.words[state.wordIndex];
   if (word === undefined || word.imposterId !== playerId) return state;
   if (state.guess !== null) return state; // one guess only
-  const guessCorrect = isCloseGuess(text, word.crew);
+  const guessCorrect = isStealingGuess(text, word);
   return startResult({ ...state, guess: text, guessCorrect }, ctx);
 }
 

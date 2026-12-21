@@ -92,7 +92,7 @@ Constants (export them; the UI uses them): `WORDS_PER_GAME = 6`, `WORD_CHECK_MS 
   6. `result` (8s), then the next word or game over.
 - **Scoring per word:**
   - Caught, wrong or missing guess: every player who voted for the imposter gets +500.
-  - Caught, right guess (`isCloseGuess` with the crew word: `answersMatch`, an English singular or plural, or one typo when both words have 5+ letters): imposter +500, every player who voted for the imposter gets +250.
+  - Caught, right guess (`isStealingGuess`: `answersMatch` with the crew word is right, else `answersMatch` with the decoy is wrong, else `isCloseGuess` with the crew word decides: an English singular or plural, or one typo when both words have 5+ letters): imposter +500, every player who voted for the imposter gets +250.
   - Not caught: imposter +1000.
 - **HostView:**
   - Always: `phase`, `wordNumber`, `wordCount`, `playerIds`, `clueOrder`, `currentSpeakerId`, `doneSpeakerIds`, `votedIds`, `totals`.

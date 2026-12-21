@@ -380,6 +380,22 @@ describe("happy path and scoring", () => {
     expect(result.guessCorrect).toBe(true);
   });
 
+  it("caught + the imposter's own decoy is a miss, even one letter from the crew's word", () => {
+    const pairs = [
+      { crew: "hotel", decoy: "hostel" },
+      { crew: "hostel", decoy: "hotel" },
+    ];
+    const crewWords = pairs.map((pair) => {
+      const c = makeCtx({ n: 4, seed: 12, content: { kind: "word-pairs", items: [pair] } });
+      const state = setup(c);
+      const { crew, decoy } = wordAt(state);
+      expect(playWord(state, c, votesCaught(state), decoy).guessCorrect).toBe(false);
+      return crew;
+    });
+    // The same seed swaps both pairs or neither, so both directions were played.
+    expect(new Set(crewWords)).toEqual(new Set(["hotel", "hostel"]));
+  });
+
   it("caught + a Hebrew guess typed with niqqud matches the plain word", () => {
     const pointed: WordPairContent = {
       kind: "word-pairs",

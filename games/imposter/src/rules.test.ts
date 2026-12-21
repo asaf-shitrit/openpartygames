@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isCaught,
   isCloseGuess,
+  isStealingGuess,
   normalizeAnswer,
   revealOutcome,
   scoreWord,
@@ -156,6 +157,33 @@ describe("isCloseGuess", () => {
 
   it("rejects a different word", () => {
     expect(close("zebra", "giraffe")).toBe(false);
+  });
+});
+
+describe("isStealingGuess", () => {
+  const hotel = { crew: "hotel", decoy: "hostel", imposterId: B };
+  const hostel = { crew: "hostel", decoy: "hotel", imposterId: B };
+
+  it("never takes the imposter's own decoy, even one letter from the crew's word", () => {
+    expect(isStealingGuess("hostel", hotel)).toBe(false);
+    expect(isStealingGuess("The Hotel!", hostel)).toBe(false);
+  });
+
+  it("takes the crew's word in a pair that close", () => {
+    expect(isStealingGuess("hotel", hotel)).toBe(true);
+    expect(isStealingGuess("hostel", hostel)).toBe(true);
+  });
+
+  it("still forgives a typo of the crew's word that is not the decoy", () => {
+    expect(isStealingGuess("hotal", hotel)).toBe(true);
+    expect(isStealingGuess("hostal", hostel)).toBe(true);
+  });
+
+  it("judges an ordinary pair by the crew's word alone", () => {
+    const giraffe = { crew: "giraffe", decoy: "zebra", imposterId: B };
+    expect(isStealingGuess("girafe", giraffe)).toBe(true);
+    expect(isStealingGuess("zebra", giraffe)).toBe(false);
+    expect(isStealingGuess("lion", giraffe)).toBe(false);
   });
 });
 
