@@ -174,6 +174,12 @@ describe("PhoneDraw", () => {
     expect(screen.getByText("Draw this — no words: a dog on a scooter")).toBeTruthy();
   });
 
+  it("offers no Next drawing to a player dealt only one", () => {
+    renderDraw(baseView({ myPrompts: [{ drawingId: "p1:0", prompt: FIRST_PROMPT }] }));
+    expect(screen.getByText("Drawing 1 of 1")).toBeTruthy();
+    expect(screen.queryByText("Next drawing")).toBeNull();
+  });
+
   it("the squiggle button submits a valid drawing and marks it done", () => {
     const send = vi.fn<(action: DoodleAction) => void>();
     renderDraw(baseView(), send);
@@ -233,7 +239,7 @@ describe("PhoneDraw", () => {
 
   it("shows a waiting state when there are no prompts yet", () => {
     renderDraw(baseView({ myPrompts: [] }));
-    expect(screen.getByText("Waiting on your prompts…")).toBeTruthy();
+    expect(screen.getByText("Waiting for something to draw…")).toBeTruthy();
   });
 
   it("the done button submits doodle-done once, and stays disabled once done", () => {

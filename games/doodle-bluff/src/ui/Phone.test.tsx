@@ -100,7 +100,7 @@ function renderPhone(view: DoodlePlayerView, stage: DoodleHostView | null = null
 describe("Phone", () => {
   it("renders the draw phase", () => {
     renderPhone(playerView());
-    expect(screen.getByText("Waiting on your prompts…")).toBeTruthy();
+    expect(screen.getByText("Waiting for something to draw…")).toBeTruthy();
   });
 
   it("shows Look up on the gallery phase with a shared screen", () => {

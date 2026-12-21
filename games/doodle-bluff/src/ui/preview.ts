@@ -13,6 +13,8 @@ const PRIYA = "priya";
 const SAM = "sam";
 
 const DRAW_DEADLINE = SERVER_NOW + 90000;
+/** Inside DRAW_SINGLE_MS, the shorter clock of a room dealt one drawing each. */
+const DRAW_SINGLE_DEADLINE = SERVER_NOW + 60000;
 const TITLE_DEADLINE = SERVER_NOW + 20000;
 const VOTE_DEADLINE = SERVER_NOW + 15000;
 const REVEAL_DEADLINE = SERVER_NOW + 1000;
@@ -69,7 +71,8 @@ const hostDraw: DoodleHostView = {
   ...HOST_BASE,
   phase: "draw",
   drawnIds: [MAYA, DOV],
-  drawnCounts: {},
+  drawnCounts: { [MAYA]: 2, [DOV]: 2, [PRIYA]: 1, [SAM]: 0 },
+  dealtCounts: { [MAYA]: 2, [DOV]: 2, [PRIYA]: 2, [SAM]: 2 },
   artistId: null,
   doodle: null,
   writtenIds: [],
@@ -489,8 +492,34 @@ const stressPhoneReveal: DoodlePlayerView = {
   myPoints: 1000,
 };
 
-/** Sixteen drawings: every player made two, titles at the worst-case lengths
- * (plan/0003-doodle-bluff.md, "The gallery"). */
+/** Eight players draw one each, half of them finished: the tile says "Done", not "Both done". */
+const stressHostDraw: DoodleHostView = {
+  ...stressHostTitle,
+  phase: "draw",
+  drawnIds: STRESS_IDS.slice(0, 4),
+  drawnCounts: Object.fromEntries(STRESS_IDS.map((id, index) => [id, index < 4 ? 1 : 0])),
+  dealtCounts: Object.fromEntries(STRESS_IDS.map((id) => [id, 1])),
+  artistId: null,
+  doodle: null,
+  writtenIds: [],
+};
+
+const stressPhoneDraw: DoodlePlayerView = {
+  ...stressPhoneVote,
+  phase: "draw",
+  myPrompts: [{ drawingId: `${STRESS_IDS[7]}:0`, prompt: STRESS_TEXT }],
+  myStrokeCounts: { [`${STRESS_IDS[7]}:0`]: 0 },
+  drawnCount: 4,
+  currentDrawingId: null,
+  doodle: null,
+  titledCount: 0,
+  options: null,
+  votedCount: 0,
+};
+
+/** Sixteen drawings, titles at the worst-case lengths. No game deals this many now, but a room
+ * saved when eight players drew two each still finishes with them (plan/0003-doodle-bluff.md,
+ * "The gallery"). */
 const STRESS_GALLERY = STRESS_IDS.flatMap((artistId, playerIndex) =>
   [0, 1].map((slot) => ({
     drawingId: `${artistId}:${slot}`,
@@ -521,6 +550,19 @@ function stressHostGallery(): DoodleHostView {
     gallery: STRESS_GALLERY,
   };
 }
+
+/** What eight players end with now: one drawing each, and every one of them played. */
+const fullRoomHostGallery: DoodleHostView = {
+  ...stressHostGallery(),
+  gallery: STRESS_IDS.map((artistId, index) => ({
+    drawingId: `${artistId}:0`,
+    artistId,
+    doodle: SAMPLE_DOODLE,
+    title: index % 2 === 0 ? STRESS_HOUSE_TITLE : STRESS_PLAYER_TITLE,
+    shown: true,
+    foundByCount: index,
+  })),
+};
 
 export const doodleBluffPreviews: DoodleBluffPreview[] = [
   { label: "Host: draw", surface: "host", view: hostDraw, room: hostRoom(hostDraw, DRAW_DEADLINE) },
@@ -675,6 +717,46 @@ export const doodleBluffPreviews: DoodleBluffPreview[] = [
       players: STRESS_PLAYERS,
     }),
     stage: stressHostTitle,
+  },
+  {
+    label: "Host: worst case, draw (one drawing each, 8 long names)",
+    surface: "host",
+    view: stressHostDraw,
+    room: hostRoom(stressHostDraw, DRAW_SINGLE_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Phone: worst case, drawing the only prompt (8 players)",
+    surface: "phone",
+    view: stressPhoneDraw,
+    room: playerRoom(stressPhoneDraw, STRESS_IDS[7] ?? MAYA, { deadline: DRAW_SINGLE_DEADLINE, players: STRESS_PLAYERS }),
+  },
+  {
+    label: "Phone (no-TV): worst case, drawing the only prompt (8 players)",
+    surface: "phone",
+    view: stressPhoneDraw,
+    room: playerRoom(stressPhoneDraw, STRESS_IDS[7] ?? MAYA, {
+      deadline: DRAW_SINGLE_DEADLINE,
+      stage: stressHostDraw,
+      players: STRESS_PLAYERS,
+    }),
+    stage: stressHostDraw,
+  },
+  {
+    label: "Host: worst case, gallery (8 players, one drawing each)",
+    surface: "host",
+    view: fullRoomHostGallery,
+    room: hostRoom(fullRoomHostGallery, null, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Phone (no-TV): worst case, gallery (8 players, one drawing each)",
+    surface: "phone",
+    view: { ...stressPhoneVote, phase: "gallery" },
+    room: playerRoom({ ...stressPhoneVote, phase: "gallery" }, STRESS_NON_ARTISTS[0] ?? MAYA, {
+      deadline: null,
+      stage: fullRoomHostGallery,
+      players: STRESS_PLAYERS,
+    }),
+    stage: fullRoomHostGallery,
   },
 ];
 

@@ -14,6 +14,7 @@ import {
   chunkFits,
   cleanTitle,
   computeReveal,
+  drawingIdsOf,
   isDoneDrawing,
   nextValidDrawing,
   nonArtistIds,
@@ -29,11 +30,13 @@ import {
 } from "./rules";
 import {
   doodleActionSchema,
+  DRAWING_SLOTS,
   drawingIdOf,
+  drawingsPerPlayer,
+  drawMsFor,
   DOODLE_MAX_PLAYERS,
   DOODLE_MIN_PLAYERS,
   DOODLE_MINUTES,
-  DRAW_MS,
   GALLERY_MS,
   REVEAL_MS,
   TITLE_MS,
@@ -76,10 +79,13 @@ export {
   doodleRevealSchema,
   doodleTitleErrorSchema,
   drawingIdOf,
+  drawingsPerPlayer,
+  drawMsFor,
   DOODLE_MAX_PLAYERS,
   DOODLE_MIN_PLAYERS,
   DOODLE_MINUTES,
   DRAW_MS,
+  DRAW_SINGLE_MS,
   GALLERY_MS,
   MIN_OPTIONS,
   MIN_STROKES,
@@ -105,11 +111,12 @@ function slotFrom(item: DrawingPrompt): Pick<DrawingSlot, "promptId" | "prompt" 
 }
 
 function buildDrawings(playerIds: readonly PlayerId[], items: readonly DrawingPrompt[]) {
+  const each = drawingsPerPlayer(playerIds.length);
   const drawings: Record<string, DrawingSlot> = {};
   const drawOrder: string[] = [];
   playerIds.forEach((playerId, i) => {
-    ([0, 1] as const).forEach((slot) => {
-      const item = items[i * 2 + slot];
+    DRAWING_SLOTS.slice(0, each).forEach((slot) => {
+      const item = items[i * each + slot];
       if (item === undefined) return; // unreachable: caller checked items.length
       const drawingId = drawingIdOf(playerId, slot);
       drawings[drawingId] = { artistId: playerId, doodle: emptyDoodle(), done: false, ...slotFrom(item) };
@@ -121,8 +128,9 @@ function buildDrawings(playerIds: readonly PlayerId[], items: readonly DrawingPr
 
 export function setup(ctx: Ctx): DoodleState {
   const playerIds = ctx.players.map((p) => p.id);
-  const items = ctx.rng.shuffle(ctx.content.items).slice(0, playerIds.length * 2);
-  const empty = items.length < playerIds.length * 2;
+  const needed = playerIds.length * drawingsPerPlayer(playerIds.length);
+  const items = ctx.rng.shuffle(ctx.content.items).slice(0, needed);
+  const empty = items.length < needed;
   const startingScores: Record<PlayerId, number> = {};
   for (const id of playerIds) startingScores[id] = 0;
   const { drawings, drawOrder } = empty ? { drawings: {}, drawOrder: [] } : buildDrawings(playerIds, items);
@@ -145,7 +153,7 @@ export function setup(ctx: Ctx): DoodleState {
     pointsThisRound: {},
     scores: startingScores,
     finished: empty,
-    deadline: empty ? null : ctx.now + DRAW_MS,
+    deadline: empty ? null : ctx.now + drawMsFor(playerIds.length),
     history: [],
   };
 }
@@ -221,7 +229,7 @@ function applyDoodleDone(state: DoodleState, playerId: PlayerId, drawingId: stri
 }
 
 function endDraw(state: DoodleState, ctx: Ctx): DoodleState {
-  const queueOrder = candidateOrder(ctx.rng.shuffle(state.playerIds));
+  const queueOrder = candidateOrder(state, ctx.rng.shuffle(state.playerIds));
   return startNextRound({ ...state, queueOrder, queuePos: 0, shownCount: 0 }, ctx);
 }
 
@@ -458,8 +466,7 @@ export function onPlayerRemoved(state: DoodleState, playerId: PlayerId, ctx: Ctx
     titles: withoutKey(state.titles, playerId),
     titleErrors: withoutKey(state.titleErrors, playerId),
   };
-  next = removeDrawing(next, drawingIdOf(playerId, 0));
-  next = removeDrawing(next, drawingIdOf(playerId, 1));
+  for (const drawingId of drawingIdsOf(state, playerId)) next = removeDrawing(next, drawingId);
   if (state.phase === "vote") {
     next = { ...next, options: anonymizeAuthor(next.options, playerId), votes: withoutKey(next.votes, playerId) };
   }

@@ -108,7 +108,7 @@ export const LANDING_GAMES: LandingGame[] = [
     blurb: "Draw the prompt, write a title. Bluff or find the real one.",
     minPlayers: 3,
     maxPlayers: 8,
-    minutes: 15,
+    minutes: 13,
     icon: "pencil",
     avatar: "star",
   },

@@ -31,7 +31,7 @@ export const doodleBluff = {
   drawnBy: "Drawn by {name}",
   lookUp: "Look up",
   galleryOnTv: "The gallery is on the TV.",
-  waitingOnPrompts: "Waiting on your prompts…",
+  waitingOnPrompts: "Waiting for something to draw…",
   nextDrawing: "Next drawing",
   drawThisNoWords: "Draw this — no words: {prompt}",
   doneShort: "Done",
@@ -68,7 +68,7 @@ export const doodleBluff = {
   roomIsVoting: "The room is voting",
   awards: {
     penOfThePeople: "Pen of the people",
-    penOfThePeopleDetail: "{people} found your real titles",
+    penOfThePeopleDetail: "{people} knew what you drew",
     masterForger: "Master forger",
     masterForgerDetail: "Fooled {people} with fake titles",
     sharpEye: "Sharp eye",

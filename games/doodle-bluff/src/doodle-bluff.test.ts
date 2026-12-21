@@ -6,7 +6,9 @@ import {
   bot,
   doodleActionSchema,
   DRAW_MS,
+  DRAW_SINGLE_MS,
   drawingIdOf,
+  drawingsPerPlayer,
   GALLERY_MS,
   isOver,
   onAction,
@@ -72,14 +74,29 @@ function finishDrawing(
   return send(withStrokes, ctx, playerId, { type: "doodle-done", drawingId });
 }
 
-/** Finishes both drawings for every player, in join order, ending the draw phase. */
+/** Finishes every drawing each player was dealt, in join order, ending the draw phase. */
 function finishAllDrawings(state: DoodleState, ctx: GameContext<DrawingPromptContent>): DoodleState {
   let next = state;
   for (const player of ctx.players) {
     next = finishDrawing(next, ctx, player.id, 0);
-    next = finishDrawing(next, ctx, player.id, 1);
+    next = finishDrawing(next, ctx, player.id, 1); // a no-op in a room that was dealt one each
   }
   return next;
+}
+
+/** An eight-player game as it was saved when every room drew two each, on the longer clock. */
+function savedWithTwoEach(ctx: GameContext<DrawingPromptContent>): DoodleState {
+  const state = setup(ctx);
+  const drawings = { ...state.drawings };
+  const drawOrder: string[] = [];
+  ctx.players.forEach((player, i) => {
+    const first = state.drawings[drawingIdOf(player.id, 0)];
+    if (first === undefined) throw new Error("no drawing dealt");
+    const second = drawingIdOf(player.id, 1);
+    drawings[second] = { ...first, promptId: `second-${i}`, prompt: `second drawing ${i}` };
+    drawOrder.push(drawingIdOf(player.id, 0), second);
+  });
+  return { ...state, drawings, drawOrder, deadline: ctx.now + DRAW_MS };
 }
 
 function currentDrawingOf(state: DoodleState) {
@@ -142,6 +159,33 @@ describe("doodleActionSchema: truncate", () => {
 });
 
 describe("setup", () => {
+  it("drawingsPerPlayer: two each up to five players, one each from six", () => {
+    expect([3, 4, 5, 6, 7, 8].map(drawingsPerPlayer)).toEqual([2, 2, 2, 1, 1, 1]);
+  });
+
+  it.each([
+    { n: 5, each: 2, ms: DRAW_MS },
+    { n: 6, each: 1, ms: DRAW_SINGLE_MS },
+    { n: 8, each: 1, ms: DRAW_SINGLE_MS },
+  ])("deals $n players $each drawing(s) each, all different, with $ms ms to draw", ({ n, each, ms }) => {
+    const ctx = makeCtx({ n });
+    const state = setup(ctx);
+    expect(state.deadline).toBe(BASE_NOW + ms);
+    expect(state.drawOrder).toHaveLength(n * each);
+    expect(new Set(Object.values(state.drawings).map((d) => d.promptId)).size).toBe(n * each);
+    for (const player of ctx.players) {
+      expect(buildPlayerView(state, player.id).myPrompts).toHaveLength(each);
+      expect(buildHostView(state).dealtCounts?.[player.id]).toBe(each);
+    }
+  });
+
+  it("starts a full room on a pack with only one prompt per player", () => {
+    const ctx = makeCtx({ n: 8 });
+    const state = setup({ ...ctx, content: { ...CONTENT, items: ITEMS.slice(0, 8) } });
+    expect(state.finished).toBe(false);
+    expect(state.drawOrder).toHaveLength(8);
+  });
+
   it("creates two drawings per player, in the draw phase, deadline DRAW_MS out", () => {
     const ctx = makeCtx({ n: 3 });
     const state = setup(ctx);
@@ -307,10 +351,49 @@ describe("draw phase: ending", () => {
     expect(state.shownCount).toBe(1);
   });
 
-  it("selects shown drawings for 8 players: 8 in pass one, 2 in pass two, capped at TITLED_MAX", () => {
+  it.each([3, 4, 5, 6, 7, 8])("plays every drawing made by %i players", (n) => {
+    const ctx = makeCtx({ n });
+    let state = finishAllDrawings(setup(ctx), ctx);
+    const made = state.drawOrder.length;
+    expect(state.plannedRounds).toBe(made);
+    let now = BASE_NOW;
+    while (state.phase !== "gallery") {
+      now += TITLE_MS + VOTE_MS + REVEAL_MS;
+      state = onDeadline(state, { ...ctx, now });
+    }
+    const gallery = buildHostView(state).gallery ?? [];
+    expect(gallery).toHaveLength(made);
+    expect(gallery.every((entry) => entry.shown)).toBe(true);
+  });
+
+  it("a room dealt two each keeps them when it was saved with eight players: 8 in pass one, 2 in pass two", () => {
     const ctx = makeCtx({ n: 8 });
-    const state = finishAllDrawings(setup(ctx), ctx);
-    expect(state.plannedRounds).toBe(10); // shownCount(8) = min(16, 10)
+    const saved = savedWithTwoEach(ctx);
+    expect(buildPlayerView(saved, "p1").myPrompts).toHaveLength(2);
+    // One finished drawing is not the end of the phase for anyone who was dealt two.
+    let state = saved;
+    for (const player of ctx.players) state = finishDrawing(state, ctx, player.id, 0);
+    expect(state.phase).toBe("draw");
+    expect(buildHostView(state).drawnIds).toEqual([]);
+    for (const player of ctx.players) state = finishDrawing(state, ctx, player.id, 1);
+    expect(state.phase).toBe("title");
+    expect(state.plannedRounds).toBe(10);
+    expect(new Set(state.queueOrder.slice(0, 8)).size).toBe(8);
+    expect(state.queueOrder.slice(0, 8).every((id) => id.endsWith(":0"))).toBe(true);
+  });
+
+  it("a six-player room that shrinks to five mid-draw keeps one drawing each and its deadline", () => {
+    const ctx = makeCtx({ n: 6 });
+    const five = ctx.players.filter((p) => p.id !== "p6");
+    const after = { ...ctx, now: BASE_NOW + 5000, players: five, connectedIds: five.map((p) => p.id) };
+    let state = onPlayerRemoved(setup(ctx), "p6", after);
+    expect(state.phase).toBe("draw");
+    expect(state.deadline).toBe(BASE_NOW + DRAW_SINGLE_MS);
+    expect(state.drawOrder).toHaveLength(5);
+    expect(buildHostView(state).dealtCounts).toEqual({ p1: 1, p2: 1, p3: 1, p4: 1, p5: 1 });
+    for (const player of five) state = finishDrawing(state, after, player.id, 0);
+    expect(state.phase).toBe("title");
+    expect(state.plannedRounds).toBe(5);
   });
 
   it("ends on the deadline even when a player never drew anything", () => {
@@ -631,6 +714,17 @@ describe("left-player grace", () => {
     const back = onPlayersChanged(pulled, { ...ctx, now: BASE_NOW + 6000 });
     expect(back.deadline).toBe(BASE_NOW + DRAW_MS);
     expect(onPlayersChanged(back, { ...ctx, now: BASE_NOW + 7000 })).toBe(back);
+  });
+
+  it("draw: a returning drawer in a full room gets the rest of the single-drawing timer", () => {
+    const ctx = makeCtx({ n: 6 });
+    const others = ["p1", "p2", "p3", "p4", "p5"];
+    let state = setup(ctx);
+    for (const id of others) state = finishDrawing(state, ctx, id, 0);
+    const pulled = onPlayersChanged(state, { ...ctx, now: BASE_NOW + 4000, connectedIds: others });
+    expect(pulled.deadline).toBe(BASE_NOW + 4000 + LEFT_PLAYER_GRACE_MS);
+    const back = onPlayersChanged(pulled, { ...ctx, now: BASE_NOW + 6000 });
+    expect(back.deadline).toBe(BASE_NOW + DRAW_SINGLE_MS);
   });
 
   it("draw: a drawer who returns after the original timer ran out keeps the grace", () => {

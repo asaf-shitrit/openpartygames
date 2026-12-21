@@ -1,6 +1,6 @@
 // Measures what Doodle Bluff actually puts on the wire (plan/0003-doodle-bluff.md, slice 1 "done
 // when", "## No-TV mode" and D5), instead of leaving the plan's figures as estimates: the title
-// phase's room view with one drawing in it, and the gallery frame that carries all sixteen, both
+// phase's room view with one drawing in it, and the gallery frame that carries every drawing, both
 // as the TV's host frame and as a no-TV player frame (own view plus `stage`). Drives the real
 // GameDefinition through its real chunk actions, so the numbers come from the view builders.
 import { describe, expect, it } from "vitest";
@@ -8,19 +8,21 @@ import { createRng, GAP_MS_CAP, STROKE_MS_CAP } from "@opg/sdk";
 import type { DrawingPromptContent, GameContext, GamePlayer, Stroke } from "@opg/sdk";
 import {
   doodleBluff,
-  drawingIdOf,
+  drawingsPerPlayer,
   type DoodleHostView,
   type DoodlePhase,
   type DoodlePlayerView,
   type DoodleState,
 } from "@opg/game-doodle-bluff";
 
-const PLAYER_COUNT = 8;
+/** The most drawings a game deals: five players, two each. */
+const FULLEST_GALLERY = 5;
+const FULL_ROOM = 8;
 const CHUNK_POINTS = 400;
 
 const CONTENT: DrawingPromptContent = {
   kind: "drawing-prompts",
-  items: Array.from({ length: PLAYER_COUNT * 2 }, (_, i) => ({
+  items: Array.from({ length: 16 }, (_, i) => ({
     id: `prompt-${i}`,
     prompt: `a giraffe riding a bicycle ${i}`,
     houseTitles: ["a tall lamp", "a broken ladder", "two sad trees", "a very long sock"],
@@ -67,13 +69,15 @@ function chunksOf(ink: InkBudget): Stroke[][] {
 }
 
 class Driver {
-  readonly players = makePlayers(PLAYER_COUNT);
-  readonly playerIds = this.players.map((p) => p.id);
+  readonly players: GamePlayer[];
+  readonly playerIds: string[];
   private readonly rng = createRng(7);
   now = 0;
   state: DoodleState;
 
-  constructor() {
+  constructor(playerCount: number) {
+    this.players = makePlayers(playerCount);
+    this.playerIds = this.players.map((p) => p.id);
     this.state = doodleBluff.setup(this.ctx());
   }
 
@@ -81,10 +85,12 @@ class Driver {
     return { players: this.players, connectedIds: this.playerIds, rng: this.rng, now: this.now, content: CONTENT };
   }
 
-  /** Every player submits both drawings through the real chunk path, then marks them done. */
+  /** Every player submits every drawing they were dealt through the real chunk path, then marks it done. */
   drawEverything(ink: InkBudget): void {
     for (const playerId of this.playerIds) {
-      for (const slot of [0, 1] as const) this.drawOne(playerId, drawingIdOf(playerId, slot), ink);
+      for (const { drawingId } of doodleBluff.playerView(this.state, playerId, { now: this.now }).myPrompts) {
+        this.drawOne(playerId, drawingId, ink);
+      }
     }
   }
 
@@ -142,14 +148,14 @@ interface Measured {
   galleryNoTvPlayer: number;
 }
 
-function measure(ink: InkBudget): Measured {
-  const game = new Driver();
+function measure(ink: InkBudget, playerCount: number): Measured {
+  const game = new Driver(playerCount);
   game.drawEverything(ink);
   game.advanceTo("title");
   const titleHost = frameBytes(game.hostView(), null, game.now);
   game.advanceTo("gallery");
   const gallery = game.hostView().gallery ?? [];
-  expect(gallery).toHaveLength(PLAYER_COUNT * 2);
+  expect(gallery).toHaveLength(playerCount * drawingsPerPlayer(playerCount));
   expect(gallery.every((entry) => entry.doodle.s.length === ink.strokes)).toBe(true);
   return {
     titleHost,
@@ -162,25 +168,32 @@ function measure(ink: InkBudget): Measured {
 // few bytes; widen them rather than delete them if a real change moves the numbers, and update the
 // figures recorded in plan/0003-doodle-bluff.md to match.
 describe("Doodle Bluff payload size", () => {
-  it("measures 8 players with 16 typical drawings", () => {
-    const m = measure(TYPICAL);
-    // Observed: title host frame 3,209 B; gallery host frame 46,665 B; no-TV player frame 47,102 B.
+  it("measures five players' ten typical drawings", () => {
+    const m = measure(TYPICAL, FULLEST_GALLERY);
+    // Observed: title host frame 3,175 B; gallery host frame 29,286 B; no-TV player frame 29,711 B.
     expect(m.titleHost).toBeGreaterThan(2_500);
     expect(m.titleHost).toBeLessThan(4_500);
-    expect(m.galleryHost).toBeGreaterThan(38_000);
-    expect(m.galleryHost).toBeLessThan(56_000);
+    expect(m.galleryHost).toBeGreaterThan(24_000);
+    expect(m.galleryHost).toBeLessThan(36_000);
     expect(m.galleryNoTvPlayer).toBeGreaterThan(m.galleryHost);
     expect(m.galleryNoTvPlayer - m.galleryHost).toBeLessThan(2_000);
   });
 
-  it("measures 8 players with 16 drawings at every cap", () => {
-    const m = measure(AT_CAPS);
-    // Observed: title host frame 9,652 B; gallery host frame 149,753 B; no-TV player frame 150,190 B.
+  it("measures five players' ten drawings at every cap", () => {
+    const m = measure(AT_CAPS, FULLEST_GALLERY);
+    // Observed: title host frame 9,618 B; gallery host frame 93,716 B; no-TV player frame 94,141 B.
     expect(m.titleHost).toBeGreaterThan(8_000);
     expect(m.titleHost).toBeLessThan(12_000);
-    expect(m.galleryHost).toBeGreaterThan(125_000);
-    expect(m.galleryHost).toBeLessThan(180_000);
+    expect(m.galleryHost).toBeGreaterThan(78_000);
+    expect(m.galleryHost).toBeLessThan(113_000);
     expect(m.galleryNoTvPlayer).toBeGreaterThan(m.galleryHost);
     expect(m.galleryNoTvPlayer - m.galleryHost).toBeLessThan(2_000);
+  });
+
+  it("measures a full room's eight drawings, one each, under the ten", () => {
+    const eight = measure(TYPICAL, FULL_ROOM);
+    const ten = measure(TYPICAL, FULLEST_GALLERY);
+    expect(eight.galleryHost).toBeGreaterThan(19_000);
+    expect(eight.galleryHost).toBeLessThan(ten.galleryHost);
   });
 });

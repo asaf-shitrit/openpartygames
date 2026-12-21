@@ -1,5 +1,5 @@
 // Full-room playthroughs through the SDK's bot harness, plus a direct snapshot round-trip
-// through the real Room engine with every one of an 8-player game's 16 drawings in it.
+// through the real Room engine with every drawing of the game in it, at both deals.
 import { describe, expect, it } from "vitest";
 import type { Caller, DrawingPromptContent, PackMeta } from "@opg/sdk";
 import { createMemoryContentSource, runBotPlaythrough } from "@opg/sdk/testing";
@@ -31,7 +31,7 @@ const CONTENT_SOURCE = createMemoryContentSource([
 const AWARD_IDS = ["pen-of-the-people", "master-forger", "sharp-eye", "abstract-artist"];
 
 describe("doodle bluff bot playthroughs", () => {
-  for (const players of [3, 8]) {
+  for (const players of [3, 5, 6, 8]) {
     for (const sharedScreen of [true, false]) {
       it(`finishes a ${players}-player game with a mid-game disconnect and rejoin (sharedScreen=${sharedScreen})`, async () => {
         const content = await CONTENT_SOURCE.loadContent("drawing-prompts", ["pack-doodle-bluff"]);
@@ -68,8 +68,11 @@ function welcomeOf(reply: readonly ServerMessage[]): PlayerWelcome {
   return found;
 }
 
-describe("snapshot round-trip with 16 drawings", () => {
-  it("round-trips through JSON with identical views once every drawing is submitted", async () => {
+describe("snapshot round-trip with every drawing in it", () => {
+  it.each([
+    { players: 5, slots: [0, 1] as const },
+    { players: 8, slots: [0] as const },
+  ])("round-trips through JSON with identical views once $players players submit every drawing", ({ players, slots }) => {
     let clock = 0;
     let seq = 0;
     const room = createRoom({
@@ -93,7 +96,7 @@ describe("snapshot round-trip with 16 drawings", () => {
     room.setPackCatalog([pack], clock);
 
     const playerIds: string[] = [];
-    for (let i = 0; i < 8; i += 1) {
+    for (let i = 0; i < players; i += 1) {
       const res = room.handle({ kind: "anonymous" }, { t: "join", name: `Bot${i + 1}` }, clock);
       playerIds.push(welcomeOf(res.reply).playerId);
     }
@@ -103,9 +106,9 @@ describe("snapshot round-trip with 16 drawings", () => {
     expect(startRes.effects.some((e) => e.type === "load-content")).toBe(true);
     room.beginGame(PACK, clock);
 
-    // Every one of the 8 players' 2 drawings: a single chunk, then doodle-done.
+    // Every drawing each player was dealt: a single chunk, then doodle-done.
     for (const playerId of playerIds) {
-      for (const slot of [0, 1] as const) {
+      for (const slot of slots) {
         const drawingId = drawingIdOf(playerId, slot);
         clock += 1;
         room.handle(
@@ -120,7 +123,7 @@ describe("snapshot round-trip with 16 drawings", () => {
 
     const snapshot = room.snapshot();
     const persisted = JSON.parse(snapshot.data);
-    expect(Object.keys(persisted.game.state.drawings)).toHaveLength(16);
+    expect(Object.keys(persisted.game.state.drawings)).toHaveLength(players * slots.length);
 
     const clone = JSON.parse(JSON.stringify(snapshot));
     let restoreSeq = 100;
