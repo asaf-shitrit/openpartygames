@@ -75,7 +75,6 @@ export const NOT_YET_RENDERED: readonly string[] = [
   "imposter.result.reasonNoVote",
   "imposter.result.summaryEscaped",
   "imposter.result.summaryStoleBack",
-  "imposter.result.theyStoleIt",
   "imposter.result.wordCancelled",
   "imposter.reveal.crewEscapedHeadline",
   "imposter.reveal.crewEscapedSub",

@@ -168,7 +168,7 @@ describe("personalReveal", () => {
     });
     expect(personalReveal(en, true, "spotter", "Priya")).toEqual({
       headline: "You spotted Priya!",
-      sub: "+500 if they miss the word.",
+      sub: "+500 if they miss the word, +250 if they get it.",
       haptic: "good",
       celebrate: true,
     });

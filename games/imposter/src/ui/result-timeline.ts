@@ -5,6 +5,12 @@ import type { Beat, CueId, HapticName, Moment } from "@opg/ui";
 import { beatIndexOf, formatPoints, spacedBeats } from "@opg/ui";
 import { format } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
+import {
+  POINTS_CAUGHT_BEFORE_STEAL,
+  POINTS_LAST_CHANCE_STEAL,
+  POINTS_PER_CORRECT_VOTE,
+  POINTS_PER_WORD,
+} from "../state";
 
 export const RESULT_TIMING = {
   caught: {
@@ -147,7 +153,7 @@ function escapedResult(t: Dictionary, input: PersonalResultInput): PersonalResul
   if (input.isImposter) {
     return {
       headline: r.slippedAwayHeadline,
-      sub: format(r.forYouPoints, { amount: amountText(1000, input.myPoints) }),
+      sub: format(r.forYouPoints, { amount: amountText(POINTS_PER_WORD, input.myPoints) }),
       haptic: "good",
       celebrate: true,
     };
@@ -165,7 +171,7 @@ function caughtImposterResult(t: Dictionary, input: PersonalResultInput): Person
   if (input.guessCorrect === true) {
     return {
       headline: r.stoleTheWord,
-      sub: format(r.forYouPoints, { amount: amountText(1000, input.myPoints) }),
+      sub: format(r.forYouPoints, { amount: amountText(POINTS_LAST_CHANCE_STEAL, input.myPoints) }),
       haptic: "good",
       celebrate: true,
     };
@@ -178,15 +184,22 @@ function caughtImposterResult(t: Dictionary, input: PersonalResultInput): Person
   };
 }
 
+/** The word was stolen, but a vote for the imposter still paid something. */
+function stolenCrewResult(t: Dictionary, input: PersonalResultInput): PersonalResult {
+  const r = t.imposter.result;
+  const sub = input.votedImposter
+    ? format(r.forYouPoints, { amount: amountText(POINTS_CAUGHT_BEFORE_STEAL, input.myPoints) })
+    : r.zeroThisWord;
+  return { headline: r.theyStoleIt, sub, haptic: "soft", celebrate: false };
+}
+
 function caughtCrewResult(t: Dictionary, input: PersonalResultInput): PersonalResult {
   const r = t.imposter.result;
-  if (input.guessCorrect === true) {
-    return { headline: r.theyStoleIt, sub: r.zeroThisWord, haptic: "soft", celebrate: false };
-  }
+  if (input.guessCorrect === true) return stolenCrewResult(t, input);
   if (input.votedImposter) {
     return {
       headline: r.niceSpotting,
-      sub: format(r.forYouPoints, { amount: amountText(500, input.myPoints) }),
+      sub: format(r.forYouPoints, { amount: amountText(POINTS_PER_CORRECT_VOTE, input.myPoints) }),
       haptic: "good",
       celebrate: true,
     };

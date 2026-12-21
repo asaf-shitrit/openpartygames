@@ -107,7 +107,7 @@ describe("StageLastChance", () => {
       { wrapper: LocaleProvider },
     );
     expect(screen.getByText("Priya got caught!")).toBeTruthy();
-    expect(screen.getByText(/steals 1,000 points\./)).toBeTruthy();
+    expect(screen.getByText(/steals 500 points\./)).toBeTruthy();
   });
 
   it("under reduced motion still buzzes the heartbeat and reads the same text equivalent", () => {

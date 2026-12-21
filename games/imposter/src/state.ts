@@ -20,7 +20,7 @@ export const CLUE_STALL_MS = 120000;
 
 export const VOTE_MS = 45000;
 export const REVEAL_MS = 12000;
-export const LAST_CHANCE_MS = 15000;
+export const LAST_CHANCE_MS = 25000;
 export const RESULT_CAUGHT_MS = 14000;
 export const RESULT_ESCAPED_MS = 9000;
 export const RESULT_CANCELLED_MS = 6000;
@@ -42,8 +42,14 @@ export const IMPOSTER_MAX_PLAYERS = 8;
 export const IMPOSTER_MINUTES = 15;
 export const MAX_GUESS_LENGTH = 40;
 
+/** The imposter was never caught. */
 export const POINTS_PER_WORD = 1000;
+/** A vote for a caught imposter who then missed the crew's word. */
 export const POINTS_PER_CORRECT_VOTE = 500;
+/** A caught imposter who guessed the crew's word on their last chance. */
+export const POINTS_LAST_CHANCE_STEAL = 500;
+/** A vote for a caught imposter who then stole the word: the catch still counts. */
+export const POINTS_CAUGHT_BEFORE_STEAL = 250;
 
 export const imposterPhaseSchema = z.enum([
  "word-check",

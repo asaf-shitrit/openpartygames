@@ -34,7 +34,7 @@ export const REVEAL_PREVIEW_START = SERVER_NOW - 11000;
  * ceremony of its own (no `useMoment`), but its `Timer` still computes an elapsed fraction from
  * `startedAt`, and the dev gallery freezes `now` at `timerStartedAt` when one is set -- so a
  * `timerStartedAt` here would pin `now` to the same instant `Timer` treats as the countdown's
- * start, always showing the full 15 seconds left (`0:15`) instead of the near-the-end state this
+ * start, always showing the full 25 seconds left (`0:25`) instead of the near-the-end state this
  * fixture is for, whatever the deadline said. Passing only a closer deadline keeps `now` at the
  * room's own clock instead, so the countdown text actually reads down.
  */
@@ -274,11 +274,11 @@ const hostResultCaughtNope: ImposterHostView = {
 };
 
 const POINTS_THIS_WORD_STOLEN = {
-  [MAYA]: 0,
-  [DOV]: 0,
-  [SAM]: 0,
-  [NOA]: 0,
-  [PRIYA]: 1000,
+  [MAYA]: 250,
+  [DOV]: 250,
+  [SAM]: 250,
+  [NOA]: 250,
+  [PRIYA]: 500,
   [LEO]: 0,
 } satisfies Record<PlayerId, number>;
 
@@ -467,7 +467,7 @@ const phoneImposterResult: ImposterPlayerView = {
   crewWord: CREW_WORD,
   guess: "horse",
   guessCorrect: true,
-  myPoints: 1000,
+  myPoints: 500,
 };
 
 /** Dov sees the word and his points after the guess. */
@@ -496,7 +496,7 @@ const phoneResultStole: ImposterPlayerView = {
   crewWord: CREW_WORD,
   guess: "GIRAFFE",
   guessCorrect: true,
-  myPoints: 1000,
+  myPoints: 500,
 };
 
 /** Priya was caught and missed the guess. */
@@ -519,6 +519,14 @@ const phoneResultSpotted: ImposterPlayerView = {
   guess: "HORSE",
   guessCorrect: false,
   myPoints: 500,
+};
+
+/** Dov voted for Priya, she stole the word back, and his vote still pays. */
+const phoneResultStolen: ImposterPlayerView = {
+  ...phoneResultSpotted,
+  guess: "GIRAFFE",
+  guessCorrect: true,
+  myPoints: 250,
 };
 
 /** Leo did not vote for Priya, so he gets nothing for the catch. */
@@ -970,11 +978,11 @@ export const imposterPreviews: Array<{
     view: phoneResult,
     room: playerRoom(phoneResult, DOV, RESULT_DEADLINE),
   },
-  // No `timerStartedAt` on any of these six -- same freeze as the reveal family above, this
+  // No `timerStartedAt` on any of these seven -- same freeze as the reveal family above, this
   // time on the result ceremony. `RESULT_PREVIEW_DEADLINE` (`SERVER_NOW + 2000`) minus each
   // path's own duration reproduces `RESULT_PREVIEW_START` for the caught pair (14s duration)
   // and lands past the escaped path's own settle beat at 5.5s (9s duration - 2s = 7s elapsed),
-  // so every one of these six lands on the settled result its label promises.
+  // so every one of these seven lands on the settled result its label promises.
   {
     label: "Phone: Priya result stole",
     surface: "phone",
@@ -992,6 +1000,12 @@ export const imposterPreviews: Array<{
     surface: "phone",
     view: phoneResultSpotted,
     room: playerRoom(phoneResultSpotted, DOV, RESULT_PREVIEW_DEADLINE),
+  },
+  {
+    label: "Phone: Dov result stolen",
+    surface: "phone",
+    view: phoneResultStolen,
+    room: playerRoom(phoneResultStolen, DOV, RESULT_PREVIEW_DEADLINE),
   },
   {
     label: "Phone: Leo result missed",
@@ -1143,6 +1157,7 @@ const RESULT_PHONES = [
   "Phone: Priya result stole",
   "Phone: Priya result nope",
   "Phone: Dov result spotted",
+  "Phone: Dov result stolen",
   "Phone: Leo result missed",
   "Phone: Priya result escaped",
   "Phone: Dov result escaped",

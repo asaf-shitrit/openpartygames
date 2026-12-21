@@ -80,7 +80,7 @@ describe("PhoneReveal, staged from the start", () => {
 
     advanceTo(8400);
     expect(screen.getByText("You spotted Priya!")).toBeTruthy();
-    expect(screen.getByText("+500 if they miss the word.")).toBeTruthy();
+    expect(screen.getByText("+500 if they miss the word, +250 if they get it.")).toBeTruthy();
     expect(vibrate).toHaveBeenCalledWith([60, 40, 60, 40, 140]);
   });
 

@@ -82,6 +82,14 @@ describe("HostLastChance", () => {
     expect(screen.getByText("Priya is typing…")).toBeTruthy();
   });
 
+  it("promises the time and points a steal really gets", () => {
+    const { view } = hostSample("Host: last chance");
+    renderLastChance(view, recordingEngine());
+    expect(
+      screen.getByText("25 seconds to guess the crew's word. A right guess steals 500 points."),
+    ).toBeTruthy();
+  });
+
   it("never plays a sound on mount", () => {
     const { view } = hostSample("Host: last chance");
     const engine = recordingEngine();

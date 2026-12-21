@@ -18,7 +18,7 @@ import {
 } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
-import { MAX_GUESS_LENGTH, POINTS_PER_WORD } from "../state";
+import { MAX_GUESS_LENGTH, POINTS_LAST_CHANCE_STEAL } from "../state";
 import type { ImposterAction, ImposterHostView, ImposterPlayerView } from "../state";
 import type { SectionProps } from "./Phone";
 import { StageLastChance } from "./stage/LastChance";
@@ -248,7 +248,7 @@ function CaughtBanner({ view }: { view: ImposterPlayerView }) {
         {t.imposter.lastChance.caughtHeadline}
       </Marker>
       <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.4 }}>
-        {format(t.imposter.lastChance.caughtDesc, { points: money(POINTS_PER_WORD) })}
+        {format(t.imposter.lastChance.caughtDesc, { points: money(POINTS_LAST_CHANCE_STEAL) })}
       </div>
       <div
         style={{

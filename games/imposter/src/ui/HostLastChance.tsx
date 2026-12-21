@@ -15,7 +15,7 @@ import {
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { lettersLabel } from "./letters-label";
-import { LAST_CHANCE_MS, POINTS_PER_WORD, type ImposterHostView } from "../state";
+import { LAST_CHANCE_MS, POINTS_LAST_CHANCE_STEAL, type ImposterHostView } from "../state";
 
 function findPlayer(
   players: PlayerSummary[],
@@ -172,7 +172,7 @@ export function HostLastChance({
         >
           {format(t.imposter.lastChance.countdown, {
             seconds,
-            points: money(POINTS_PER_WORD),
+            points: money(POINTS_LAST_CHANCE_STEAL),
           })}
         </div>
       </div>

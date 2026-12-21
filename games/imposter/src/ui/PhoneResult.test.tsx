@@ -98,7 +98,7 @@ describe("PhoneResult, caught path", () => {
 
     advanceTo(3900);
     expect(screen.getByText("You stole the word!")).toBeTruthy();
-    expect(screen.getByText("+1,000 for you.")).toBeTruthy();
+    expect(screen.getByText("+500 for you.")).toBeTruthy();
     expect(vibrate).toHaveBeenCalledWith([60, 40, 60, 40, 140]);
   });
 
