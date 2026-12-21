@@ -23,7 +23,7 @@ import { format, pickPluralByCount, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { SketchAction, SketchLinkView, SketchPlayerOption, SketchPlayerView } from "../state";
 import { POINTS_PER_VOTE, TEXT_MAX_LENGTH } from "../state";
-import { avatarOf, linkLabel, nameOf } from "./common";
+import { avatarOf, describeHintOf, linkLabel, nameOf, nextUpOf } from "./common";
 import { PhoneDraw } from "./PhoneDraw";
 
 interface BodyProps {
@@ -165,7 +165,7 @@ function WordsCard({ view, players, clock, send, describing }: WordsCardProps) {
       </span>
       <SuggestionChips phrases={view.mySuggestions} onPick={setText} />
       <div style={{ fontSize: 16, color: "var(--opg-ink-secondary)" }}>
-        {describing ? t.sketchPhone.describeHint : t.sketchPhone.writeHint}
+        {describing ? describeHintOf(t, view) : t.sketchPhone.writeHint}
       </div>
       <Button
         fullWidth
@@ -186,7 +186,6 @@ function WordsCard({ view, players, clock, send, describing }: WordsCardProps) {
 function SentStage({ view, room }: BodyProps) {
   const { t } = useLocale();
   const waiting = Math.max(0, view.playerCount - view.doneCount);
-  const next = view.myKind === "drawing" ? t.sketchPhone.nextUpDrawing : t.sketchPhone.nextUpWords;
   return (
     <Card style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12, textAlign: "center" }}>
       <Marker size={32} level={1}>
@@ -198,7 +197,7 @@ function SentStage({ view, room }: BodyProps) {
       {view.myWords !== null && view.myWords !== "" ? (
         <div style={{ fontSize: 20, overflowWrap: "anywhere" }}>“{view.myWords}”</div>
       ) : null}
-      <div style={{ fontSize: 16, color: "var(--opg-ink-secondary)" }}>{next}</div>
+      <div style={{ fontSize: 16, color: "var(--opg-ink-secondary)" }}>{nextUpOf(t, view)}</div>
       <div style={{ fontSize: 16, color: "var(--opg-ink-secondary)" }}>
         {format(t.sketchPhone.chainOfShort, { current: view.chainNumber, count: view.chainCount })}
       </div>

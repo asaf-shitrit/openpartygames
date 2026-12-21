@@ -3,7 +3,7 @@
 import type { PlayerId, PlayerSummary } from "@opg/protocol";
 import { format } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
-import type { SketchLinkKind, SketchLinkView, SketchPhase } from "../state";
+import type { SketchLinkKind, SketchLinkView, SketchPhase, SketchPlayerView } from "../state";
 
 export function nameOf(players: readonly PlayerSummary[], id: PlayerId, fallback: string): string {
   return players.find((player) => player.id === id)?.name ?? fallback;
@@ -25,6 +25,22 @@ export function statusLabel(t: Dictionary, phase: SketchPhase): string | null {
   if (phase === "draw") return t.sketchPhone.drawing;
   if (phase === "describe") return t.sketchPhone.describing;
   return null;
+}
+
+/** Whether nobody works on this round's links after it: the last one the room dealt. */
+function isLastRound(view: SketchPlayerView): boolean {
+  return view.roundNumber >= view.roundCount;
+}
+
+/** Where a describer's words go: to the next player, or to the end of the chain. */
+export function describeHintOf(t: Dictionary, view: SketchPlayerView): string {
+  return isLastRound(view) ? t.sketchPhone.describeLastHint : t.sketchPhone.describeHint;
+}
+
+/** What a player who has handed in waits for: another link to make, or the replay. */
+export function nextUpOf(t: Dictionary, view: SketchPlayerView): string {
+  if (isLastRound(view)) return t.sketchPhone.nextUpReplay;
+  return view.myKind === "drawing" ? t.sketchPhone.nextUpDrawing : t.sketchPhone.nextUpWords;
 }
 
 /**
