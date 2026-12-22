@@ -12,6 +12,8 @@ const WORDS_PER_GAME = 6;
 const WRONG_GUESS = "definitely-not-the-word";
 /** Three phones is a small table, so everyone gives two clues a word. */
 const CLUE_LAPS = 2;
+/** What stands where the word goes until its owner taps "Show word". */
+const COVERED_WORD = "Covered";
 const CLUE_TIMEOUT_MS = 150_000;
 
 /** Plays all six words, stopping right after the last result screen. */
@@ -91,8 +93,11 @@ async function openVote(tv: Page, phones: Phone[]): Promise<void> {
       await assertLayout(tv, "tv", "imposter table talk (tv)");
       await Promise.all(
             phones.map(async (phone) => {
+                  const covered = phone.page.getByText(COVERED_WORD, { exact: true });
+                  await expect(covered).toBeVisible();
                   await phone.page.getByRole("button", { name: "Show word" }).click();
-                  await expect(phone.page.getByText(/you're the imposter|here's your word/i)).toBeVisible();
+                  await expect(phone.page.getByRole("button", { name: "Hide word" })).toBeVisible();
+                  await expect(covered).toBeHidden();
                   await assertLayout(phone.page, "phone", `imposter table talk (${phone.name})`);
             }),
       );
