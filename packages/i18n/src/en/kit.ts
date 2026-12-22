@@ -24,6 +24,14 @@ export const kit = {
     screen: "Eyes on the TV",
     room: "Eyes on the room",
   },
+  /** The four things a phone can throw at the stage during a reveal. One short word each. */
+  reactions: {
+    group: "Reactions",
+    haha: "Haha",
+    whoa: "Whoa",
+    clap: "Clap",
+    sus: "Sus",
+  },
   playerAvatarAlt: "{name}'s avatar",
   /**
    * Tally renders "×N" for sighted players; this is the same count read aloud. `two` is here

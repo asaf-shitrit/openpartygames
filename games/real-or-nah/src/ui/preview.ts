@@ -10,6 +10,7 @@ import type { Fact } from "@opg/sdk";
 import type { PreviewMoment } from "@opg/ui";
 import { RON_REVEAL, revealDurationMs } from "../reveal-plan";
 import {
+  isReactPhase,
   LIE_MAX_LENGTH,
   planLiesOf,
   RON_MINUTES,
@@ -477,7 +478,7 @@ function commonRoom(
       },
     ],
     lastResult: null,
-    game: { id: "real-or-nah", view, stage: null, deadline, timerStartedAt },
+    game: { id: "real-or-nah", canReact: isReactPhase(view.phase), view, stage: null, deadline, timerStartedAt },
     serverNow,
     contentLanguage: "en" as const,
   };

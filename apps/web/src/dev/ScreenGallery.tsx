@@ -9,6 +9,7 @@ import type { ServerClock } from "@opg/ui";
 import { gameUiFor, preloadGameUi } from "../games";
 import { LOADING_ATTRIBUTE } from "../loading";
 import { appScreenById } from "./app-screens";
+import { GalleryReactions } from "./LiveScreen";
 import { SCREENS, screenById, screenIdFromSearch, timingOf } from "./screens";
 import type { AppCase, HostCase, PhoneCase, ScreenCase } from "./screens";
 
@@ -64,15 +65,18 @@ function HostScreen({ screen, Ui }: { screen: HostCase; Ui: RegisteredUi }) {
 function PhoneScreenCase({ screen, Ui }: { screen: PhoneCase; Ui: RegisteredUi }) {
   const timing = timingOf(screen.room);
   return (
-    <Ui.Phone
-      view={screen.view}
-      room={screen.room}
-      deadline={timing.deadline}
-      timerStartedAt={timing.timerStartedAt}
-      clock={clockFor(timing.anchor)}
-      send={ignoreAction}
-      stage={timing.stage}
-    />
+    <>
+      <Ui.Phone
+        view={screen.view}
+        room={screen.room}
+        deadline={timing.deadline}
+        timerStartedAt={timing.timerStartedAt}
+        clock={clockFor(timing.anchor)}
+        send={ignoreAction}
+        stage={timing.stage}
+      />
+      <GalleryReactions room={screen.room} />
+    </>
   );
 }
 

@@ -143,6 +143,11 @@ export {
 export type { TimerStage } from "./timer-stage";
 export type { TimerProps } from "./Timer";
 
+export { ReactionBar, REACTION_SLOTS, ReactionStampsProvider } from "./reactions";
+export type { ReactionBarProps, ReactionStamp } from "./reactions";
+export { ReactionIcon } from "./ReactionIcon";
+export type { ReactionIconProps } from "./ReactionIcon";
+
 export { TvHeader, PhoneStrip, PlayerChip, HeaderChip } from "./chrome";
 export type {
   TvHeaderProps,
@@ -161,7 +166,7 @@ export {
 export { useFullscreen, useScreenWakeLock } from "./screen";
 export type { FullscreenControl } from "./screen";
 
-export type { ServerClock, GameUi, PreviewMoment } from "./game-ui";
+export type { ServerClock, GameUi, PreviewMoment, WatchProps } from "./game-ui";
 
 export { doodleInkNames, DOODLE_INKS } from "./doodle/inks";
 export {

@@ -7,7 +7,7 @@ import type {
   PlayerSummary,
 } from "@opg/protocol";
 import type { PreviewMoment } from "@opg/ui";
-import { REVEAL_MS } from "../state";
+import { isReactPhase, REVEAL_MS } from "../state";
 import type {
   MltHostView,
   MltPlayerView,
@@ -224,7 +224,7 @@ function commonRoom(view: MltHostView | MltPlayerView, timing: RoomTiming) {
     selectedGameId: "most-likely-to",
     packs: [],
     lastResult: null,
-    game: { id: "most-likely-to", view, deadline, timerStartedAt, stage },
+    game: { id: "most-likely-to", canReact: isReactPhase(view.phase), view, deadline, timerStartedAt, stage },
     serverNow: SERVER_NOW,
     contentLanguage: "en" as const,
   };

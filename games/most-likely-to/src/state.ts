@@ -24,6 +24,11 @@ export const mltPhaseSchema = z.enum(["vote", "reveal"]);
 
 export type MltPhase = z.infer<typeof mltPhaseSchema>;
 
+/** The phases the room may react to: the reveal. */
+export function isReactPhase(phase: MltPhase): boolean {
+  return phase === "reveal";
+}
+
 /**
  * How a round's vote landed.
  * picked: one player has the most votes (at least MIN_VOTES_FOR_PICK).

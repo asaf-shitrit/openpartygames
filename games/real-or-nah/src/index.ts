@@ -20,6 +20,7 @@ import {
   RON_MINUTES,
   VOTE_MS,
   WRITE_MS,
+  isReactPhase,
   type RonAction,
   type RonFactRecord,
   type RonFooledLie,
@@ -742,4 +743,5 @@ export const realOrNah: GameDefinition<
   scores,
   bot,
   awards: realOrNahAwards,
+  canReact: (state) => isReactPhase(state.phase),
 };

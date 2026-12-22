@@ -22,6 +22,7 @@ import {
   WORD_CHECK_MS,
   WORDS_PER_GAME,
   resultDurationMs,
+  isReactPhase,
   type ImposterAction,
   type ImposterHostView,
   type ImposterPhase,
@@ -714,4 +715,5 @@ export const imposter: GameDefinition<
   scores,
   bot,
   awards: imposterAwards,
+  canReact: (state) => isReactPhase(state.phase),
 };

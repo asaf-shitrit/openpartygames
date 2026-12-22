@@ -178,7 +178,7 @@ function GuessLine({
           paddingBottom: verdictReached || suspenseStartedAt === null ? 0 : 22,
         }}
       >
-        <div style={{ fontSize: 16, fontWeight: 400 }}>
+        <div style={{ minWidth: 0, fontSize: 16, fontWeight: 400, overflowWrap: "anywhere" }}>
           {format(t.imposter.result.guessedNoEllipsis, { name: imposter })}
         </div>
         {verdictReached || suspenseStartedAt === null ? null : (
@@ -242,7 +242,7 @@ function SummaryNote({
           name: nameOf(players, view.imposterId, t.common.someone),
         })}
       />
-      <div style={{ fontSize: 16, fontWeight: 700 }}>{summaryText(t, view, players)}</div>
+      <div style={{ minWidth: 0, fontSize: 16, fontWeight: 700, overflowWrap: "anywhere" }}>{summaryText(t, view, players)}</div>
     </div>
   );
 }
@@ -283,7 +283,7 @@ function StandingsRow({ id, rank, players, me, from, to, live }: StandingsRowPro
         size={32}
         alt={format(t.imposter.avatarAlt, { name })}
       />
-      <div style={{ flexGrow: 1, minWidth: 0, fontSize: 17, fontWeight: 700 }}>{label}</div>
+      <div style={{ flexGrow: 1, minWidth: 0, fontSize: 17, fontWeight: 700, overflowWrap: "anywhere" }}>{label}</div>
       <CountUp from={from} to={to} live={live} style={{ fontSize: 18, fontWeight: 700 }} />
     </div>
   );

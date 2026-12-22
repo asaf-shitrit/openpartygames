@@ -6,6 +6,7 @@ import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
 import { Marker, PRESSABLE_CLASS } from "./primitives";
+import { HeaderStamps } from "./reactions";
 import { useSound } from "./audio/SoundProvider";
 import type { SoundStatus } from "./audio/types";
 import { useFullscreen } from "./screen";
@@ -242,6 +243,7 @@ export function TvHeader({
           </div>
         ) : null}
       </div>
+      <HeaderStamps />
       <HeaderChips roomCode={roomCode} actions={actions} />
     </div>
   );

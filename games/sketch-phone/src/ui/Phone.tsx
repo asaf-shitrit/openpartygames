@@ -326,8 +326,20 @@ function ChainDots({ links, linkCount, players }: { links: readonly SketchLinkVi
   );
 }
 
+/** What drawing a chain takes. The host view has it too, for someone watching from outside the game. */
+type ChainView = Pick<
+  SketchPlayerView,
+  "links" | "linkCount" | "chainNumber" | "chainCount" | "voteCounts" | "favouriteId"
+>;
+
+interface ChainStageProps {
+  view: ChainView;
+  players: PlayerSummary[];
+  clock: ServerClock;
+}
+
 /** The phone-only presenter's stage: the link before, a red arrow, the one being shown. */
-function NoTvPresentStage({ view, players, clock }: BodyProps) {
+export function NewestLinks({ view, players, clock }: ChainStageProps) {
   const links = view.links ?? [];
   return (
     <>
@@ -345,7 +357,7 @@ function PresentStage(props: BodyProps) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {noTv ? (
-        <NoTvPresentStage {...props} />
+        <NewestLinks {...props} />
       ) : (
         <>
           <Card style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
@@ -533,7 +545,7 @@ function CrownedFavourite({ favourite, votes, players, t }: {
 
 /** The favourite itself, with its points, its votes and the viewer's own tally underneath. */
 function FavouriteCard({ view, players, t, yourLine }: {
-  view: SketchPlayerView;
+  view: ChainView;
   players: PlayerSummary[];
   t: Dictionary;
   yourLine: string | null;
@@ -557,7 +569,7 @@ function FavouriteCard({ view, players, t, yourLine }: {
   );
 }
 
-function FavouriteStage({ view, room, players, clock }: BodyProps) {
+export function FavouriteStage({ view, room, players, clock }: ChainStageProps & { room: PlayerRoomView }) {
   const { t } = useLocale();
   const links = view.links ?? [];
   const counts = view.voteCounts ?? {};

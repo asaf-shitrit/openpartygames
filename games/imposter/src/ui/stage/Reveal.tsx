@@ -231,7 +231,7 @@ function VoterAvatars({
   const drawnVoters = voters.slice(0, shown);
   if (drawnVoters.length === 0) return null;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
       {drawnVoters.slice(0, VOTER_ROW_MAX).map((voterId) => (
         <Avatar
           key={voterId}
@@ -241,7 +241,7 @@ function VoterAvatars({
         />
       ))}
       {drawnVoters.length > VOTER_ROW_MAX ? (
-        <div style={{ fontSize: 15, fontWeight: 700 }}><bdi dir="ltr">+{drawnVoters.length - VOTER_ROW_MAX}</bdi></div>
+        <div style={{ fontSize: 16, fontWeight: 700 }}><bdi dir="ltr">+{drawnVoters.length - VOTER_ROW_MAX}</bdi></div>
       ) : null}
     </div>
   );
@@ -364,6 +364,8 @@ const CAPTION: CSSProperties = {
 
 const DECOY_ROW: CSSProperties = {
   display: "flex",
+  // The word drops under the sentence when there is no room beside it.
+  flexWrap: "wrap",
   alignItems: "center",
   gap: 8,
   marginTop: 2,

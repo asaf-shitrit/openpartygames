@@ -8,6 +8,7 @@ import type {
   HostRoomView,
   PlayerRoomView,
   RoomView,
+  ServerMessage,
 } from "../../packages/protocol/src/index";
 import {
   imposterHostViewSchema,
@@ -851,6 +852,10 @@ async function playMostLikelyToNoTv(
   await playMostLikelyToNoTv(lobby, step + 1);
 }
 
+function isReaction(message: ServerMessage): boolean {
+  return message.t === "reaction";
+}
+
 async function closeAllPlayers(lobby: NoTvLobby): Promise<void> {
   await Promise.all(lobby.players.map((client) => client.close()));
 }
@@ -1164,6 +1169,40 @@ describe("api e2e", () => {
 
     // No host socket ever connected to this room: `hostClient` was never called above.
     await closeAllPlayers(lobby);
+  });
+
+  it("sends a joiner the TV's reveal and passes their reaction to the TV alone", async () => {
+    const lobby = await makeLobby(3);
+    await startGame(lobby, "most-likely-to");
+    await lobby.host.waitFor(
+      safe((client) => hostViewOf(client).game !== null),
+      WAIT_MS,
+      "most-likely-to started (shared screen)",
+    );
+    const joiner = await playerClient(lobby.code, "Late");
+    await joiner.waitFor(safe((client) => playerViewOf(client).game !== null), WAIT_MS, "joiner's first view");
+    expect(playerViewOf(joiner).game).toMatchObject({ view: null, stage: null, canReact: false });
+
+    vipOf(lobby).send({ t: "skip-phase" });
+    await joiner.waitFor(safe((client) => playerViewOf(client).game?.canReact === true), WAIT_MS, "the reveal");
+    await lobby.host.waitFor(safe((client) => hostViewOf(client).game?.canReact === true), WAIT_MS, "the TV's reveal");
+    expect(playerViewOf(joiner).game?.view).toBeNull();
+    expect(playerViewOf(joiner).game?.stage).toEqual(hostViewOf(lobby.host).game?.view);
+    expect(playerViewOf(lobby.players[0] ?? joiner).game?.stage).toBeNull();
+
+    const viewsBefore = lobby.host.received.filter((message) => message.t === "state").length;
+    joiner.send({ t: "react", reaction: "clap" });
+    joiner.send({ t: "react", reaction: "haha" });
+    lobby.players[0]?.send({ t: "react", reaction: "whoa" });
+    await lobby.host.waitFor((client) => client.received.filter(isReaction).length >= 2, WAIT_MS, "two reactions");
+    const reactions = lobby.host.received.filter(isReaction);
+    expect(reactions).toHaveLength(2);
+    expect(reactions).toContainEqual({ t: "reaction", playerId: joiner.playerId, reaction: "clap" });
+    expect(lobby.host.received.filter((message) => message.t === "state")).toHaveLength(viewsBefore);
+    for (const phone of [joiner, ...lobby.players]) expect(phone.received.some(isReaction)).toBe(false);
+
+    await joiner.close();
+    await closeAll(lobby);
   });
 
   it("keeps a player's stage null when the room has a shared screen", async () => {

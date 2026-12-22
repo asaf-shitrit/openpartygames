@@ -12,6 +12,7 @@ import { imposterPreviews } from "@opg/game-imposter/preview";
 import { mostLikelyToPreviews } from "@opg/game-most-likely-to/preview";
 import { realOrNahPreviews } from "@opg/game-real-or-nah/preview";
 import { sketchPhonePreviews } from "@opg/game-sketch-phone/preview";
+import { LIVE_SCREENS } from "./live-screens";
 
 export type Surface = "host" | "phone";
 
@@ -269,6 +270,7 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
   { appId: "tv-privacy", label: "TV: privacy", surface: "host" },
   { appId: "privacy", label: "Phone: privacy", surface: "phone" },
   { appId: "tv-reconnecting", label: "TV: reconnecting overlay", surface: "host" },
+  ...LIVE_SCREENS,
 ];
 
 function appCases(specs: readonly AppScreenSpec[]): AppCase[] {

@@ -2,7 +2,7 @@
 // Shape follows games/most-likely-to/src/ui/preview.ts.
 import type { AvatarId, HostRoomView, PlayerId, PlayerRoomView, PlayerSummary } from "@opg/protocol";
 import type { PreviewMoment } from "@opg/ui";
-import { GALLERY_MS, REVEAL_MS } from "../state";
+import { GALLERY_MS, isReactPhase, REVEAL_MS } from "../state";
 import type { DoodleHostView, DoodlePlayerView, DoodleReveal } from "../state";
 
 const SERVER_NOW = 1735689600000;
@@ -257,7 +257,7 @@ function commonRoom(view: DoodleHostView | DoodlePlayerView, timing: RoomTiming)
     selectedGameId: "doodle-bluff",
     packs: [],
     lastResult: null,
-    game: { id: "doodle-bluff", view, deadline, timerStartedAt, stage },
+    game: { id: "doodle-bluff", canReact: isReactPhase(view.phase), view, deadline, timerStartedAt, stage },
     serverNow: SERVER_NOW,
     contentLanguage: "en" as const,
   };

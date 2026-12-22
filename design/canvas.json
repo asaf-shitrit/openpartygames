@@ -399,6 +399,58 @@
       }
     },
     {
+      "file": "TVReactions.dc.html",
+      "title": "TV \u00b7 Reactions on a reveal",
+      "page": "end-system",
+      "x": 6120,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "app",
+        "label": "TV: reactions on a reveal"
+      }
+    },
+    {
+      "file": "PhoneWaitingLive.dc.html",
+      "title": "Phone \u00b7 Waiting, live stage and reactions",
+      "page": "end-system",
+      "x": 980,
+      "y": 1280,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "app",
+        "label": "Phone: waiting, live Imposter reveal"
+      }
+    },
+    {
+      "file": "PhoneWaitingLiveHe.dc.html",
+      "title": "Phone \u00b7 Waiting, live stage and reactions \u00b7 Hebrew",
+      "page": "end-system",
+      "x": 1470,
+      "y": 1280,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "app",
+        "label": "Phone: waiting, live Imposter reveal"
+      }
+    },
+    {
+      "file": "PhoneNoTvReactions.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Reactions on a reveal",
+      "page": "end-system",
+      "x": 1960,
+      "y": 1280,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "most-likely-to",
+        "label": "Phone (no-TV): Priya reveal settled"
+      }
+    },
+    {
       "file": "DirectionATV.dc.html",
       "title": "A \u00b7 Sticker Shop \u00b7 TV lobby",
       "page": "style-options",

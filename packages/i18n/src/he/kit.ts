@@ -24,6 +24,13 @@ export const kit: Dictionary["kit"] = {
     screen: "תסתכלו על הטלוויזיה",
     room: "תסתכלו על החדר",
   },
+  reactions: {
+    group: "תגובות",
+    haha: "חחח",
+    whoa: "וואו",
+    clap: "כפיים",
+    sus: "חשד",
+  },
   playerAvatarAlt: "האווטאר של {name}",
   crowns: { one: "כתר אחד", two: "שני כתרים", other: "{count} כתרים" },
   doodle: {

@@ -195,3 +195,19 @@ export const tapGameDealing: GameDefinition<
     return { ...tapGame.setup(ctx), dealt: dealt.map((pair) => pair.crew) };
   },
 };
+
+/** The round of `tapGameReacting` that is open to reactions. */
+export const TAP_REACT_ROUND = 2;
+
+/** Same fixture, open to reactions in its second round only, so RoomCore's gate has both sides. */
+export const tapGameReacting: GameDefinition<
+  TapState,
+  TapAction,
+  TapHostView,
+  TapPlayerView,
+  WordPairContent
+> = {
+  ...tapGame,
+  noTv: true,
+  canReact: (state) => state.round === TAP_REACT_ROUND,
+};

@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 import type {
   Award,
-  ClientMessage,
   PlayerId,
   ServerMessage,
 } from "@opg/protocol";
@@ -12,12 +11,14 @@ import {
   tapGameDealing,
   tapGameNoTv,
   tapGamePlayersChanged,
+  tapGameReacting,
 } from "./fixtures/tap-game";
 import type {
   Caller,
   ContentKind,
   GameContent,
   PackMeta,
+  RoomCommand,
   RoomCore,
   RoomEffect,
 } from "./types";
@@ -569,7 +570,7 @@ describe("VIP", () => {
     const h = makeRoom({ packs: [PACK_FAMILY] });
     const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
     const nonVip = vip(h.room, at(players, 1).playerId);
-    const lobbyMessages: ClientMessage[] = [
+    const lobbyMessages: RoomCommand[] = [
       { t: "pick-game", gameId: tapGame.id },
       { t: "set-pack", packId: PACK_FAMILY.id, enabled: false },
       { t: "set-locked", locked: true },
@@ -2156,5 +2157,77 @@ describe("prompts already played in the room", () => {
     const json = JSON.stringify([inGame, inLobby]);
     expect(json).not.toContain("usedItemIds");
     for (const id of dealt) expect(json).not.toContain(id);
+  });
+});
+
+/** Lets the round's deadline pass, which moves the tap game to the next one. */
+function toReactRound(h: Harness): void {
+  h.setNow(h.room.nextDeadline() ?? 0);
+  h.room.tick(h.now());
+}
+
+describe("reactions", () => {
+  /** A running game with `late` in the room but not in the game. */
+  function reactingGame(options: RoomOptions = {}) {
+    const h = makeRoom({ packs: [PACK_FAMILY], game: tapGameReacting, ...options });
+    const ids = idsOf(joinMany(h.room, ["Maya", "Leo", "Nia"], 0));
+    startTap(h, ids);
+    const late = join(h.room, "Zed", 0).playerId;
+    return { h, ids, late, everyone: [...ids, late] };
+  }
+
+  it("are open to everyone in the room, only while the game says so", () => {
+    const { h, everyone } = reactingGame();
+    expect(everyone.map((id) => h.room.canReact(id))).toEqual([false, false, false, false]);
+    expect(h.room.hostView(0).game?.canReact).toBe(false);
+    toReactRound(h);
+    expect(everyone.map((id) => h.room.canReact(id))).toEqual([true, true, true, true]);
+    expect(h.room.hostView(h.now()).game?.canReact).toBe(true);
+    toReactRound(h);
+    expect(everyone.some((id) => h.room.canReact(id))).toBe(false);
+  });
+
+  it("are closed to someone who is not in the room, and once the game is over", () => {
+    const { h, ids } = reactingGame();
+    toReactRound(h);
+    expect(h.room.canReact("nobody")).toBe(false);
+    h.room.handle(vip(h.room, at(ids, 0)), { t: "end-game" }, h.now());
+    expect(h.room.canReact(at(ids, 0))).toBe(false);
+  });
+
+  it("are closed in a game that never asked for them", () => {
+    const { h, ids } = reactingGame({ game: tapGame });
+    toReactRound(h);
+    expect(h.room.canReact(at(ids, 0))).toBe(false);
+  });
+
+  it("go to the host, and to phones only when there is no shared screen", () => {
+    const shared = reactingGame();
+    const alone = reactingGame({ sharedScreen: false });
+    const drawn = ({ h, everyone }: typeof shared) => everyone.map((id) => h.room.drawsStage(vip(h.room, id)));
+    expect(shared.h.room.drawsStage(shared.h.host)).toBe(true);
+    expect(drawn(shared)).toEqual([false, false, false, false]);
+    expect(drawn(alone)).toEqual([true, true, true, true]);
+    expect(alone.h.room.drawsStage({ kind: "anonymous" })).toBe(false);
+    expect(alone.h.room.drawsStage(vip(alone.h.room, "nobody"))).toBe(false);
+  });
+
+  it("carry on in a room restored from a save made before they existed", () => {
+    // The save holds nothing about reactions, so one made by the game without the hook is one
+    // from before it. The restored room reads the rule off the game's own state.
+    const { h, late } = reactingGame({ game: tapGame });
+    toReactRound(h);
+    const restored = restoreRoom(h.room.snapshot(), [tapGameReacting], () => "r1");
+    expect(restored.canReact(late)).toBe(true);
+    expect(restored.playerView(late, h.now()).game?.stage).toEqual(restored.hostView(h.now()).game?.view);
+  });
+
+  it("give someone waiting the public stage while they are open, and nothing otherwise", () => {
+    const { h, late } = reactingGame();
+    expect(h.room.playerView(late, 0).game).toMatchObject({ view: null, stage: null });
+    toReactRound(h);
+    const game = h.room.playerView(late, h.now()).game;
+    expect(game?.view).toBeNull();
+    expect(game?.stage).toEqual(h.room.hostView(h.now()).game?.view);
   });
 });
