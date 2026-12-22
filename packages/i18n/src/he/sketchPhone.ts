@@ -38,7 +38,7 @@ export const sketchPhone = {
   },
   nextUpDrawing: "הבא בתור: ציור לתאר",
   nextUpWords: "הבא בתור: מילים לכתוב",
-  nextUpReplay: "הבא בתור: צופים בשרשראות",
+  nextUpReplay: "הבא בתור: צפייה בשרשראות",
   yourChainOnTv: "השרשרת שלכם על המסך",
   yourChainHint: "ספרו לכולם עליה. הקישו על הבא כדי להראות כל חוליה.",
   chainOfName: "השרשרת של {name}",
