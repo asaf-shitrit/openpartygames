@@ -93,16 +93,14 @@ function ScreenView({ screen }: { screen: ScreenCase }) {
   return <PhoneScreenCase screen={screen} Ui={Ui} />;
 }
 
+const NO_STEPS: readonly PreviewStep[] = [];
+
 /**
  * Marks the body once the screen is mounted. The route is lazy-loaded, so without a signal a
  * measurement can land on a blank page — and a blank page violates nothing, which would make
  * the layout suite pass by measuring nothing at all.
  */
-function useScreenReady(
-  id: string | null,
-  gameId: string | null,
-  steps: readonly PreviewStep[],
-): void {
+function useScreenReady(id: string | null, screen: ScreenCase | null): void {
   useEffect(() => {
     if (id === null) return undefined;
     let cancelled = false;
@@ -111,22 +109,29 @@ function useScreenReady(
     // until the screens are in, or the suite measures the fallback and calls it a screen.
     // App screens wait too: the lobby's QR code loads on demand behind an empty square.
     void (async () => {
-      await screensLoaded(gameId);
-      // The preview's own steps come before the signal: until they have played, the screen on
-      // show is not the state the preview is named after.
-      await playSteps(steps, () => cancelled);
+      await bringUp(screen, () => cancelled);
       if (!cancelled) document.body.dataset.screen = id;
     })();
     return () => {
       cancelled = true;
       delete document.body.dataset.screen;
     };
-  }, [id, gameId, steps]);
+  }, [id, screen]);
+}
+
+/**
+ * Loads the screen and leads it to the state it is named after. The preview's own steps are part
+ * of getting there, so they come before the ready signal.
+ */
+async function bringUp(screen: ScreenCase | null, cancelled: () => boolean): Promise<void> {
+  if (screen === null) return loadingMessageGone();
+  await screensLoaded(screen.gameId);
+  await playSteps(screen.steps ?? NO_STEPS, cancelled);
 }
 
 /** Resolves once the game's screens (or an app screen's QR code) are loaded and painted. */
-function screensLoaded(gameId: string | null): Promise<void> {
-  if (gameId === null || gameUiFor(gameId) === null) return loadingMessageGone();
+function screensLoaded(gameId: string): Promise<void> {
+  if (gameUiFor(gameId) === null) return loadingMessageGone();
   return preloadGameUi(gameId).then(loadingMessageGone);
 }
 
@@ -141,12 +146,10 @@ function loadingMessageGone(): Promise<void> {
   });
 }
 
-const NO_STEPS: readonly PreviewStep[] = [];
-
 export function ScreenGallery({ search }: { search?: string }) {
   const id = screenIdFromSearch(search ?? window.location.search);
   const screen = id === null ? null : screenById(id);
-  useScreenReady(id, screen?.gameId ?? null, screen?.steps ?? NO_STEPS);
+  useScreenReady(id, screen);
   if (id === null) return <ScreenIndex />;
   if (screen === null) return <Missing text={`No screen with id ${id}`} />;
   return <ScreenView screen={screen} />;
