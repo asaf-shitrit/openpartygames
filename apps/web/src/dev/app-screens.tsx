@@ -45,7 +45,7 @@ import { TvLanding } from "../screens/TvLanding";
 import { TvLobby } from "../screens/TvLobby";
 import { TvReconnecting } from "../screens/TvReconnecting";
 import { SCREENS, timingOf } from "./screens";
-import { LiveScreen } from "./LiveScreen";
+import { GalleryReactions, LiveScreen } from "./LiveScreen";
 import { LIVE_SCREENS } from "./live-screens";
 
 const SERVER_NOW = 1_700_000_000_000;
@@ -370,17 +370,20 @@ function RevealNext({ label }: { label: string }) {
   const timing = timingOf(screen.room);
   const clock = clockAt(timing.anchor);
   return (
-    <RevealNextFrame nextAt={timing.anchor} clock={clock} settledBy="" onNext={ignore}>
-      <Ui.Phone
-        view={screen.view}
-        room={screen.room}
-        deadline={timing.deadline}
-        timerStartedAt={timing.timerStartedAt}
-        clock={clock}
-        send={ignore}
-        stage={timing.stage}
-      />
-    </RevealNextFrame>
+    <>
+      <RevealNextFrame nextAt={timing.anchor} clock={clock} settledBy="" onNext={ignore}>
+        <Ui.Phone
+          view={screen.view}
+          room={screen.room}
+          deadline={timing.deadline}
+          timerStartedAt={timing.timerStartedAt}
+          clock={clock}
+          send={ignore}
+          stage={timing.stage}
+        />
+      </RevealNextFrame>
+      <GalleryReactions room={screen.room} />
+    </>
   );
 }
 

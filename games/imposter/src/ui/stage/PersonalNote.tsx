@@ -3,7 +3,7 @@
 // room gives the same news a whole card instead (../PhoneReveal.tsx, ../PhoneResult.tsx).
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import type { PlayerSummary } from "@opg/protocol";
-import { Avatar, Marker, StickyNote } from "@opg/ui";
+import { Avatar, Marker, PINNED_BAR_STYLE, StickyNote } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import { ROOM_FOR_WORDS } from "./common";
 
@@ -82,19 +82,19 @@ export interface PersonalNoteProps extends YouRowProps {
   noteRef: RefObject<HTMLDivElement | null>;
 }
 
+/** Pinned to the bottom edge, so it is on screen even where the stage makes the page scroll. */
 export function PersonalNote({ sticky = false, noteRef, ...row }: PersonalNoteProps) {
-  if (sticky) {
-    return (
-      <div ref={noteRef}>
-        <StickyNote tilt={-1} style={STICKY_ROW}>
-          <YouRow {...row} />
-        </StickyNote>
-      </div>
-    );
-  }
   return (
-    <div ref={noteRef} style={ROW}>
-      <YouRow {...row} />
+    <div data-testid="own-result" style={{ ...PINNED_BAR_STYLE, marginTop: "auto" }}>
+      <div ref={noteRef} style={sticky ? undefined : ROW}>
+        {sticky ? (
+          <StickyNote tilt={-1} style={STICKY_ROW}>
+            <YouRow {...row} />
+          </StickyNote>
+        ) : (
+          <YouRow {...row} />
+        )}
+      </div>
     </div>
   );
 }
