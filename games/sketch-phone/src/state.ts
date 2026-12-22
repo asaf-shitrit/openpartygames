@@ -1,6 +1,7 @@
 // Sketch Phone: constants, state and view types. Pure JSON, no classes, Map or Set.
 //
-// A chain is one link per player. Round 0 seeds every chain with words; each later round hands
+// A chain is one link per player, or one fewer at an even table, so it always ends on words: the
+// last phrase next to the first is the punchline. Round 0 seeds every chain with words; each later round hands
 // every chain one seat on, and the link that round fills alternates drawing, words, drawing, …
 // The hand-off arithmetic lives in @opg/sdk's chain capability; the assignments are frozen at
 // setup so a kick can never change who was meant to fill a link.
@@ -20,16 +21,18 @@ import {
 // ---------- Timing ----------
 
 // Every phase is timed to a full table finishing the game in about fifteen minutes (the
-// issue's fixed length): a fast table taps through sooner, and a slow one is closed by the
-// clock at exactly these numbers. `minutes.test.ts` holds the advertised length to the sum.
+// issue's fixed length). The clock closes a slow phase at exactly these numbers; the replay is
+// the exception, because its presenter sets the pace. `minutes.test.ts` holds the advertised
+// length to the sum, with a typical tap pace for the replay.
 export const WRITE_MS = 40_000;
 export const DRAW_MS = 75_000;
 export const DESCRIBE_MS = 35_000;
 /**
- * One link of a replayed chain, when nobody taps Next. The chain's owner walks their own replay,
- * so this is the fallback pace for a phone that blinked off, not the pace of a present table.
+ * One link of a replayed chain, when nobody taps Next. The chain's owner walks their own replay at
+ * the room's pace, so this is only a backstop for a presenter who stopped tapping. While the
+ * presenter is disconnected or gone, a link moves on after the shorter LEFT_PLAYER_GRACE_MS.
  */
-export const PRESENT_MS = 4_000;
+export const PRESENT_MS = 25_000;
 export const VOTE_MS = 20_000;
 export const FAVOURITE_MS = 6_000;
 
@@ -186,7 +189,7 @@ export const sketchHostViewSchema = z.object({
   playerIds: z.array(z.string()),
   /** The round on stage, numbered from the seed: 1 is the writing round, 2..roundCount transfer. */
   roundNumber: z.number(),
-  /** Rounds the room dealt: one per player, the seed included ("Round 4 of 7" at seven players). */
+  /** Rounds the room dealt, the seed included ("Round 4 of 7" at seven players, and at eight). */
   roundCount: z.number(),
   /** The links the chain on stage shows, empty ones aside: what "Link 3 of" counts up to. */
   linkCount: z.number(),

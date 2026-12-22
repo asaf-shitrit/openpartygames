@@ -55,17 +55,18 @@ describe("the TV screens", () => {
     expect(screen.getByText(en.sketchPhone.everyoneIsDrawing)).toBeTruthy();
     expect(screen.getByText(en.sketchPhone.progressDraw)).toBeTruthy();
     // Eight players hand a chain off seven times.
-    expect(screen.getByText("Round 2 of 8")).toBeTruthy();
+    expect(screen.getByText("Round 2 of 7")).toBeTruthy();
     expect(screen.getByText("0 of 8 done")).toBeTruthy();
   });
 
   it("replays the chain one link at a time, never the whole thing", () => {
     const preview = renderHost("Host: replay");
-    // Four links revealed of a chain of eight: the last four are still secret, numbered on the strip.
+    // Four links revealed of a chain of seven (eight players): the last three are still secret, numbered on the strip.
     expect(preview.view.revealed).toBe(4);
     expect(preview.view.links?.length).toBe(4);
     expect(screen.getByText("5")).toBeTruthy();
-    expect(screen.getByText("8")).toBeTruthy();
+    expect(screen.getByText("7")).toBeTruthy();
+    expect(screen.queryByText("8")).toBeNull();
   });
 
   it("strips the whole chain above the stage, naming who made each link", () => {
@@ -73,7 +74,7 @@ describe("the TV screens", () => {
     const links = preview.view.links ?? [];
     const last = links[links.length - 1];
     const name = preview.room.players.find((each) => each.id === last?.authorId)?.name ?? "";
-    // The revealed links name their authors; the four still to come are only numbers so far.
+    // The revealed links name their authors; the three still to come are only numbers so far.
     expect(name.length).toBeGreaterThan(0);
     expect(screen.getAllByText(name).length).toBeGreaterThan(0);
   });

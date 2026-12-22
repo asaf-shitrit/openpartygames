@@ -12,6 +12,7 @@ import {
   DRAW_MS,
   FAVOURITE_MS,
   PRESENT_MS,
+  dealRounds,
   VOTE_MS,
   WRITE_MS,
   type ChainLink,
@@ -145,7 +146,7 @@ function stateAt(phase: SketchState["phase"], upto: number): SketchState {
     replayOrder: [2, 0, 1, 3, 4, 5, 6, 7],
     replayPos: 0,
     deadline,
-    round: Math.min(upto, PLAYERS.length - 1),
+    round: Math.min(upto, dealRounds(base) - 1),
   };
 }
 
@@ -180,12 +181,17 @@ function votedBy(state: SketchState, voter: PlayerId): SketchState {
   };
 }
 
+/** Every link of the chain filled: the deal's own length, one short of this even table. */
+const FULL_CHAIN = dealRounds(setup(ctx()));
+
 const WRITE = stateAt("write", 0);
 const DRAW = stateAt("draw", 1);
 const DESCRIBE = stateAt("describe", 2);
-const REPLAY = { ...stateAt("replay", 8), revealed: 4 };
-const VOTE = votesFor(stateAt("vote", 8), 2);
-const FAVOURITE = votesFor(stateAt("favourite", 8), 2);
+/** The last round dealt: nobody works on these words after it. */
+const DESCRIBE_LAST = stateAt("describe", FULL_CHAIN - 1);
+const REPLAY = { ...stateAt("replay", FULL_CHAIN), revealed: 4 };
+const VOTE = votesFor(stateAt("vote", FULL_CHAIN), 2);
+const FAVOURITE = votesFor(stateAt("favourite", FULL_CHAIN), 2);
 /** Sam has already voted: the lock-in footer reads "Picked" instead of the button. */
 const VOTED = votedBy(VOTE, SAM);
 /** The draw round with the links of `authors` handed in, so `SentStage` sees a known wait. */
@@ -203,6 +209,7 @@ const ALL_IDS = PLAYERS.map((each) => each.id);
 const SENT = sentAfter(DRAW, 1, [MAYA]);
 const SENT_ONE = sentAfter(DRAW, 1, ALL_IDS.filter((id) => id !== LEO));
 const SENT_TWO = sentAfter(DRAW, 1, ALL_IDS.filter((id) => id !== LEO && id !== NOA));
+const SENT_LAST = sentAfter(DESCRIBE_LAST, FULL_CHAIN - 1, [MAYA]);
 const SENT_WORDS = sentAfter(WRITE, 0, [MAYA]);
 /** Sam pulled in mid-round: no link of his own for this step, so his phone shows the waiting card. */
 const NO_LINK = {
@@ -293,7 +300,7 @@ export const sketchPhonePreviews: SketchPhonePreview[] = [
   hostPreview("Host: describing", stateAt("describe", 2)),
   hostPreview("Host: vote", VOTE),
   hostPreview("Host: favourite", FAVOURITE),
-  hostPreview("Host: favourite, no votes", stateAt("favourite", 8)),
+  hostPreview("Host: favourite, no votes", stateAt("favourite", FULL_CHAIN)),
   phonePreview("Phone: Maya writing", WRITE, MAYA),
   phonePreview("Phone: Sam drawing", DRAW, SAM),
   phonePreview("Phone: Noa describing", DESCRIBE, NOA),
@@ -308,6 +315,8 @@ export const sketchPhonePreviews: SketchPhonePreview[] = [
   phonePreview("Phone: Sam has voted", VOTED, SAM),
   phonePreview("Phone: Priya favourite", FAVOURITE, PRIYA),
   phonePreview("Phone: Sam favourite", FAVOURITE, SAM),
+  phonePreview("Phone: Noa describing the last link", DESCRIBE_LAST, NOA),
+  phonePreview("Phone: Maya sent the last link", SENT_LAST, MAYA),
   phonePreview("Phone (no-TV): Sam drawing", DRAW, SAM, true),
   phonePreview("Phone (no-TV): Priya presenting", REPLAY, PRESENTER, true),
   phonePreview("Phone (no-TV): Sam watching", REPLAY, WATCHER, true),

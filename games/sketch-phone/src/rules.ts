@@ -130,6 +130,13 @@ export function chainOwner(state: SketchState, chain: number): PlayerId | null {
   return seed === undefined ? null : seed.authorId;
 }
 
+/** Whether the owner of the chain on stage is in the room and connected, so Next can be tapped. */
+export function presenterHere(state: SketchState, connectedIds: readonly PlayerId[]): boolean {
+  const chain = currentChain(state);
+  const owner = chain === null ? null : chainOwner(state, chain);
+  return owner !== null && state.playerIds.includes(owner) && connectedIds.includes(owner);
+}
+
 /** The links of the chain on stage that may be on screen now. */
 export function revealedLinks(state: SketchState): ChainLink[] {
   const chain = currentChain(state);

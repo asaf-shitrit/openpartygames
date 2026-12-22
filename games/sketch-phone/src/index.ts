@@ -9,6 +9,7 @@ import {
   chainHeldBy,
   pullInDeadline,
   restoreDeadline,
+  wordsEndingChainLength,
   type GameContext,
   type GameDefinition,
   type Rng,
@@ -27,6 +28,7 @@ import {
   myLinkOf,
   onlyAbsentLeft,
   pointsOnChain,
+  presenterHere,
   roundComplete,
   votersWithout,
   votableLinks,
@@ -106,12 +108,16 @@ interface DealtLinks {
   chainsFor: Record<PlayerId, number>[];
 }
 
-/** Every (player, round) pair gets its link at setup, so a kick can never move one. */
+/**
+ * Every (player, round) pair gets its link at setup, so a kick can never move one. An even table
+ * is dealt one round fewer than it has players, so every chain ends on words.
+ */
 function dealLinks(playerIds: readonly PlayerId[]): DealtLinks {
   const links: Record<string, ChainLink> = {};
   const chainsFor: Record<PlayerId, number>[] = [];
   const count = playerIds.length;
-  for (let round = 0; round < count; round += 1) {
+  const rounds = wordsEndingChainLength(count);
+  for (let round = 0; round < rounds; round += 1) {
     const byPlayer: Record<PlayerId, number> = {};
     playerIds.forEach((playerId, seat) => {
       const chain = chainHeldBy(seat, round, count);
@@ -221,16 +227,28 @@ function finish(state: SketchState): SketchState {
   return { ...state, phase: "favourite", finished: true, deadline: null };
 }
 
+/**
+ * The replay's clock: a present presenter has all of PRESENT_MS to tap Next. With them gone nobody
+ * can, so each link gets the left-player grace instead, and the rest of its time back if they
+ * return.
+ */
+function graceReplay(state: SketchState, ctx: Ctx): SketchState {
+  return presenterHere(state, ctx.connectedIds) ? restoreDeadline(state, ctx.now) : pullInDeadline(state, ctx.now);
+}
+
 function startReplayAt(state: SketchState, ctx: Ctx, pos: number): SketchState {
-  return {
-    ...state,
-    phase: "replay",
-    replayPos: pos,
-    revealed: 1,
-    votes: {},
-    pointsThisChain: {},
-    deadline: ctx.now + PRESENT_MS,
-  };
+  return graceReplay(
+    {
+      ...state,
+      phase: "replay",
+      replayPos: pos,
+      revealed: 1,
+      votes: {},
+      pointsThisChain: {},
+      deadline: ctx.now + PRESENT_MS,
+    },
+    ctx,
+  );
 }
 
 function startNextChain(state: SketchState, ctx: Ctx): SketchState {
@@ -270,7 +288,7 @@ function advanceReplay(state: SketchState, ctx: Ctx): SketchState {
   const chain = currentChain(state);
   if (chain === null) return finish(state);
   if (state.revealed < chainLinks(state, chain).length) {
-    return { ...state, revealed: state.revealed + 1, deadline: ctx.now + PRESENT_MS };
+    return graceReplay({ ...state, revealed: state.revealed + 1, deadline: ctx.now + PRESENT_MS }, ctx);
   }
   return { ...state, phase: "vote", votes: {}, deadline: ctx.now + VOTE_MS };
 }
@@ -424,17 +442,34 @@ function chainEmptied(state: SketchState): boolean {
   return chain !== null && chainLinks(state, chain).length === 0;
 }
 
+/**
+ * A chain on stage after a removal. It may have lost its only links with that player: skip it
+ * rather than replay an empty one. It may also have lost its presenter.
+ */
+function settleStage(state: SketchState, ctx: Ctx): SketchState {
+  if (chainEmptied(state)) return startNextChain(state, ctx);
+  return state.phase === "replay" ? graceReplay(state, ctx) : state;
+}
+
+/** The phases a round is played in, when the room waits on links. */
+function isRoundPhase(phase: SketchPhase): boolean {
+  return phase === "write" || phase === "draw" || phase === "describe";
+}
+
 /** A player left (kicked or timed out): their unfinished work goes with them. */
 export function onPlayerRemoved(state: SketchState, playerId: PlayerId, ctx: Ctx): SketchState {
   if (!state.playerIds.includes(playerId)) return state;
   const next = kickOut(state, playerId);
   if (next.phase === "vote") return settleVote(next, ctx);
-  if (next.phase === "write" || next.phase === "draw" || next.phase === "describe") {
-    return settleRound(next, ctx);
-  }
-  // A chain on stage may have lost its only links with that player; skip it rather than replay
-  // an empty one.
-  return chainEmptied(next) ? startNextChain(next, ctx) : next;
+  if (isRoundPhase(next.phase)) return settleRound(next, ctx);
+  return settleStage(next, ctx);
+}
+
+/** A player connected or dropped: the phase's grace clock is pulled in or given back. */
+function onPlayersChanged(state: SketchState, ctx: Ctx): SketchState {
+  if (isRoundPhase(state.phase)) return graceRound(state, ctx);
+  if (state.phase === "replay") return graceReplay(state, ctx);
+  return state.phase === "vote" ? settleVote(state, ctx) : state;
 }
 
 // ---------- Bots ----------
@@ -552,13 +587,7 @@ export const sketchPhone: GameDefinition<
   onDeadline,
   nextDeadline: (state) => state.deadline,
   onPlayerRemoved,
-  onPlayersChanged(state, ctx) {
-    if (state.phase === "vote") return settleVote(state, ctx);
-    if (state.phase === "write" || state.phase === "draw" || state.phase === "describe") {
-      return graceRound(state, ctx);
-    }
-    return state;
-  },
+  onPlayersChanged,
   hostView: buildHostView,
   playerView: buildPlayerView,
   isOver: (state) => state.finished,

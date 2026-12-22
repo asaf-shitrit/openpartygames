@@ -1,4 +1,4 @@
-// Full-room playthroughs through the SDK's bot harness: 3 and 8 players, with a shared screen
+// Full-room playthroughs through the SDK's bot harness: 3, 4 and 8 players, with a shared screen
 // and without one, plus a snapshot round-trip through the real Room engine.
 import { describe, expect, it } from "vitest";
 import type { DrawingPromptContent } from "@opg/sdk";
@@ -34,7 +34,7 @@ const CONTENT_SOURCE = createMemoryContentSource([
 const AWARD_IDS = ["favourite", "sharpest-pencil", "wordsmith"];
 
 describe("sketch phone bot playthroughs", () => {
-  for (const players of [3, 8]) {
+  for (const players of [3, 4, 8]) {
     for (const sharedScreen of [true, false]) {
       it(`finishes a ${players}-player game with a mid-game disconnect and rejoin (sharedScreen=${sharedScreen})`, async () => {
         const content = await CONTENT_SOURCE.loadContent("drawing-prompts", ["pack-sketch-phone"]);
