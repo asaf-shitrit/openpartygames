@@ -375,6 +375,18 @@ describe("phase transitions", () => {
     expect(state.phase).toBe("reveal");
   });
 
+  it("plays a saved game with more prompts than ROUNDS_PER_GAME to its last prompt", () => {
+    const c = makeCtx({ n: 3 });
+    // A room saved before games got shorter still holds every prompt it was dealt.
+    let state: MltState = { ...setup(c), prompts: PROMPTS };
+    for (let round = 1; round <= PROMPTS.length; round += 1) {
+      expect(state.finished).toBe(false);
+      state = onDeadline(onDeadline(state, c), c);
+    }
+    expect(state.finished).toBe(true);
+    expect(state.history).toHaveLength(PROMPTS.length);
+  });
+
   it("finished game ignores onDeadline and onAction", () => {
     const c = makeCtx({
       n: 3,
@@ -561,6 +573,9 @@ describe("mostLikelyTo definition", () => {
   it("carries the expected identity and limits", () => {
     expect(mostLikelyTo.id).toBe("most-likely-to");
     expect(mostLikelyTo.contentKind).toBe("superlatives");
+    expect(mostLikelyTo.minPlayers).toBe(3);
+    expect(mostLikelyTo.minutes).toBe(7);
+    expect(ROUNDS_PER_GAME).toBe(10);
   });
 
   it("never proposes an action the game would reject for a self-vote-only bot", () => {

@@ -95,7 +95,7 @@ describe("schema rejects malformed views", () => {
     const view = {
       phase: "vote",
       roundNumber: 1,
-      roundCount: 20,
+      roundCount: 10,
       prompt: "x",
       playerIds: ["p1"],
       votedIds: [],
@@ -110,7 +110,7 @@ describe("schema rejects malformed views", () => {
     const view = {
       phase: "reveal-ish",
       roundNumber: 1,
-      roundCount: 20,
+      roundCount: 10,
       prompt: "x",
       playerIds: ["p1"],
       votedIds: [],
@@ -125,7 +125,7 @@ describe("schema rejects malformed views", () => {
     const view = {
       phase: "vote",
       roundNumber: 1,
-      roundCount: 20,
+      roundCount: 10,
       prompt: "x",
       voteCandidates: ["p1"],
       myVote: null,

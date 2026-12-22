@@ -20,9 +20,9 @@ test("three phones play a round of Most Likely To on the TV", async ({
   const vip = await findVip(phones);
   await startGame(vip.page, "Most Likely To");
 
-  await expect(page.getByText("Prompt 1 of 20")).toBeVisible();
+  await expect(page.getByText("Prompt 1 of 10")).toBeVisible();
   await playOneRound(page, phones);
-  await expect(page.getByText("Prompt 2 of 20")).toBeVisible({
+  await expect(page.getByText("Prompt 2 of 10")).toBeVisible({
     timeout: 45_000,
   });
 
