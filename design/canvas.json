@@ -757,6 +757,188 @@
       }
     },
     {
+      "file": "PhoneDoodleBluffArtistPick.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist picks a favourite",
+      "page": "doodle-bluff",
+      "x": 0,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone: Priya picking a favourite (artist)"
+      }
+    },
+    {
+      "file": "PhoneDoodleBluffArtistPickHe.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist picks a favourite (Hebrew)",
+      "page": "doodle-bluff",
+      "x": 490,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone: Priya picking a favourite (artist)"
+      }
+    },
+    {
+      "file": "PhoneDoodleBluffArtistPicked.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist's favourite locked in",
+      "page": "doodle-bluff",
+      "x": 980,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone: Priya locked a favourite in (artist)"
+      }
+    },
+    {
+      "file": "PhoneDoodleBluffArtistPickedHe.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist's favourite locked in (Hebrew)",
+      "page": "doodle-bluff",
+      "x": 1470,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone: Priya locked a favourite in (artist)"
+      }
+    },
+    {
+      "file": "PhoneNoTvDoodleBluffArtistPick.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist picks a favourite",
+      "page": "doodle-bluff",
+      "x": 1960,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone (no-TV): Priya picking a favourite (artist)"
+      }
+    },
+    {
+      "file": "PhoneNoTvDoodleBluffArtistPickHe.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist picks a favourite (Hebrew)",
+      "page": "doodle-bluff",
+      "x": 2450,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone (no-TV): Priya picking a favourite (artist)"
+      }
+    },
+    {
+      "file": "PhoneNoTvDoodleBluffArtistPicked.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist's favourite locked in",
+      "page": "doodle-bluff",
+      "x": 2940,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone (no-TV): Priya locked a favourite in (artist)"
+      }
+    },
+    {
+      "file": "PhoneNoTvDoodleBluffArtistPickedHe.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist's favourite locked in (Hebrew)",
+      "page": "doodle-bluff",
+      "x": 3430,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone (no-TV): Priya locked a favourite in (artist)"
+      }
+    },
+    {
+      "file": "PhoneDoodleBluffRevealPick.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 Result, your title is the Artist's Pick",
+      "page": "doodle-bluff",
+      "x": 3920,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone: Dov fooled nobody, but is the Artist's Pick"
+      }
+    },
+    {
+      "file": "PhoneDoodleBluffRevealPickHe.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 Result, your title is the Artist's Pick (Hebrew)",
+      "page": "doodle-bluff",
+      "x": 4410,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone: Dov fooled nobody, but is the Artist's Pick"
+      }
+    },
+    {
+      "file": "PhoneNoTvDoodleBluffRevealPick.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, reveal with the Artist's Pick",
+      "page": "doodle-bluff",
+      "x": 4900,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone (no-TV): reveal, Artist's Pick"
+      }
+    },
+    {
+      "file": "PhoneNoTvDoodleBluffRevealPickHe.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, reveal with the Artist's Pick (Hebrew)",
+      "page": "doodle-bluff",
+      "x": 5390,
+      "y": 2700,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone (no-TV): reveal, Artist's Pick"
+      }
+    },
+    {
+      "file": "TVDoodleBluffRevealPick.dc.html",
+      "title": "TV \u00b7 Doodle Bluff \u00b7 Reveal with the Artist's Pick",
+      "page": "doodle-bluff",
+      "x": 6120,
+      "y": 2700,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Host: reveal, Artist's Pick"
+      }
+    },
+    {
+      "file": "TVDoodleBluffRevealPickHe.dc.html",
+      "title": "TV \u00b7 Doodle Bluff \u00b7 Reveal with the Artist's Pick (Hebrew)",
+      "page": "doodle-bluff",
+      "x": 8160,
+      "y": 2700,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Host: reveal, Artist's Pick"
+      }
+    },
+    {
       "file": "TVDoodleBluffGallery.dc.html",
       "title": "TV \u00b7 Doodle Bluff \u00b7 Gallery",
       "page": "doodle-bluff",

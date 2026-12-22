@@ -57,6 +57,32 @@ describe("PhoneVote", () => {
     expect(screen.getByText("The room is voting")).toBeTruthy();
   });
 
+  const artistPick = {
+    options: [
+      { id: "o2", text: "a dog on a scooter" },
+      { id: "o3", text: "a duck on a unicycle" },
+    ],
+    pickedId: null,
+  };
+
+  it("asks the artist for a favourite among the fakes, and sends it once locked in", () => {
+    const send = vi.fn<(action: DoodleAction) => void>();
+    renderVote(baseView({ isArtist: true, artistPick }), send);
+    expect(screen.queryByText("a cat riding a skateboard")).toBeNull(); // the real title
+    expect(screen.getByText("Lock in").closest("button")?.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByText("a duck on a unicycle"));
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Lock in"));
+    expect(send).toHaveBeenCalledWith({ type: "artist-pick", optionId: "o3" });
+  });
+
+  it("shows the artist the favourite they locked in, with nothing left to tap", () => {
+    renderVote(baseView({ isArtist: true, artistPick: { ...artistPick, pickedId: "o3" } }));
+    expect(screen.getByText("Pick locked in")).toBeTruthy();
+    expect(screen.getByText("a duck on a unicycle")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("disables the voter's own option", () => {
     renderVote(baseView());
     expect(screen.getByText("a dog on a scooter").closest("button")?.hasAttribute("disabled")).toBe(true);

@@ -50,6 +50,15 @@ describe("doodleBluffAwardCopy", () => {
     });
   });
 
+  it("muse: singular and plural, in both languages", () => {
+    expect(doodleBluffAwardCopy(award("muse", 1), en)?.detail).toBe("Got the Artist's Pick stamp 1 time");
+    expect(doodleBluffAwardCopy(award("muse", 2), en)).toEqual({
+      title: "The muse",
+      detail: "Got the Artist's Pick stamp 2 times",
+    });
+    expect(doodleBluffAwardCopy(award("muse", 2), he)?.detail).toBe("הכותרות זכו בבחירת המכחול 2 פעמים");
+  });
+
   it("abstract-artist: singular and plural", () => {
     expect(doodleBluffAwardCopy(award("abstract-artist", 1), en)).toEqual({
       title: "Abstract artist",

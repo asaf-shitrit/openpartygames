@@ -113,6 +113,10 @@ const doodleFooledTitleSchema = z.object({
   authorId: z.string().nullable(),
   fooledIds: z.array(z.string()),
   points: z.number(),
+  /** The artist's own favourite of the fakes. Absent on every other title. */
+  picked: z.boolean().optional(),
+  /** Its author left during the vote, so there is nobody to name and it is no house title. */
+  authorLeft: z.boolean().optional(),
 });
 
 export type DoodleFooledTitle = z.infer<typeof doodleFooledTitleSchema>;
@@ -137,7 +141,8 @@ export interface DoodleRoundRecord {
   drawingId: string;
   artistId: PlayerId;
   foundByIds: PlayerId[];
-  titles: Array<{ authorId: PlayerId | null; fooledIds: PlayerId[] }>;
+  /** `picked` marks the artist's favourite. Absent on the others, and on older saves. */
+  titles: Array<{ authorId: PlayerId | null; fooledIds: PlayerId[]; picked?: boolean }>;
 }
 
 export interface DoodleState {
@@ -169,6 +174,11 @@ export interface DoodleState {
   options: DoodleOption[] | null;
   /** voterId -> optionId, for the drawing currently on stage. */
   votes: Record<PlayerId, string>;
+  /**
+   * The fake title the artist locked in as their favourite during the vote on stage. Secret until
+   * the reveal: it would tell a voter that title is a fake. Absent on older saves.
+   */
+  artistPickOptionId?: string | null;
   /** Set when the vote closes; frozen (never recomputed) once set, like Most Likely To's reveal. */
   reveal: DoodleReveal | null;
   pointsThisRound: Record<PlayerId, number>;
@@ -208,7 +218,8 @@ export type DoodleAction =
   | { type: "truncate"; drawingId: string; from: number; to: number }
   | { type: "doodle-done"; drawingId: string }
   | { type: "title"; text: string }
-  | { type: "vote"; optionId: string };
+  | { type: "vote"; optionId: string }
+  | { type: "artist-pick"; optionId: string };
 
 export const doodleActionSchema = z.discriminatedUnion("type", [
   z.object({
@@ -228,6 +239,7 @@ export const doodleActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("doodle-done"), drawingId: z.string().min(1).max(128) }),
   z.object({ type: z.literal("title"), text: z.string().max(200) }),
   z.object({ type: z.literal("vote"), optionId: z.string().min(1).max(64) }),
+  z.object({ type: z.literal("artist-pick"), optionId: z.string().min(1).max(64) }),
 ]) satisfies ZodType<DoodleAction>;
 
 // ---------- Views ----------
@@ -239,6 +251,14 @@ export type DoodleHostOption = z.infer<typeof doodleHostOptionSchema>;
 export const doodlePlayerOptionSchema = z.object({ id: z.string(), text: z.string(), mine: z.boolean() });
 
 export type DoodlePlayerOption = z.infer<typeof doodlePlayerOptionSchema>;
+
+/** What the artist chooses from during the vote: every fake title, in ballot order. */
+export const doodleArtistPickSchema = z.object({
+  options: z.array(doodleHostOptionSchema),
+  pickedId: z.string().nullable(),
+});
+
+export type DoodleArtistPick = z.infer<typeof doodleArtistPickSchema>;
 
 export const doodleGalleryEntrySchema = z.object({
   drawingId: z.string(),
@@ -315,6 +335,11 @@ export const doodlePlayerViewSchema = z.object({
   options: z.array(doodlePlayerOptionSchema).nullable(),
   myVote: z.string().nullable(),
   votedCount: z.number(),
+  /**
+   * The current artist's own, during `vote`; null for everyone else and in every other phase.
+   * Absent in views from before it existed.
+   */
+  artistPick: doodleArtistPickSchema.nullable().optional(),
   reveal: doodleRevealSchema.nullable(),
   myPoints: z.number().nullable(),
   totals: z.record(z.string(), z.number()),

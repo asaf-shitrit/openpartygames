@@ -28,6 +28,7 @@ import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { REVEAL_MS, type DoodleFooledTitle, type DoodleHostView } from "../state";
 import { avatarOf, drawingLabel, nameOf } from "./common";
+import { PickStamp } from "./PickStamp";
 import { hostRevealBeats, titlesShown } from "./reveal-timeline";
 
 export interface RevealLook {
@@ -81,22 +82,24 @@ const COLUMNS: CSSProperties = {
 
 const COLUMN: CSSProperties = { display: "flex", flexDirection: "column", gap: 16, minWidth: 0 };
 
-function lieTextStyle(look: RevealLook): CSSProperties {
+function lieTextStyle(look: RevealLook, picked: boolean): CSSProperties {
+  const oneLine = look.oneLine && !picked;
   return {
-    flex: "1 1 100%",
+    flex: look.oneLine ? "1 1 0" : "1 1 100%",
     minWidth: 0,
     fontSize: look.text,
     fontWeight: 700,
     lineHeight: 1.2,
     overflow: "hidden",
-    textOverflow: look.oneLine ? "ellipsis" : undefined,
-    whiteSpace: look.oneLine ? "nowrap" : undefined,
+    textOverflow: oneLine ? "ellipsis" : undefined,
+    whiteSpace: oneLine ? "nowrap" : undefined,
     overflowWrap: "anywhere",
   };
 }
 
-function authorName(t: Dictionary, players: PlayerSummary[], authorId: PlayerId | null): string {
-  return authorId === null ? t.doodleBluff.houseTitle : nameOf(players, authorId, t.common.someone);
+function authorName(t: Dictionary, players: PlayerSummary[], title: DoodleFooledTitle): string {
+  if (title.authorId === null && title.authorLeft !== true) return t.doodleBluff.houseTitle;
+  return nameOf(players, title.authorId, t.common.someone);
 }
 
 function FooledAvatars({ ids, players, look, t }: { ids: PlayerId[]; players: PlayerSummary[]; look: RevealLook; t: Dictionary }) {
@@ -117,13 +120,27 @@ function FooledAvatars({ ids, players, look, t }: { ids: PlayerId[]; players: Pl
   );
 }
 
+/**
+ * The TV's stamp shares the title's line: the line under it is already full when a lie catches
+ * six. It leaves the title less room, so a stamped title may wrap rather than be cut short, and
+ * LiesColumn closes its gaps to fit that extra line. A phone's stamp goes under the title.
+ */
+function LieTitle({ title, look }: { title: DoodleFooledTitle; look: RevealLook }) {
+  return (
+    <div style={{ flex: "1 1 100%", minWidth: 0, display: "flex", flexWrap: look.oneLine ? "nowrap" : "wrap", alignItems: "center", gap: 8 }}>
+      <div style={lieTextStyle(look, title.picked === true)}>{title.text}</div>
+      <PickStamp title={title} size={look.text} />
+    </div>
+  );
+}
+
 /** One lie: its text on top, then who wrote it, who it caught and what it scored. */
 function LieRow({ title, players, look, t }: { title: DoodleFooledTitle; players: PlayerSummary[]; look: RevealLook; t: Dictionary }) {
   return (
     <Card variant="M" style={{ boxSizing: "border-box", padding: "6px 16px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-      <div style={lieTextStyle(look)}>{title.text}</div>
+      <LieTitle title={title} look={look} />
       <div style={{ flexGrow: 1, minWidth: 0, fontSize: look.text, fontWeight: 700, color: "var(--opg-ink-secondary)", overflowWrap: "anywhere" }}>
-        {format(t.doodleBluff.writtenBy, { name: authorName(t, players, title.authorId) })}
+        {format(t.doodleBluff.writtenBy, { name: authorName(t, players, title) })}
       </div>
       <FooledAvatars ids={title.fooledIds} players={players} look={look} t={t} />
       {title.points > 0 ? (
@@ -139,7 +156,7 @@ function LiesColumn({ titles, shown, players, look, t }: { titles: DoodleFooledT
   const visible = titles.slice(0, shown);
   if (visible.length === 0) return null;
   return (
-    <div style={{ ...COLUMN, gap: 8 }}>
+    <div style={{ ...COLUMN, gap: titles.some((title) => title.picked === true) ? 4 : 8 }}>
       {visible.map((title) => (
         <LieRow key={title.optionId} title={title} players={players} look={look} t={t} />
       ))}

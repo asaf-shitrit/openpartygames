@@ -16,6 +16,7 @@ import {
   computeReveal,
   currentMultiplier,
   drawingIdsOf,
+  fakeOptions,
   isDoneDrawing,
   nextValidDrawing,
   nonArtistIds,
@@ -55,6 +56,7 @@ import { buildHostView, buildPlayerView } from "./views";
 
 export type {
   DoodleAction,
+  DoodleArtistPick,
   DoodleFooledTitle,
   DoodleGalleryEntry,
   DoodleHostOption,
@@ -252,6 +254,7 @@ function startRound(state: DoodleState, found: { drawingId: string; queuePos: nu
     titleErrors: {},
     options: null,
     votes: {},
+    artistPickOptionId: null,
     reveal: null,
     pointsThisRound: {},
     deadline: ctx.now + TITLE_MS,
@@ -267,6 +270,7 @@ function startGallery(state: DoodleState, ctx: Ctx): DoodleState {
     titleErrors: {},
     options: null,
     votes: {},
+    artistPickOptionId: null,
     reveal: null,
     pointsThisRound: {},
     deadline: ctx.now + GALLERY_MS,
@@ -384,6 +388,29 @@ function applyVote(state: DoodleState, playerId: PlayerId, optionId: string, ctx
   return settleRound({ ...state, votes: { ...state.votes, [playerId]: option.id } }, ctx);
 }
 
+function isOnStageArtist(state: DoodleState, playerId: PlayerId): boolean {
+  return state.currentDrawingId !== null && state.drawings[state.currentDrawingId]?.artistId === playerId;
+}
+
+function mayPickFavourite(state: DoodleState, playerId: PlayerId): boolean {
+  return (
+    state.phase === "vote" &&
+    state.playerIds.includes(playerId) &&
+    isOnStageArtist(state, playerId) &&
+    (state.artistPickOptionId ?? null) === null
+  );
+}
+
+/**
+ * The artist's favourite of the fakes. Locks in like a vote, pays nothing, and never settles the
+ * round: the vote closes on the non-artists alone.
+ */
+function applyArtistPick(state: DoodleState, playerId: PlayerId, optionId: string): DoodleState {
+  if (!mayPickFavourite(state, playerId)) return state;
+  if (!fakeOptions(state.options).some((o) => o.id === optionId)) return state;
+  return { ...state, artistPickOptionId: optionId };
+}
+
 function startReveal(state: DoodleState, ctx: Ctx): DoodleState {
   const drawing = state.currentDrawingId === null ? undefined : state.drawings[state.currentDrawingId];
   if (drawing === undefined || state.currentDrawingId === null) return startNextRound(state, ctx);
@@ -395,6 +422,7 @@ function startReveal(state: DoodleState, ctx: Ctx): DoodleState {
     votes: state.votes,
     playerIds: state.playerIds,
     multiplier: pointsMultiplier,
+    artistPickId: state.artistPickOptionId,
   });
   const pointsThisRound = pointsFor(reveal, state.playerIds, pointsMultiplier);
   return {
@@ -426,6 +454,7 @@ export function onAction(state: DoodleState, playerId: PlayerId, action: DoodleA
   if (action.type === "truncate") return applyTruncate(state, playerId, action);
   if (action.type === "doodle-done") return applyDoodleDone(state, playerId, action.drawingId, ctx);
   if (action.type === "title") return applyTitle(state, playerId, action.text, ctx);
+  if (action.type === "artist-pick") return applyArtistPick(state, playerId, action.optionId);
   return applyVote(state, playerId, action.optionId, ctx);
 }
 
@@ -464,6 +493,21 @@ export function onPlayersChanged(state: DoodleState, ctx: Ctx): DoodleState {
   return round === null ? state : graceRound(state, round.connected, ctx);
 }
 
+/**
+ * The vote on stage without a player who left: their title stays with no author, and their vote
+ * goes, or their favourite if the drawing was theirs. A favourite of *their* title stays put, or
+ * the artist would learn who wrote it.
+ */
+function withoutBallotOf(state: DoodleState, playerId: PlayerId): DoodleState {
+  if (state.phase !== "vote") return state;
+  return {
+    ...state,
+    options: anonymizeAuthor(state.options, playerId),
+    votes: withoutKey(state.votes, playerId),
+    artistPickOptionId: isOnStageArtist(state, playerId) ? null : state.artistPickOptionId,
+  };
+}
+
 export function onPlayerRemoved(state: DoodleState, playerId: PlayerId, ctx: Ctx): DoodleState {
   if (!state.playerIds.includes(playerId)) return state;
 
@@ -476,9 +520,7 @@ export function onPlayerRemoved(state: DoodleState, playerId: PlayerId, ctx: Ctx
     titleErrors: withoutKey(state.titleErrors, playerId),
   };
   for (const drawingId of drawingIdsOf(state, playerId)) next = removeDrawing(next, drawingId);
-  if (state.phase === "vote") {
-    next = { ...next, options: anonymizeAuthor(next.options, playerId), votes: withoutKey(next.votes, playerId) };
-  }
+  next = withoutBallotOf(next, playerId);
   if (state.phase !== "draw") next = { ...next, plannedRounds: plannedRoundsOf(next) };
   return advanceIfReady(next, ctx);
 }
@@ -502,8 +544,14 @@ function botVoteAction(view: DoodlePlayerView, rng: Rng): DoodleAction | null {
   return pickable.length > 0 ? { type: "vote", optionId: rng.pick(pickable).id } : null;
 }
 
+function botArtistPick(view: DoodlePlayerView, rng: Rng): DoodleAction | null {
+  const pick = view.artistPick ?? null;
+  if (pick === null || pick.pickedId !== null) return null;
+  return { type: "artist-pick", optionId: rng.pick(pick.options).id };
+}
+
 function botTitleOrVote(view: DoodlePlayerView, rng: Rng): DoodleAction | null {
-  if (view.isArtist) return null;
+  if (view.isArtist) return botArtistPick(view, rng);
   if (view.phase === "title") return botTitleAction(view, rng);
   if (view.phase === "vote") return botVoteAction(view, rng);
   return null;

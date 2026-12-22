@@ -595,6 +595,57 @@ const finalStressHostReveal: DoodleHostView = {
 };
 const finalStressPhoneVote: DoodlePlayerView = { ...stressPhoneVote, ...FINAL };
 
+// ---------- Artist's Pick ----------
+
+/** Priya's drawing is up: she picks a favourite from the fakes while the others vote. */
+const phoneArtistPick: DoodlePlayerView = {
+  ...phoneVoteSelecting,
+  isArtist: true,
+  options: (hostVote.options ?? []).map(({ id, text }) => ({ id, text, mine: false })),
+  artistPick: { options: (hostVote.options ?? []).slice(1), pickedId: null },
+};
+const phoneArtistPicked: DoodlePlayerView = {
+  ...phoneArtistPick,
+  artistPick: { options: (hostVote.options ?? []).slice(1), pickedId: "o2" },
+};
+const stressPhoneArtistPick: DoodlePlayerView = {
+  ...stressPhoneVote,
+  isArtist: true,
+  artistPick: { options: STRESS_TITLE_OPTIONS, pickedId: null },
+};
+const stressPhoneArtistPicked: DoodlePlayerView = {
+  ...stressPhoneArtistPick,
+  artistPick: { options: STRESS_TITLE_OPTIONS, pickedId: STRESS_TITLE_OPTIONS[0]?.id ?? null },
+};
+
+const PICKED_REVEAL: DoodleReveal = {
+  ...FOUND_REVEAL,
+  titles: [
+    { optionId: "o2", text: "a cat riding a skateboard", authorId: DOV, fooledIds: [], points: 0, picked: true },
+    { optionId: "o3", text: "a duck on a unicycle", authorId: null, fooledIds: [], points: 0 },
+  ],
+};
+
+/** The stamp on the fullest row there is: a full-length title that caught all six it could. */
+const STRESS_PICKED_ID = STRESS_NON_ARTISTS[6] ?? DOV;
+const STRESS_PICKED_REVEAL: DoodleReveal = {
+  ...STRESS_REVEAL,
+  foundByIds: [],
+  artistPoints: 0,
+  titles: STRESS_REVEALED_TITLES.map(({ optionId, text, authorId }) => {
+    if (authorId !== STRESS_PICKED_ID) return { optionId, text, authorId, fooledIds: [], points: 0 };
+    return { optionId, text, authorId, fooledIds: STRESS_NON_ARTISTS.slice(0, 6), points: 6000, picked: true };
+  }),
+};
+const stressPickedHostReveal: DoodleHostView = { ...stressHostReveal(), ...FINAL, reveal: STRESS_PICKED_REVEAL };
+const stressPickedPhoneReveal: DoodlePlayerView = {
+  ...stressPhoneReveal,
+  ...FINAL,
+  myVote: null,
+  myPoints: 6000,
+  reveal: STRESS_PICKED_REVEAL,
+};
+
 export const doodleBluffPreviews: DoodleBluffPreview[] = [
   { label: "Host: draw", surface: "host", view: hostDraw, room: hostRoom(hostDraw, DRAW_DEADLINE) },
   { label: "Host: title", surface: "host", view: hostTitle, room: hostRoom(hostTitle, TITLE_DEADLINE) },
@@ -828,6 +879,84 @@ export const doodleBluffPreviews: DoodleBluffPreview[] = [
       deadline: VOTE_DEADLINE,
       players: STRESS_PLAYERS,
     }),
+  },
+  {
+    label: "Phone: Priya picking a favourite (artist)",
+    surface: "phone",
+    view: phoneArtistPick,
+    room: playerRoom(phoneArtistPick, PRIYA, { deadline: VOTE_DEADLINE }),
+  },
+  {
+    label: "Phone: Priya locked a favourite in (artist)",
+    surface: "phone",
+    view: phoneArtistPicked,
+    room: playerRoom(phoneArtistPicked, PRIYA, { deadline: VOTE_DEADLINE }),
+  },
+  {
+    label: "Phone (no-TV): Priya picking a favourite (artist)",
+    surface: "phone",
+    view: phoneArtistPick,
+    room: playerRoom(phoneArtistPick, PRIYA, { deadline: VOTE_DEADLINE, stage: hostVote }),
+    stage: hostVote,
+  },
+  {
+    label: "Phone (no-TV): Priya locked a favourite in (artist)",
+    surface: "phone",
+    view: phoneArtistPicked,
+    room: playerRoom(phoneArtistPicked, PRIYA, { deadline: VOTE_DEADLINE, stage: hostVote }),
+    stage: hostVote,
+  },
+  hostRevealPreview("Host: reveal, Artist's Pick", PICKED_REVEAL),
+  phoneRevealPreview("Phone: Dov fooled nobody, but is the Artist's Pick", DOV, phoneReveal(PICKED_REVEAL, false, "o3", 0)),
+  {
+    label: "Phone (no-TV): reveal, Artist's Pick",
+    surface: "phone",
+    view: phoneReveal(PICKED_REVEAL, false, "o1", 1000),
+    room: playerRoom(phoneReveal(PICKED_REVEAL, false, "o1", 1000), MAYA, {
+      deadline: REVEAL_DEADLINE,
+      stage: hostReveal(PICKED_REVEAL),
+    }),
+    stage: hostReveal(PICKED_REVEAL),
+  },
+  {
+    label: "Phone: worst case, artist picking a favourite (7 long fakes)",
+    surface: "phone",
+    view: stressPhoneArtistPick,
+    room: playerRoom(stressPhoneArtistPick, STRESS_ARTIST ?? PRIYA, { deadline: VOTE_DEADLINE, players: STRESS_PLAYERS }),
+  },
+  {
+    label: "Phone (no-TV): worst case, artist locked a favourite in (8 players)",
+    surface: "phone",
+    view: stressPhoneArtistPicked,
+    room: playerRoom(stressPhoneArtistPicked, STRESS_ARTIST ?? PRIYA, {
+      deadline: VOTE_DEADLINE,
+      stage: stressHostVote,
+      players: STRESS_PLAYERS,
+    }),
+    stage: stressHostVote,
+  },
+  {
+    label: "Host: worst case, final round, reveal, Artist's Pick fooled everyone (7 long titles)",
+    surface: "host",
+    view: stressPickedHostReveal,
+    room: hostRoom(stressPickedHostReveal, REVEAL_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Phone: worst case, final round, reveal, their title is the Artist's Pick",
+    surface: "phone",
+    view: stressPickedPhoneReveal,
+    room: playerRoom(stressPickedPhoneReveal, STRESS_PICKED_ID, { deadline: REVEAL_DEADLINE, players: STRESS_PLAYERS }),
+  },
+  {
+    label: "Phone (no-TV): worst case, final round, reveal, Artist's Pick fooled everyone (7 long titles)",
+    surface: "phone",
+    view: stressPickedPhoneReveal,
+    room: playerRoom(stressPickedPhoneReveal, STRESS_PICKED_ID, {
+      deadline: REVEAL_DEADLINE,
+      stage: stressPickedHostReveal,
+      players: STRESS_PLAYERS,
+    }),
+    stage: stressPickedHostReveal,
   },
 ];
 

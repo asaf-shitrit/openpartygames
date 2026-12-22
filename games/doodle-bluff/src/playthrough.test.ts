@@ -28,7 +28,7 @@ const CONTENT_SOURCE = createMemoryContentSource([
   },
 ]);
 
-const AWARD_IDS = ["pen-of-the-people", "master-forger", "sharp-eye", "abstract-artist"];
+const AWARD_IDS = ["pen-of-the-people", "muse", "master-forger", "sharp-eye", "abstract-artist"];
 
 describe("doodle bluff bot playthroughs", () => {
   for (const players of [3, 5, 6, 8]) {
