@@ -134,8 +134,17 @@ export function WordsSheet({
 export function FavouriteStamp({ size, lift }: { size: number; lift: number }) {
   const { t } = useLocale();
   return (
-    <div style={{ marginTop: -lift, display: "flex", justifyContent: "center" }}>
-      <Stamp size={size} style={{ background: "var(--opg-card)", border: `${Math.max(4, Math.round(size / 13))}px solid var(--opg-marker)` }}>
+    <div style={{ alignSelf: "stretch", containerType: "inline-size", marginTop: -lift, display: "flex", justifyContent: "center" }}>
+      <Stamp
+        size={size}
+        style={{
+          background: "var(--opg-card)",
+          border: `${Math.max(4, Math.round(size / 13))}px solid var(--opg-marker)`,
+          // Full size on any card at normal text; on a card made narrow by 200% text it shrinks
+          // with the card, since the one word cannot wrap.
+          fontSize: `min(${size}px, 20cqi)`,
+        }}
+      >
         {t.sketchPhone.favourite}
       </Stamp>
     </div>
