@@ -36,6 +36,11 @@ const STAGE: CSSProperties = {
  */
 const PHONE_STAGE: CSSProperties = { display: "flex", flexDirection: "column", gap: 14 };
 
+/** The reveal's outer box and its heading size, on a phone or the TV. */
+function frameFor(compact: boolean): { style: CSSProperties; heading: number } {
+  return compact ? { style: PHONE_STAGE, heading: 28 } : { style: STAGE, heading: 36 };
+}
+
 function columnsStyle(look: RevealLook, density: RevealDensity): CSSProperties {
   if (look.compact) return { display: "flex", flexDirection: "column", gap: 16 };
   return {
@@ -146,6 +151,7 @@ export function HostReveal({ view, players, deadline, timerStartedAt, clock, com
   const moment = useMoment(beats, startedAt, clock);
   const play = useCue();
   const look = revealLook(compact);
+  const frame = frameFor(compact);
   const density = revealDensity(titleCount);
   const lies = titlesShown(beats, moment);
 
@@ -156,11 +162,12 @@ export function HostReveal({ view, players, deadline, timerStartedAt, clock, com
   if (reveal === null) return null;
 
   return (
-    <div style={compact ? PHONE_STAGE : STAGE}>
-      <Marker size={compact ? 28 : 36} level={1}>{t.doodleBluff.letsSeeWhoFooledWho}</Marker>
+    <div style={frame.style}>
+      <Marker size={frame.heading} level={1}>{t.doodleBluff.letsSeeWhoFooledWho}</Marker>
       <div style={columnsStyle(look, density)}>
         <TruthCard
           reveal={reveal}
+          multiplier={view.pointsMultiplier ?? 1}
           players={players}
           look={look}
           density={density}

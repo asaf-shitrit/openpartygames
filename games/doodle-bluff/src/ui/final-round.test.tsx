@@ -3,7 +3,7 @@
 import { afterEach, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import type { ServerClock } from "@opg/ui";
-import { LocaleProvider } from "@opg/i18n";
+import { en, format, LocaleProvider } from "@opg/i18n";
 import type { HostRoomView, PlayerRoomView } from "@opg/protocol";
 import type { DoodleHostView, DoodlePlayerView } from "../state";
 import { Host } from "./Host";
@@ -35,7 +35,10 @@ function textOf(label: string): string {
 
 it.each([
   ["Host: worst case, final round, reveal (7 long titles, house title)", "2×Final Round!", "+2,000"],
-  ["Phone (no-TV): final round, Maya reveal settled", "2×Final Round!", "Drawn by Priya — +2,000"],
+  ["Phone (no-TV): final round, Maya reveal settled", "2×Final Round!", "Drawn by Priya+2,000"],
+  ["Phone (no-TV): final round, Maya reveal settled", "2×Final Round!", "Found by+2,000 each"],
+  ["Host: final round, reveal", "2×Final Round!", "Found by+2,000 each"],
+  ["Host: final round, reveal", "2×Final Round!", format(en.doodleBluff.artistPointsRule, { points: "1,000" })],
   ["Phone: final round, Maya writing a title", "2×Final Round!", "Drawing 10 of 10"],
 ])("%s: badge and doubled points", (label, badge, points) => {
   const text = textOf(label);

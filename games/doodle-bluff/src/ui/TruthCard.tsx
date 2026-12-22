@@ -21,10 +21,12 @@ interface PartProps {
   reveal: DoodleReveal;
   players: PlayerSummary[];
   look: RevealLook;
+  /** What every award is multiplied by this round: 2 in the final one. */
+  multiplier: number;
   t: Dictionary;
 }
 
-function Drawing({ reveal, players, clock, startedAt, size, framed }: Omit<PartProps, "look" | "t"> & { clock: ServerClock; startedAt: number | null; size: number; framed: boolean }) {
+function Drawing({ reveal, players, clock, startedAt, size, framed }: Omit<PartProps, "look" | "multiplier" | "t"> & { clock: ServerClock; startedAt: number | null; size: number; framed: boolean }) {
   const { t } = useLocale();
   // No anchor means no storyboard to follow: a replay that started at 0 is long over.
   const replay = useMemo(() => ({ startedAt: startedAt ?? 0 }), [startedAt]);
@@ -54,7 +56,7 @@ const MARKED: CSSProperties = {
 };
 
 /** The heading, the real title and its REAL stamp. */
-function RealTitle({ reveal, look, live, t }: Omit<PartProps, "players"> & { live: boolean }) {
+function RealTitle({ reveal, look, live, t }: Omit<PartProps, "players" | "multiplier"> & { live: boolean }) {
   const size = look.compact ? look.truth : titleSize(reveal.prompt);
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8, minWidth: 0 }}>
@@ -109,7 +111,7 @@ function FinderNames({ reveal, players, look, t }: PartProps) {
 }
 
 function FoundBy(props: PartProps) {
-  const { reveal, look, t } = props;
+  const { reveal, look, multiplier, t } = props;
   if (reveal.foundByIds.length === 0) {
     return (
       <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: look.text, color: "var(--opg-ink-secondary)", fontWeight: 700 }}>
@@ -123,7 +125,7 @@ function FoundBy(props: PartProps) {
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 16 }}>
         <div style={{ fontSize: look.text, fontWeight: 700 }}>{t.doodleBluff.foundByLabel}</div>
         <Marker size={look.compact ? 20 : 30} color="var(--opg-marker)">
-          {format(t.doodleBluff.pointsEach, { points: POINTS_TRUTH.toLocaleString(POINTS_LOCALE) })}
+          {format(t.doodleBluff.pointsEach, { points: (POINTS_TRUTH * multiplier).toLocaleString(POINTS_LOCALE) })}
         </Marker>
       </div>
       <FinderNames {...props} />
@@ -131,16 +133,17 @@ function FoundBy(props: PartProps) {
   );
 }
 
-function PointsRule({ t }: { t: Dictionary }) {
+function PointsRule({ multiplier, t }: { multiplier: number; t: Dictionary }) {
   return (
     <div style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.25, color: "var(--opg-ink-secondary)" }}>
-      {format(t.doodleBluff.artistPointsRule, { points: POINTS_PER_FOUND.toLocaleString(POINTS_LOCALE) })}
+      {format(t.doodleBluff.artistPointsRule, { points: (POINTS_PER_FOUND * multiplier).toLocaleString(POINTS_LOCALE) })}
     </div>
   );
 }
 
 export interface TruthCardProps {
   reveal: DoodleReveal;
+  multiplier: number;
   players: PlayerSummary[];
   look: RevealLook;
   density: RevealDensity;
@@ -165,7 +168,7 @@ function TvBody({ density, shown, live, clock, startedAt, ...parts }: CardBodyPr
         <RealTitle reveal={parts.reveal} look={parts.look} live={live} t={parts.t} />
       </div>
       <DrawnBy {...parts} />
-      {density.explains ? <PointsRule t={parts.t} /> : null}
+      {density.explains ? <PointsRule multiplier={parts.multiplier} t={parts.t} /> : null}
       <FoundBy {...parts} />
     </>
   );
