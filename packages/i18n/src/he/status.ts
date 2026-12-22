@@ -3,6 +3,7 @@ import type { Dictionary } from "../dictionary";
 export const status: Dictionary["status"] = {
   waitingHeading: "משחק כבר מתנהל. תצטרפו כשהבא יתחיל.",
   waitingBody: "תחזיקו מעמד עד אז.",
+  waitingLiveBody: "הצטרפות במשחק הבא. בינתיים, המשחק הזה בשידור חי.",
   youreIn: "נכנסתם, {name}!",
   youSuffix: " (אתם)",
   whosPlaying: "מי משחק ({count})",

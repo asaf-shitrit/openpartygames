@@ -121,14 +121,14 @@ describe("TV screens", () => {
     expect(outline()).toEqual([[1, title]]);
   });
 
-  it("puts the real title under the reveal's h1", () => {
+  it("puts the real title and the lies under the reveal's h1", () => {
     renderPreview("Host: reveal found");
-    expect(outline().map(([level]) => level)).toEqual([1, 2]);
+    expect(outline().map(([level]) => level)).toEqual([1, 2, 2]);
   });
 });
 
 describe("phone screens in a room with a shared screen", () => {
-  it("makes the drawing's own label the h1 while drawing", () => {
+  it("makes the prompt the h1 while drawing", () => {
     renderPreview("Phone: Dov drawing");
     expect(outline().map(([level]) => level)).toEqual([1]);
   });

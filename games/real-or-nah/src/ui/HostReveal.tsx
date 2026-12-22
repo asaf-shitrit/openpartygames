@@ -26,6 +26,7 @@ import {
   Marker,
   SlamStamp,
   Stamp,
+  Tape,
   useBeatEntries,
   useCue,
   useMoment,
@@ -42,15 +43,15 @@ import {
   type RonReveal,
 } from "../types";
 import {
-  ANSWER_WIDTH,
   answerSize,
+  answerWidth,
+  finderAvatarSize,
   fooledAvatarSize,
   showsFinderTags,
+  showsFooledNames,
   tableDensity,
-  TRUTH_CARD_PADDING,
-  TRUTH_CARD_WIDTH,
 } from "./reveal-layout";
-import type { TableDensity } from "./reveal-layout";
+import type { TableDensity, TableRow, TruthCardLook } from "./reveal-layout";
 import { avatarOf, nameOf, PersonTag, PromptText } from "./common";
 import { Standings } from "./Standings";
 import { callout, foolablePlayers, hostRevealBeats, revealProgress } from "./reveal-timeline";
@@ -75,23 +76,27 @@ const STAGE: CSSProperties = {
   flexDirection: "column",
   gap: 12,
   minHeight: 0,
-  overflow: "hidden",
 };
 
 /** Truth card on the left, lies table on the right. */
-const COLUMNS: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: `${TRUTH_CARD_WIDTH}px minmax(0, 1fr)`,
-  gap: 40,
-  alignItems: "start",
-  flexGrow: 1,
-  minHeight: 0,
-};
+function columnsStyle(density: TableDensity): CSSProperties {
+  return {
+    display: "grid",
+    gridTemplateColumns: `${density.card.width}px minmax(0, 1fr)`,
+    gap: density.card.columnGap,
+    alignItems: "start",
+    flexGrow: 1,
+    minHeight: 0,
+  };
+}
+
+const TRUTH_COLUMN: CSSProperties = { gridColumn: 1, gridRow: 1 };
+const TABLE_COLUMN: CSSProperties = { gridColumn: 2, gridRow: 1 };
 
 const LABEL: CSSProperties = {
   fontSize: 28,
   fontWeight: 700,
-  letterSpacing: "0.1em",
+  letterSpacing: "0.14em",
   textTransform: "uppercase",
   color: "var(--opg-ink-secondary)",
 };
@@ -169,10 +174,24 @@ function lieData(reveal: RonReveal, progress: RevealProgress): LieViewData[] {
   });
 }
 
-function IntroHeading({ live, t }: { live: boolean; t: Dictionary }) {
+/**
+ * The screen's title. It comes first in the document but is drawn over the table's column, where
+ * "The lies" will land; once it does, this gives up the space and stays only for a screen reader.
+ */
+function IntroHeading({
+  live,
+  landed,
+  density,
+  t,
+}: {
+  live: boolean;
+  landed: boolean;
+  density: TableDensity;
+  t: Dictionary;
+}) {
   return (
-    <FxIn live={live} preset="slideIn">
-      <Marker size={36} level={1}>{t.realOrNah.introHeading}</Marker>
+    <FxIn live={live} preset="slideIn" style={landed ? HIDDEN : TABLE_COLUMN}>
+      <Marker size={density.headingSize} level={1}>{t.realOrNah.introHeading}</Marker>
     </FxIn>
   );
 }
@@ -182,30 +201,45 @@ function authorName(t: Dictionary, players: PlayerSummary[], authorId: PlayerId 
   return authorId === null ? t.realOrNah.houseLie : nameOf(players, authorId, t.common.someone);
 }
 
+function tableRows(
+  t: Dictionary,
+  players: PlayerSummary[],
+  lies: readonly LieViewData[],
+  reveal: RonReveal,
+): TableRow[] {
+  const duds = reveal.lies.filter((lie) => lie.fooledIds.length === 0);
+  return [...duds, ...lies].map((lie) => ({
+    text: lie.text,
+    author: authorName(t, players, lie.authorId),
+  }));
+}
+
 // ---------- The truth card ----------
 
 /** The answer at the size it fits, with REAL beside it — wrapping below it on a long answer. */
 function AnswerLine({
   reveal,
   progress,
+  card,
   t,
 }: {
   reveal: RonReveal;
   progress: RevealProgress;
+  card: TruthCardLook;
   t: Dictionary;
 }) {
   const shown = progress.truthStamped ? reveal.answer : "?";
   return (
-    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 18 }}>
+    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "18px 24px" }}>
       <Highlight>
         <span
-          style={{ fontSize: answerSize(shown, ANSWER_WIDTH), fontWeight: 700, lineHeight: 1.1 }}
+          style={{ fontSize: answerSize(shown, answerWidth(card)), fontWeight: 700, lineHeight: 1.1 }}
         >
           {shown}
         </span>
       </Highlight>
       {progress.truthStamped ? (
-        <SlamStamp live={progress.truthStampedLive} shake="small" size={40}>
+        <SlamStamp live={progress.truthStampedLive} shake="small" size={card.stampSize} tilt={-8}>
           {t.realOrNah.realStamp}
         </SlamStamp>
       ) : null}
@@ -232,14 +266,14 @@ function FinderNames({
     );
   }
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: "10px 36px", flexWrap: "wrap" }}>
       {reveal.foundByIds.map((id, index) => (
         <PersonTag
           key={id}
           name={names[index] ?? t.common.someone}
           avatar={avatarOf(players, id)}
-          avatarSize={40}
-          fontSize={30}
+          avatarSize={finderAvatarSize(names.length)}
+          fontSize={34}
         />
       ))}
     </div>
@@ -250,11 +284,13 @@ function FindersRow({
   reveal,
   multiplier,
   players,
+  card,
   t,
 }: {
   reveal: RonReveal;
   multiplier: number;
   players: PlayerSummary[];
+  card: TruthCardLook;
   t: Dictionary;
 }) {
   if (reveal.foundByIds.length === 0) {
@@ -284,8 +320,12 @@ function FindersRow({
           gap: 16,
         }}
       >
-        <div style={{ fontSize: 30, fontWeight: 700 }}>{t.realOrNah.foundByLabel}</div>
-        <Marker size={30} color="var(--opg-marker)">
+        <div style={{ fontSize: 32, fontWeight: 700 }}>{t.realOrNah.foundByLabel}</div>
+        <Marker
+          size={card.pointsSize}
+          color="var(--opg-marker)"
+          style={{ transform: "rotate(-3deg)", whiteSpace: "nowrap" }}
+        >
           {format(t.realOrNah.pointsEach, { points: (POINTS_TRUTH * multiplier).toLocaleString("en-US") })}
         </Marker>
       </div>
@@ -293,6 +333,8 @@ function FindersRow({
     </div>
   );
 }
+
+const TAPE_WIDTH = 190;
 
 /**
  * The fact, from the first frame: it is the question the room just voted on, so it holds the
@@ -304,25 +346,30 @@ function TruthCard({
   reveal,
   progress,
   players,
+  card,
   t,
 }: {
   view: RonHostView;
   reveal: RonReveal;
   progress: RevealProgress;
   players: PlayerSummary[];
+  card: TruthCardLook;
   t: Dictionary;
 }) {
   return (
     <Card
       variant="L"
-      tilt={-1}
+      tilt={-1.5}
       style={{
-        padding: `24px ${TRUTH_CARD_PADDING}px`,
+        ...TRUTH_COLUMN,
+        marginTop: 18,
+        padding: `${card.paddingTop}px ${card.paddingX}px 36px`,
         display: "flex",
         flexDirection: "column",
-        gap: 16,
+        gap: 18,
       }}
     >
+      <Tape left={(card.width - TAPE_WIDTH) / 2} top={-24} width={TAPE_WIDTH} height={48} />
       {progress.truthShown ? (
         <h2 style={{ ...LABEL, margin: 0 }}>{t.realOrNah.theTruthLabel}</h2>
       ) : null}
@@ -332,11 +379,17 @@ function TruthCard({
         prompt={view.prompt}
         answer={progress.truthStamped ? reveal.answer : null}
         blank={{ width: 140, height: 16, thickness: 11, verticalAlign: "-3px" }}
-        style={{ fontSize: 32, fontWeight: 400, lineHeight: 1.35 }}
+        style={{ fontSize: card.promptSize, fontWeight: 400, lineHeight: 1.35 }}
       />
-      {progress.truthShown ? <AnswerLine reveal={reveal} progress={progress} t={t} /> : null}
+      {progress.truthShown ? <AnswerLine reveal={reveal} progress={progress} card={card} t={t} /> : null}
       {progress.truthFindersShown ? (
-        <FindersRow reveal={reveal} multiplier={view.pointsMultiplier ?? 1} players={players} t={t} />
+        <FindersRow
+          reveal={reveal}
+          multiplier={view.pointsMultiplier ?? 1}
+          players={players}
+          card={card}
+          t={t}
+        />
       ) : null}
       {progress.truthStamped ? (
         <div style={{ fontSize: 28, color: "var(--opg-ink-secondary)" }}>
@@ -401,6 +454,23 @@ function FooledCell({
       </div>
     );
   }
+  const names = fooledIds.map((id) => nameOf(players, id, t.common.someone));
+  if (showsFooledNames(names)) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+        {fooledIds.map((id, index) => (
+          <PersonTag
+            key={id}
+            name={names[index] ?? t.common.someone}
+            avatar={avatarOf(players, id)}
+            avatarSize={44}
+            fontSize={28}
+            gap={6}
+          />
+        ))}
+      </div>
+    );
+  }
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       {fooledIds.map((id) => (
@@ -420,10 +490,23 @@ function FooledCell({
   );
 }
 
-function PointsCell({ points, shown }: { points: number; shown: boolean }) {
+/** In ink, not red: red on this row means NAH. A lie that paid nothing is greyed as well. */
+function PointsCell({
+  points,
+  shown,
+  density,
+}: {
+  points: number;
+  shown: boolean;
+  density: TableDensity;
+}) {
   if (!shown) return <div />;
   return (
-    <Marker size={34} color="var(--opg-marker)" style={{ justifySelf: "end" }}>
+    <Marker
+      size={density.pointsSize}
+      color={points === 0 ? "var(--opg-ink-secondary)" : undefined}
+      style={{ justifySelf: "end" }}
+    >
       <bdi dir="ltr">+{points.toLocaleString("en-US")}</bdi>
     </Marker>
   );
@@ -445,7 +528,7 @@ function AuthorCell({
       name={authorName(t, players, authorId)}
       avatar={avatarOf(players, authorId)}
       avatarSize={density.avatarSize}
-      fontSize={28}
+      fontSize={density.nameSize}
     />
   );
 }
@@ -511,7 +594,7 @@ function FoolerRow({
     >
       <LieText text={lie.text} density={density} />
       {flipped ? (
-        <SlamStamp live={lie.progress.live.author} shake="small" shakeRef={shakeRef} size={28}>
+        <SlamStamp live={lie.progress.live.author} shake="small" shakeRef={shakeRef} size={density.stampSize}>
           {t.realOrNah.nahStamp}
         </SlamStamp>
       ) : (
@@ -532,7 +615,7 @@ function FoolerRow({
         }
         t={t}
       />
-      <PointsCell points={lie.points} shown={lie.progress.pointsShown} />
+      <PointsCell points={lie.points} shown={lie.progress.pointsShown} density={density} />
     </FxIn>
   );
 }
@@ -541,12 +624,12 @@ function DudRow({ lie, players, live, density, t }: RowProps & { lie: RonFooledL
   return (
     <FxIn live={live} preset="tapeOn" style={rowStyle(true, false, density)}>
       <LieText text={lie.text} density={density} />
-      <Stamp size={28} tilt={-6}>
+      <Stamp size={density.stampSize} tilt={-6}>
         {t.realOrNah.nahStamp}
       </Stamp>
       <AuthorCell players={players} authorId={lie.authorId} density={density} t={t} />
       <FooledCell fooledIds={[]} players={players} calloutText={null} t={t} />
-      <PointsCell points={0} shown />
+      <PointsCell points={0} shown density={density} />
     </FxIn>
   );
 }
@@ -554,9 +637,6 @@ function DudRow({ lie, players, live, density, t }: RowProps & { lie: RonFooledL
 /**
  * Duds first as one block (they share a beat), then each fooler as it lands. Rows only ever
  * append at the bottom, so nothing already on stage moves when the next one arrives.
- *
- * The density comes from every lie in the reveal, not from the rows on stage so far: a table
- * that started roomy and tightened as its seventh row landed would move every row above it.
  */
 function LiesTable({
   reveal,
@@ -565,11 +645,13 @@ function LiesTable({
   players,
   voterCount,
   shakeRef,
+  density,
   t,
 }: {
   reveal: RonReveal;
   lies: LieViewData[];
   progress: RevealProgress;
+  density: TableDensity;
   players: PlayerSummary[];
   voterCount: number;
   shakeRef: RefObject<HTMLElement | null>;
@@ -579,10 +661,10 @@ function LiesTable({
   const shownLies = lies.filter((lie) => lie.progress.shown);
   const anyDuds = progress.dudsShown && duds.length > 0;
   if (!anyDuds && shownLies.length === 0) return null;
-  const density = tableDensity(duds.length + lies.length);
   return (
     <div
       style={{
+        ...TABLE_COLUMN,
         display: "flex",
         flexDirection: "column",
         gap: density.headingGap,
@@ -708,11 +790,25 @@ export function HostReveal(props: HostRevealProps) {
     );
   }
 
+  // Every lie in the reveal, not the rows on stage so far, or the table would resize as it fills.
+  const density = tableDensity(tableRows(t, players, lies, reveal));
   return (
     <div ref={rootRef} style={STAGE}>
-      <IntroHeading live={progress.introLive} t={t} />
-      <div style={COLUMNS}>
-        <TruthCard view={view} reveal={reveal} progress={progress} players={players} t={t} />
+      <div style={columnsStyle(density)}>
+        <IntroHeading
+          live={progress.introLive}
+          landed={progress.dudsShown || lies.some((lie) => lie.progress.shown)}
+          density={density}
+          t={t}
+        />
+        <TruthCard
+          view={view}
+          reveal={reveal}
+          progress={progress}
+          players={players}
+          card={density.card}
+          t={t}
+        />
         <LiesTable
           reveal={reveal}
           lies={lies}
@@ -720,6 +816,7 @@ export function HostReveal(props: HostRevealProps) {
           players={players}
           voterCount={view.playerIds.length}
           shakeRef={rootRef}
+          density={density}
           t={t}
         />
       </div>

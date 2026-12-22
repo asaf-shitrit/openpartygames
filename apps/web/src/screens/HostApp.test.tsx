@@ -284,12 +284,40 @@ describe("HostApp", () => {
           id: "real-or-nah",
           view: preview.view,
           stage: null,
+          canReact: false,
           deadline: null,
           timerStartedAt: null,
         },
       }),
     );
     expect(await screen.findByText(/went to war against/)).toBeTruthy();
+  });
+
+  it("puts a reaction in the header with its sender's avatar, and pops once", async () => {
+    localStorage.setItem("opg:host:BKTZ", "tok");
+    const engine = new FakeEngine();
+    renderHost(engine);
+    const socket = connectHost();
+    const preview = realOrNahPreviews.find((p) => p.surface === "host");
+    showState(
+      socket,
+      makeHostView({
+        phase: "in-game",
+        game: {
+          id: "real-or-nah",
+          view: preview?.view,
+          stage: null,
+          canReact: true,
+          deadline: null,
+          timerStartedAt: null,
+        },
+      }),
+    );
+    await screen.findByText(/went to war against/);
+    const before = engine.cues.filter((cue) => cue === "pop").length;
+    act(() => socket.receive({ t: "reaction", playerId: "p1", reaction: "haha" }));
+    expect(screen.getByTestId("reaction-stamp").querySelector('[data-reaction="haha"]')).not.toBeNull();
+    expect(engine.cues.filter((cue) => cue === "pop")).toHaveLength(before + 1);
   });
 
   it("explains when the room picked a game this screen cannot show", () => {
@@ -308,6 +336,7 @@ describe("HostApp", () => {
           id: "no-such-game",
           view: {},
           stage: null,
+          canReact: false,
           deadline: null,
           timerStartedAt: null,
         },

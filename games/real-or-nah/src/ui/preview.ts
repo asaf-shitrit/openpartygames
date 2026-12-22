@@ -7,9 +7,10 @@ import type {
   PlayerSummary,
 } from "@opg/protocol";
 import type { Fact } from "@opg/sdk";
-import type { PreviewMoment } from "@opg/ui";
+import type { PreviewMoment, PreviewStep } from "@opg/ui";
 import { RON_REVEAL, revealDurationMs } from "../reveal-plan";
 import {
+  isReactPhase,
   LIE_MAX_LENGTH,
   planLiesOf,
   RON_MINUTES,
@@ -24,6 +25,8 @@ import { ROOMY_TEXT_LIMIT } from "./vote-layout";
 
 const SERVER_NOW = 1735689600000;
 const WRITE_DEADLINE = SERVER_NOW + 38000;
+/** Some seconds on from the empty field, which is how long thinking up a lie takes. */
+const TYPED_DEADLINE = SERVER_NOW + 21000;
 const VOTE_DEADLINE = SERVER_NOW + 19000;
 
 /**
@@ -341,6 +344,7 @@ const phoneWrite: RonPlayerView = {
   phase: "write",
   myLie: null,
   lieError: null,
+  canAutoLie: true,
   submittedCount: 4,
   myPick: null,
   options: null,
@@ -366,6 +370,7 @@ const phoneWriteInvalid: RonPlayerView = {
 const phoneWriteLocked: RonPlayerView = {
   ...phoneWrite,
   myLie: "cane toads",
+  canAutoLie: false,
 };
 
 const phoneVote: RonPlayerView = {
@@ -477,7 +482,7 @@ function commonRoom(
       },
     ],
     lastResult: null,
-    game: { id: "real-or-nah", view, stage: null, deadline, timerStartedAt },
+    game: { id: "real-or-nah", canReact: isReactPhase(view.phase), view, stage: null, deadline, timerStartedAt },
     serverNow,
     contentLanguage: "en" as const,
   };
@@ -865,6 +870,7 @@ const stressPhoneWrite: RonPlayerView = {
   phase: "write",
   myLie: null,
   lieError: null,
+  canAutoLie: true,
   submittedCount: 5,
   myPick: null,
   options: null,
@@ -875,6 +881,7 @@ const stressPhoneWrite: RonPlayerView = {
 const stressPhoneWriteLocked: RonPlayerView = {
   ...stressPhoneWrite,
   myLie: STRESS_LIE,
+  canAutoLie: false,
 };
 
 const STRESS_PLAYER_OPTIONS: RonPlayerOption[] = STRESS_HOST_OPTIONS.map((option) => ({
@@ -940,6 +947,7 @@ export const realOrNahPreviews: Array<{
   surface: "host" | "phone";
   view: RonHostView | RonPlayerView;
   room: HostRoomView | PlayerRoomView;
+  steps?: readonly PreviewStep[];
 }> = [
   {
     label: "Host: write",
@@ -1150,6 +1158,21 @@ export const realOrNahPreviews: Array<{
     surface: "host",
     view: stressHostRevealSixFooled,
     room: hostRevealRoom(stressHostRevealSixFooled, STRESS_SIX_FOOLED_REVEAL, STRESS_PLAYERS),
+  },
+  // The states below live in the component, not the view, so each is played with `steps`.
+  {
+    label: "Phone: Dov writing, lie typed",
+    surface: "phone",
+    view: phoneWrite,
+    room: playerRoom(phoneWrite, TYPED_DEADLINE),
+    steps: [{ type: "cane toads" }],
+  },
+  {
+    label: "Phone: Dov voting, dingoes picked",
+    surface: "phone",
+    view: phoneVote,
+    room: playerRoom(phoneVote, VOTE_DEADLINE),
+    steps: [{ press: "button", text: "dingoes" }],
   },
   {
     label: "Host: final round, write",

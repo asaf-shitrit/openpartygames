@@ -91,6 +91,39 @@ describe("Phone write phase", () => {
     expect(screen.queryByLabelText("Your lie")).toBeNull();
   });
 
+  it("locks in a lie with one tap on Lie for me, and says what it earns", async () => {
+    const send = vi.fn<(action: RonAction) => void>();
+    renderPhone("Phone: Dov writing", send);
+    expect(screen.getByText("Stuck? We'll pick a lie. It earns half points.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Lie for me" }));
+    expect(send).toHaveBeenCalledExactlyOnceWith({ type: "auto-lie" });
+  });
+
+  it.each([false, undefined])("has no Lie for me button or hint when canAutoLie is %s", (canAutoLie) => {
+    const { view, room } = phoneSample("Phone: Dov writing");
+    render(
+      <LocaleProvider>
+        <Phone
+          view={{ ...view, canAutoLie }}
+          room={room}
+          deadline={null}
+          timerStartedAt={null}
+          clock={{ now: () => room.serverNow }}
+          send={vi.fn<(action: RonAction) => void>()}
+        />
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole("button", { name: /submit lie/i })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lie for me" })).toBeNull();
+    expect(screen.queryByText(/half points/)).toBeNull();
+  });
+
+  it("tells the player which lie was locked in", () => {
+    renderPhone("Phone: lie locked in");
+    expect(screen.getByText("cane toads")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lie for me" })).toBeNull();
+  });
+
   it("renders in Hebrew, with the plural wait count", () => {
     window.localStorage.setItem("opg:locale", "he");
     renderPhone("Phone: lie locked in");

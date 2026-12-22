@@ -1,9 +1,19 @@
 // Sample Doodle Bluff screens for previews and UI tests, driven off a fixed server clock.
 // Shape follows games/most-likely-to/src/ui/preview.ts.
 import type { AvatarId, HostRoomView, PlayerId, PlayerRoomView, PlayerSummary } from "@opg/protocol";
-import type { PreviewMoment } from "@opg/ui";
-import { GALLERY_MS, REVEAL_MS } from "../state";
+import type { PreviewMoment, PreviewStep } from "@opg/ui";
+import { GALLERY_MS, isReactPhase, REVEAL_MS, TITLE_MS } from "../state";
 import type { DoodleHostView, DoodlePlayerView, DoodleReveal } from "../state";
+import {
+  CAT_ON_SKATEBOARD,
+  DOG_ON_SCOOTER,
+  DUCK_ON_UNICYCLE,
+  FISH_ON_BICYCLE,
+  HAMSTER_IN_TROLLEY,
+  LIZARD_SKIING,
+  OWL_SKATEBOARDING,
+  SQUIRREL_DRIVING_BUS,
+} from "./fixtures/doodles";
 
 const SERVER_NOW = 1735689600000;
 
@@ -18,6 +28,10 @@ const DRAW_SINGLE_DEADLINE = SERVER_NOW + 60000;
 const TITLE_DEADLINE = SERVER_NOW + 20000;
 const VOTE_DEADLINE = SERVER_NOW + 15000;
 const REVEAL_DEADLINE = SERVER_NOW + 1000;
+/** 1.4s into the title phase: the drawing is still replaying. */
+const INKING_DEADLINE = SERVER_NOW + TITLE_MS - 1400;
+/** 6.6s into the reveal: every lie has landed and the truth has not. */
+const LIES_LANDED_DEADLINE = SERVER_NOW + REVEAL_MS - 6600;
 
 
 function player(id: PlayerId, name: string, avatar: AvatarId, isVip = false): PlayerSummary {
@@ -34,6 +48,7 @@ const PLAYERS: PlayerSummary[] = [
 const ALL_IDS = PLAYERS.map((p) => p.id);
 const TOTALS = { [MAYA]: 2000, [DOV]: 1500, [PRIYA]: 1500, [SAM]: 1000 } satisfies Record<PlayerId, number>;
 
+/** Two bare strokes. The worst-case screens use it, so their size comes from words, not ink. */
 const SAMPLE_DOODLE = {
   v: 1 as const,
   s: [
@@ -45,7 +60,7 @@ const SAMPLE_DOODLE = {
 const FOUND_REVEAL: DoodleReveal = {
   artistId: PRIYA,
   drawingId: `${PRIYA}:0`,
-  doodle: SAMPLE_DOODLE,
+  doodle: DOG_ON_SCOOTER,
   truthOptionId: "o1",
   prompt: "a dog on a scooter",
   foundByIds: [MAYA, SAM],
@@ -89,7 +104,7 @@ const hostTitle: DoodleHostView = {
   drawnIds: ALL_IDS,
   drawnCounts: {},
   artistId: PRIYA,
-  doodle: SAMPLE_DOODLE,
+  doodle: DOG_ON_SCOOTER,
   writtenIds: [MAYA],
   votedIds: [],
   options: null,
@@ -104,7 +119,7 @@ const hostVote: DoodleHostView = {
   drawnIds: ALL_IDS,
   drawnCounts: {},
   artistId: PRIYA,
-  doodle: SAMPLE_DOODLE,
+  doodle: DOG_ON_SCOOTER,
   writtenIds: [MAYA, DOV, SAM],
   votedIds: [MAYA],
   options: [
@@ -147,8 +162,8 @@ const hostGallery: DoodleHostView = {
   reveal: null,
   pointsThisRound: null,
   gallery: [
-    { drawingId: `${PRIYA}:0`, artistId: PRIYA, doodle: SAMPLE_DOODLE, title: "a dog on a scooter", shown: true, foundByCount: 2 },
-    { drawingId: `${DOV}:0`, artistId: DOV, doodle: SAMPLE_DOODLE, title: "a squirrel driving a bus", shown: false, foundByCount: null },
+    { drawingId: `${PRIYA}:0`, artistId: PRIYA, doodle: DOG_ON_SCOOTER, title: "a dog on a scooter", shown: true, foundByCount: 2 },
+    { drawingId: `${DOV}:0`, artistId: DOV, doodle: SQUIRREL_DRIVING_BUS, title: "a squirrel driving a bus", shown: false, foundByCount: null },
   ],
 };
 
@@ -187,7 +202,7 @@ function phoneTitle(overrides: Partial<DoodlePlayerView>): DoodlePlayerView {
     drawnCount: ALL_IDS.length,
     currentDrawingId: `${PRIYA}:0`,
     isArtist: false,
-    doodle: SAMPLE_DOODLE,
+    doodle: DOG_ON_SCOOTER,
     myTitle: null,
     titleError: null,
     titledCount: 1,
@@ -257,7 +272,7 @@ function commonRoom(view: DoodleHostView | DoodlePlayerView, timing: RoomTiming)
     selectedGameId: "doodle-bluff",
     packs: [],
     lastResult: null,
-    game: { id: "doodle-bluff", view, deadline, timerStartedAt, stage },
+    game: { id: "doodle-bluff", canReact: isReactPhase(view.phase), view, deadline, timerStartedAt, stage },
     serverNow: SERVER_NOW,
     contentLanguage: "en" as const,
   };
@@ -283,6 +298,8 @@ export interface DoodleBluffPreview {
   room: HostRoomView | PlayerRoomView;
   /** The host view a no-TV phone stages alongside `view`; undefined for a shared-screen preview. */
   stage?: DoodleHostView;
+  /** Taps and typing `/dev/screens` plays first, for a state that lives in the component. */
+  steps?: readonly PreviewStep[];
 }
 
 /**
@@ -564,6 +581,123 @@ const fullRoomHostGallery: DoodleHostView = {
   })),
 };
 
+/** Seven players all found the real title: every name on the card, and every lie a dud. */
+const ALL_FOUND_REVEAL: DoodleReveal = {
+  ...STRESS_REVEAL,
+  foundByIds: STRESS_NON_ARTISTS,
+  titles: STRESS_REVEALED_TITLES.map(({ optionId, text, authorId }) => ({ optionId, text, authorId, fooledIds: [], points: 0 })),
+  artistPoints: 3500,
+};
+
+// ---------- The artboards' own room ----------
+//
+// Six players, one drawing each, and the drawings the artboards draw. The TV artboards point at
+// these, so a screen and its design show the same moment.
+
+const NOA = "noa";
+const LEO = "leo";
+
+const SIX_PLAYERS: PlayerSummary[] = [...PLAYERS, player(NOA, "Noa", "ghost"), player(LEO, "Leo", "cat")];
+const SIX_IDS = SIX_PLAYERS.map((each) => each.id);
+const SIX_BASE = {
+  roundNumber: 3,
+  roundCount: 6,
+  playerIds: SIX_IDS,
+  totals: { [PRIYA]: 4600, [MAYA]: 4300, [SAM]: 3900, [LEO]: 3600, [DOV]: 2800, [NOA]: 2100 },
+};
+
+const sixDraw: DoodleHostView = {
+  ...hostDraw,
+  ...SIX_BASE,
+  drawnIds: [MAYA, SAM, LEO],
+  drawnCounts: { [MAYA]: 1, [SAM]: 1, [LEO]: 1 },
+  dealtCounts: Object.fromEntries(SIX_IDS.map((id) => [id, 1])),
+};
+
+const sixTitle: DoodleHostView = {
+  ...hostTitle,
+  ...SIX_BASE,
+  doodle: CAT_ON_SKATEBOARD,
+  writtenIds: [MAYA, DOV, SAM, NOA],
+};
+
+const SIX_OPTIONS = [
+  { id: "o1", text: "a dog on a scooter" },
+  { id: "o2", text: "a squirrel driving a bus" },
+  { id: "o3", text: "a hamster in a shopping trolley" },
+  { id: "o4", text: "a duck on a unicycle" },
+  { id: "o5", text: "a cat riding a skateboard" },
+  { id: "o6", text: "a possum stealing a pizza" },
+];
+
+const sixVote: DoodleHostView = {
+  ...hostVote,
+  ...SIX_BASE,
+  doodle: CAT_ON_SKATEBOARD,
+  writtenIds: [MAYA, DOV, SAM, NOA, LEO],
+  votedIds: [MAYA, DOV, SAM],
+  options: SIX_OPTIONS,
+};
+
+const SIX_REVEAL: DoodleReveal = {
+  artistId: PRIYA,
+  drawingId: `${PRIYA}:0`,
+  doodle: CAT_ON_SKATEBOARD,
+  truthOptionId: "o5",
+  prompt: "a cat riding a skateboard",
+  foundByIds: [MAYA, SAM, LEO],
+  titles: [
+    { optionId: "o1", text: "a dog on a scooter", authorId: DOV, fooledIds: [NOA], points: 500 },
+    { optionId: "o4", text: "a duck on a unicycle", authorId: MAYA, fooledIds: [DOV], points: 500 },
+    { optionId: "o2", text: "a squirrel driving a bus", authorId: LEO, fooledIds: [], points: 0 },
+    { optionId: "o3", text: "a hamster in a shopping trolley", authorId: null, fooledIds: [], points: 0 },
+  ],
+  artistPoints: 1500,
+};
+
+const sixReveal: DoodleHostView = { ...hostReveal(SIX_REVEAL), ...SIX_BASE };
+
+const sixGallery: DoodleHostView = {
+  ...hostGallery,
+  ...SIX_BASE,
+  roundNumber: 6,
+  gallery: [
+    { drawingId: `${MAYA}:0`, artistId: MAYA, doodle: FISH_ON_BICYCLE, title: "a fish riding a bicycle", shown: true, foundByCount: 2 },
+    { drawingId: `${DOV}:0`, artistId: DOV, doodle: OWL_SKATEBOARDING, title: "an owl skateboarding", shown: true, foundByCount: 4 },
+    { drawingId: `${PRIYA}:0`, artistId: PRIYA, doodle: CAT_ON_SKATEBOARD, title: "a cat riding a skateboard", shown: true, foundByCount: 3 },
+    { drawingId: `${SAM}:0`, artistId: SAM, doodle: DUCK_ON_UNICYCLE, title: "a duck on a unicycle", shown: true, foundByCount: 1 },
+    { drawingId: `${NOA}:0`, artistId: NOA, doodle: LIZARD_SKIING, title: "a lizard skiing", shown: true, foundByCount: 0 },
+    { drawingId: `${LEO}:0`, artistId: LEO, doodle: HAMSTER_IN_TROLLEY, title: "a hamster in a shopping trolley", shown: true, foundByCount: 2 },
+  ],
+};
+
+function sixHost(label: string, view: DoodleHostView, deadline: number | null): DoodleBluffPreview {
+  return { label, surface: "host", view, room: hostRoom(view, deadline, null, SIX_PLAYERS) };
+}
+
+const SIX_PHONE = { ...PHONE_BASE, playerCount: SIX_IDS.length, roundCount: 6, totals: SIX_BASE.totals };
+
+const sixPhoneTitle: DoodlePlayerView = { ...phoneTitle({ doodle: CAT_ON_SKATEBOARD, titledCount: 3 }), ...SIX_PHONE };
+
+const sixPhoneArtist: DoodlePlayerView = { ...sixPhoneTitle, isArtist: true };
+
+const sixPhoneVote: DoodlePlayerView = {
+  ...sixPhoneTitle,
+  phase: "vote",
+  titledCount: 5,
+  options: SIX_OPTIONS.map(({ id, text }) => ({ id, text, mine: id === "o4" })),
+};
+
+interface SixPhoneState {
+  you: PlayerId;
+  deadline: number;
+  steps?: readonly PreviewStep[];
+}
+
+function sixPhone(label: string, view: DoodlePlayerView, { you, deadline, steps }: SixPhoneState): DoodleBluffPreview {
+  return { label, surface: "phone", view, room: playerRoom(view, you, { deadline, players: SIX_PLAYERS }), steps };
+}
+
 // ---------- Final round ----------
 //
 // The last drawing pays double, and the badge that says so takes room in every header. The
@@ -840,6 +974,26 @@ export const doodleBluffPreviews: DoodleBluffPreview[] = [
     }),
     stage: fullRoomHostGallery,
   },
+  sixHost("Host: draw, one drawing each (6 players)", sixDraw, DRAW_SINGLE_DEADLINE),
+  sixHost("Host: title, still inking (6 players)", sixTitle, INKING_DEADLINE),
+  sixHost("Host: vote (6 players)", sixVote, VOTE_DEADLINE),
+  sixHost("Host: reveal found (6 players)", sixReveal, REVEAL_DEADLINE),
+  sixHost("Host: gallery (6 players, one drawing each)", sixGallery, null),
+  {
+    label: "Host: worst case, reveal with every lie landed and the truth still hidden",
+    surface: "host",
+    view: stressHostReveal(),
+    room: hostRoom(stressHostReveal(), LIES_LANDED_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, reveal everyone found (7 long names, no lie worked)",
+    surface: "host",
+    view: { ...stressHostReveal(), reveal: ALL_FOUND_REVEAL },
+    room: hostRoom({ ...stressHostReveal(), reveal: ALL_FOUND_REVEAL }, REVEAL_DEADLINE, null, STRESS_PLAYERS),
+  },
+  sixPhone("Phone: Priya's drawing is being titled (6 players)", sixPhoneArtist, { you: PRIYA, deadline: TITLE_DEADLINE }),
+  sixPhone("Phone: Maya typed a title (6 players)", sixPhoneTitle, { you: MAYA, deadline: TITLE_DEADLINE, steps: [{ type: "a duck on a unicycle" }] }),
+  sixPhone("Phone: Maya picked a title (6 players)", sixPhoneVote, { you: MAYA, deadline: VOTE_DEADLINE, steps: [{ press: "button", text: "a hamster in a shopping trolley" }] }),
   {
     label: "Host: final round, reveal",
     surface: "host",

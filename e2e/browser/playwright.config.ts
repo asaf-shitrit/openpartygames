@@ -60,6 +60,8 @@ export default defineConfig({
       name: "imposter",
       testMatch: /imposter\.spec\.ts/,
       dependencies: ["fast"],
+      // Two clue laps and the table talk, six times over, on top of the four minutes above.
+      timeout: 420_000,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1920, height: 1080 } },
     },
   ],

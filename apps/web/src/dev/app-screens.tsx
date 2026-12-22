@@ -42,6 +42,8 @@ import { TvGamePicker } from "../screens/TvGamePicker";
 import { TvLanding } from "../screens/TvLanding";
 import { TvLobby } from "../screens/TvLobby";
 import { TvReconnecting } from "../screens/TvReconnecting";
+import { LiveScreen } from "./LiveScreen";
+import { LIVE_SCREENS } from "./live-screens";
 
 const SERVER_NOW = 1_700_000_000_000;
 
@@ -495,19 +497,18 @@ function KickedWorstScreen() {
 }
 
 function WaitingScreen() {
-  const players = [
-    makePlayer({ id: "p1", name: "Priya", avatar: "drop" }),
-    makePlayer({ id: "p2", name: "Sam", avatar: "star", waitingForNextGame: true }),
-  ];
   const view = makePlayerView({
-    you: "p2",
-    players,
+    you: "p7",
+    players: [
+      ...PARTY,
+      makePlayer({ id: "p7", name: "Ava", avatar: "ghost", waitingForNextGame: true }),
+    ],
     games: ALL_GAMES,
     selectedGameId: "imposter",
     phase: "in-game",
-    game: { id: "imposter", view: {}, stage: null, deadline: null, timerStartedAt: null },
+    game: { id: "imposter", view: {}, stage: null, canReact: false, deadline: null, timerStartedAt: null },
   });
-  return <PhoneWaiting view={view} />;
+  return <PhoneWaiting view={view} clock={clockAt(SERVER_NOW)} />;
 }
 
 /**
@@ -539,26 +540,27 @@ function LobbyAwayScreen() {
 function WaitingAwayScreen() {
   const view = makePlayerView({
     you: "stress-1",
-    players: stressPlayers(0, (index) => index !== 0, (index) => index % 3 === 2),
+    players: stressPlayers(0, (index) => index === 1, (index) => index % 3 === 2),
     games: ALL_GAMES,
     selectedGameId: "doodle-bluff",
     phase: "in-game",
-    game: { id: "doodle-bluff", view: {}, stage: null, deadline: null, timerStartedAt: null },
+    game: { id: "doodle-bluff", view: {}, stage: null, canReact: false, deadline: null, timerStartedAt: null },
   });
-  return <PhoneWaiting view={view} />;
+  return <PhoneWaiting view={view} clock={clockAt(SERVER_NOW)} />;
 }
 
+/** All eight in the game, you too: what a phone with no screen for the running game falls back to. */
 function WaitingWorstScreen() {
-  const players = stressPlayers(0, (index) => index !== 0);
+  const players = stressPlayers();
   const view = makePlayerView({
     you: "stress-1",
     players,
     games: ALL_GAMES,
     selectedGameId: "doodle-bluff",
     phase: "in-game",
-    game: { id: "doodle-bluff", view: {}, stage: null, deadline: null, timerStartedAt: null },
+    game: { id: "doodle-bluff", view: {}, stage: null, canReact: false, deadline: null, timerStartedAt: null },
   });
-  return <PhoneWaiting view={view} />;
+  return <PhoneWaiting view={view} clock={clockAt(SERVER_NOW)} />;
 }
 
 function LandingScreen() {
@@ -642,7 +644,7 @@ function TvFinalScoresWorstScreen() {
     finishedAt: SERVER_NOW,
     // stress-0 and stress-1 genuinely tie for first (both 100), matching `winnerIds` below.
     // The old version gave them unique scores (100, 99, ...) while still calling it a tie:
-    // `ScoresList`/`SettledBanner` derive their own "winners" from a shared top *rank*
+    // `ScoresList`/`WinnerCard` derive their own "winners" from a shared top *rank*
     // (`ranked.filter((row) => row.rank === 1)`), not from `winnerIds`, so with unique scores
     // only stress-0 ever rendered as a winner there even though the crown headline (built from
     // `winnerIds`) said two people shared it.
@@ -797,6 +799,118 @@ function TvReconnectingScreen() {
   );
 }
 
+// ---------- the states the artboards draw ----------
+
+/** Six people, as the artboards have them; Maya is the VIP. */
+const PARTY = [
+  makePlayer({ id: "p1", name: "Maya", avatar: "blob", isVip: true }),
+  makePlayer({ id: "p2", name: "Dov", avatar: "toast", crowns: 2 }),
+  makePlayer({ id: "p3", name: "Priya", avatar: "drop", crowns: 1 }),
+  makePlayer({ id: "p4", name: "Sam", avatar: "cloud" }),
+  makePlayer({ id: "p5", name: "Noa", avatar: "star" }),
+  makePlayer({ id: "p6", name: "Leo", avatar: "cat" }),
+];
+
+function JoinTypedScreen() {
+  return <PhoneJoin initialCode="BKTZ" initialName="Priya" onJoin={ignore} />;
+}
+
+function AvatarPickerTakenScreen() {
+  return (
+    <PhoneAvatarPicker
+      view={avatarPickerView({ you: "p3", players: PARTY.slice(0, 3) })}
+      onPick={ignore}
+      onDone={ignore}
+    />
+  );
+}
+
+function LobbyNoTvScreen() {
+  const games = useLocalizedGames();
+  const view = makePlayerView({
+    you: "p3",
+    players: PARTY,
+    games,
+    sharedScreen: false,
+    selectedGameId: "real-or-nah",
+  });
+  return <PhoneLobby view={view} onChangeAvatar={ignore} onLeave={ignore} />;
+}
+
+function VipControlsNoTv({ selectedGameId }: { selectedGameId: string }) {
+  const games = useLocalizedGames();
+  const view = makePlayerView({
+    you: "p1",
+    players: PARTY,
+    games,
+    packs: MANY_PACKS.slice(0, 2),
+    sharedScreen: false,
+    selectedGameId,
+  });
+  return (
+    <PhoneVipControls
+      view={view}
+      onPickGame={ignore}
+      onSetPack={ignore}
+      onSetLocked={ignore}
+      onSetSharedScreen={ignore}
+      onKick={ignore}
+      onStartGame={ignore}
+    />
+  );
+}
+
+function VipControlsNoTvScreen() {
+  return <VipControlsNoTv selectedGameId="imposter" />;
+}
+
+function VipControlsNoTvBlockedScreen() {
+  return <VipControlsNoTv selectedGameId="real-or-nah" />;
+}
+
+/** The tallest the picker's cards get: every game but the picked one carries the extra line. */
+function TvGamePickerNoContentScreen() {
+  const games = useLocalizedGames().map((game) =>
+    Object.assign({}, game, { hasContentInLanguage: game.id === "most-likely-to" }),
+  );
+  const view = makeHostView({
+    players: stressPlayers(),
+    games,
+    packs: MANY_PACKS,
+    selectedGameId: "most-likely-to",
+  });
+  return <TvGamePicker view={view} />;
+}
+
+/** One winner with the widest name there is, over the deepest award strip two names can make. */
+function TvFinalScoresLongWinnerScreen() {
+  const result = makeResultWithAwards({
+    finishedAt: SERVER_NOW,
+    scores: Object.fromEntries(
+      STRESS_NAMES.map((_, index) => [`stress-${index}`, 12_500 - index * 500]),
+    ),
+    winnerIds: ["stress-0"],
+    awards: [
+      { id: "word-thief", playerIds: ["stress-0", "stress-3"], value: 4 },
+      { id: "master-of-disguise", playerIds: ["stress-0", "stress-3"], value: 2 },
+      { id: "sharpest-eye", playerIds: ["stress-0", "stress-3"], value: 5 },
+    ],
+  });
+  const view = makeHostView({ players: stressPlayers(), games: ALL_GAMES, lastResult: result });
+  return <TvFinalScores view={view} clock={clockAt(SERVER_NOW + 40_000)} />;
+}
+
+function TvFinalScoresEarlyEndScreen() {
+  const result = makeEndedEarlyResult({
+    finishedAt: SERVER_NOW,
+    scores: Object.fromEntries(
+      STRESS_NAMES.map((_, index) => [`stress-${index}`, 4000 - index * 500]),
+    ),
+  });
+  const view = makeHostView({ players: stressPlayers(), games: ALL_GAMES, lastResult: result });
+  return <TvFinalScores view={view} clock={clockAt(SERVER_NOW)} />;
+}
+
 /** Every AppCase's `appId`, mapped to the component and fixture props it renders. */
 const APP_SCREEN_COMPONENTS = {
   join: JoinScreen,
@@ -843,10 +957,21 @@ const APP_SCREEN_COMPONENTS = {
   "tv-privacy": TvPrivacyScreen,
   privacy: PhonePrivacyScreen,
   "tv-reconnecting": TvReconnectingScreen,
+  "join-typed": JoinTypedScreen,
+  "avatar-picker-taken": AvatarPickerTakenScreen,
+  "lobby-no-tv": LobbyNoTvScreen,
+  "vip-controls-no-tv": VipControlsNoTvScreen,
+  "vip-controls-no-tv-blocked": VipControlsNoTvBlockedScreen,
+  "tv-game-picker-no-content": TvGamePickerNoContentScreen,
+  "tv-final-scores-long-winner": TvFinalScoresLongWinnerScreen,
+  "tv-final-scores-early-end": TvFinalScoresEarlyEndScreen,
 } satisfies Record<string, () => JSX.Element>;
 
 /** A `Map` rather than the object itself, so a lookup by an arbitrary string needs no cast. */
-const APP_SCREEN_BY_ID = new Map(Object.entries(APP_SCREEN_COMPONENTS));
+const APP_SCREEN_BY_ID = new Map<string, () => JSX.Element>([
+  ...Object.entries(APP_SCREEN_COMPONENTS),
+  ...LIVE_SCREENS.map((spec): [string, () => JSX.Element] => [spec.appId, () => <LiveScreen spec={spec} />]),
+]);
 
 /** Every `appId` `screens.ts`'s `APP_SCREENS` can name — a test holds the two lists in step. */
 export const APP_SCREEN_IDS: readonly string[] = [...APP_SCREEN_BY_ID.keys()];

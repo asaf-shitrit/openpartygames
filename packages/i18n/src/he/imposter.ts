@@ -20,6 +20,7 @@ export const imposter: Dictionary["imposter"] = {
   meFallback: "אתם",
   progress: {
     wordOf: "מילה {number} מתוך {count}",
+    discuss: "דיון",
     vote: "הצבעה",
     votesAreIn: "ההצבעות בפנים",
     lastChance: "הזדמנות אחרונה",
@@ -34,6 +35,7 @@ export const imposter: Dictionary["imposter"] = {
   clues: {
     orderLabel: "סדר הרמזים",
     orderLabelStage: "סדר הרמזים",
+    lapOf: "סבב {number} מתוך {count}",
     turnOf: "מתוך {count}",
     turnLabel: "תור",
     speakerTurn: "התור של {name}",
@@ -68,6 +70,17 @@ export const imposter: Dictionary["imposter"] = {
     hideShort: "הסתירו",
     showShort: "הציגו",
     covered: "מכוסה",
+    faceDown: "המילה בצד השני",
+    peekHint: "לחיצה ארוכה הופכת את הקלף. אחרי ההצצה אפשר להסתיר שוב.",
+  },
+  discuss: {
+    heading: "זמן לדבר!",
+    question: "איזה רמז נשמע חשוד?",
+    voteOpensIn: "ההצבעה נפתחת בעוד",
+    vipOpens: "פתיחת ההצבעה מהטלפון של {name}, בסוף הדיון.",
+    openVote: "פתיחת ההצבעה",
+    openVoteNote: "אפשר לפתוח בסוף הדיון.",
+    atTheTable: "סביב השולחן",
   },
   vote: {
     heading: "תצביעו בטלפונים!",

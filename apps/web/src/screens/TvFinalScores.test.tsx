@@ -289,6 +289,42 @@ describe("TvFinalScores, footer", () => {
   });
 });
 
+describe("TvFinalScores, the winner card", () => {
+  it("puts the winner's points under the headline", () => {
+    renderLocalized(
+      <TvFinalScores
+        view={makeHostView({
+          players: [PRIYA, SAM, LEE],
+          lastResult: makeResult({
+            finishedAt: 0,
+            scores: { p1: 10, p2: 6500, p3: 5 },
+            winnerIds: ["p2"],
+          }),
+        })}
+      />,
+    );
+    expect(screen.getByText("6,500 points")).toBeTruthy();
+  });
+
+  it.each([1, 2, 3, 4, 6, 8])("gives each of %i winners a face with a crown on it", (count) => {
+    const winners = EIGHT.slice(0, count);
+    const { container } = renderLocalized(
+      <TvFinalScores
+        view={makeHostView({
+          players: winners,
+          lastResult: makeResult({
+            finishedAt: 0,
+            scores: Object.fromEntries(winners.map((player) => [player.id, 10])),
+            winnerIds: winners.map((player) => player.id),
+          }),
+        })}
+      />,
+    );
+    // Only the big crowns have balls on their points: three to a crown.
+    expect(container.querySelectorAll('svg[viewBox="0 0 40 34"] circle')).toHaveLength(count * 3);
+  });
+});
+
 describe("TvFinalScores, ties", () => {
   it("names every winner when the game ends in a tie", () => {
     renderLocalized(

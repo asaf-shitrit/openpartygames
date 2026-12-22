@@ -38,7 +38,7 @@ async function squiggleActive(page: Page): Promise<void> {
 }
 
 async function nextDrawing(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Next drawing" }).click();
+  await page.getByRole("button", { name: "Drawing 2", exact: true }).click();
 }
 
 /** The artist's first drawing, made for real with the mouse; the second, squiggled. */

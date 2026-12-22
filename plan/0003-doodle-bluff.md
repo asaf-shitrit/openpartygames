@@ -350,7 +350,7 @@ The palette control is a row of six swatches under the canvas, each a ≥44 px t
 
 **Undo and clear.** Undo pops the last stroke and repaints from the model — no pixel-level undo buffer, so it is exact and costs nothing. Clear empties the stroke list behind a confirm, since it is destructive and the phase is timed. Both ≥44 px.
 
-**Two prompts in one phase, at 3–5 players.** The pad shows prompt 1, and a "Next drawing" control switches to prompt 2 with its own canvas and its own undo stack. A progress marker ("Drawing 1 of 2") and the shared phase timer sit in the header. Switching back and forth is free — both models live in phone state. A player who only finishes one still has a valid drawing; see Edge cases. At 6–8 players there is one prompt, the marker reads "Drawing 1 of 1", and the control is not there.
+**Two prompts in one phase, at 3–5 players.** Two tabs, "Drawing 1" and "Drawing 2", switch between the prompts, each with its own canvas and its own undo stack; a finished one gets a tick. The prompt sits on a sticky note over the pad, and the shared phase timer is in the header. Switching back and forth is free — both models live in phone state. A player who only finishes one still has a valid drawing; see Edge cases. At 6–8 players there is one prompt and no tabs.
 
 **Rotate, resize, reconnect.**
 - The model is grid coordinates, independent of pixels, so a rotation or a keyboard opening is a `ResizeObserver` repaint from the model. Nothing is lost. This is the main reason not to keep pixels.

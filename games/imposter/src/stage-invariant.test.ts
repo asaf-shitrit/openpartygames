@@ -47,6 +47,8 @@ const clues = state({
   doneSpeakerIds: [P1, P2],
 });
 
+const discuss = state({ phase: "discuss", doneSpeakerIds: PLAYER_IDS });
+
 const voteOpen = state({
   phase: "vote",
   votes: { [P1]: P2 },
@@ -113,6 +115,7 @@ const resultEscaped = state({
 const STATES = {
   "word-check": wordCheck,
   clues,
+  discuss,
   "vote: open": voteOpen,
   "reveal: caught": revealCaught,
   "reveal: wrong": revealWrong,

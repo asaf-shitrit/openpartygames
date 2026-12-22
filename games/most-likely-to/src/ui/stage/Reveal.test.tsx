@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { LocaleProvider } from "@opg/i18n";
 import type { ServerClock } from "@opg/ui";
 import type { MltHostView, MltPlayerView } from "../../state";
 import { mostLikelyToPreviews, REVEAL_PREVIEW_START } from "../preview";
 import { StageReveal } from "./Reveal";
+import { othersByVotes } from "./Winner";
 
 const matchMediaDescriptor = Object.getOwnPropertyDescriptor(window, "matchMedia");
 
@@ -134,12 +135,27 @@ describe("StageReveal, mounted late", () => {
 });
 
 describe("StageReveal, later beats", () => {
-  it("shows the points line and the next-round note once those beats land", () => {
+  it("gives the pick a card with its tally and who voted, and lists everyone else by votes", () => {
     vi.useFakeTimers();
     const { advanceTo } = setup("Host: reveal picked", 0);
     advanceTo(12000);
-    expect(screen.getByText("Maya, Priya, Sam and Noa read the room: +500 each")).toBeTruthy();
-    expect(screen.getByText("Next prompt coming up")).toBeTruthy();
+    const voters = within(screen.getByTestId("stage-voters")).getAllByRole("img");
+    expect(voters.map((avatar) => avatar.getAttribute("aria-label"))).toEqual([
+      "Maya's avatar",
+      "Priya's avatar",
+      "Sam's avatar",
+      "Noa's avatar",
+    ]);
+    expect(screen.getByText("4 votes", { selector: "div" })).toBeTruthy();
+    expect(screen.getByText("Everyone else")).toBeTruthy();
+    expect(screen.getAllByText("0 votes")).toHaveLength(3);
+  });
+
+  it("shows no winner card before the verdict, so the layout gives nothing away", () => {
+    vi.useFakeTimers();
+    setup("Host: reveal picked", 7000);
+    expect(screen.queryByText("Everyone else")).toBeNull();
+    expect(screen.queryByTestId("stage-voters")).toBeNull();
   });
 
   it("renders with no crash before the room has an anchor", () => {
@@ -166,12 +182,15 @@ describe("StageReveal, other outcomes", () => {
     vi.useFakeTimers();
     setup("Host: reveal tie", 11200);
     expect(stampText()).toBe("It's a tie!");
+    expect(screen.getByText("Explain yourselves, Dov and Priya!")).toBeTruthy();
+    expect(screen.getAllByTestId("stage-voters")).toHaveLength(2);
   });
 
   it("a split shows no clear pick and zero highlighted rows", () => {
     vi.useFakeTimers();
     setup("Host: reveal split", 11200);
     expect(stampText()).toBe("No clear pick");
+    expect(screen.queryByText("Everyone else")).toBeNull();
   });
 
   it("no votes shows the no-votes stamp", () => {
@@ -197,6 +216,14 @@ describe("StageReveal, reduced motion", () => {
     vi.useFakeTimers();
     setup("Host: reveal picked", 12000);
     expect(stampText()).toBe("Most likely!");
-    expect(screen.getByText("Next prompt coming up")).toBeTruthy();
+    expect(screen.getByText("Explain yourself, Dov!")).toBeTruthy();
+  });
+});
+
+describe("othersByVotes", () => {
+  it("leaves the winners out and keeps seat order inside a count", () => {
+    const { view } = hostSample("Host: reveal picked");
+    if (view.reveal === null) throw new Error("the fixture has no reveal");
+    expect(othersByVotes(view.reveal, ["dov"])).toEqual(["maya", "leo", "priya", "sam", "noa"]);
   });
 });

@@ -44,6 +44,7 @@ import {
   TITLE_MS,
   TITLED_MAX,
   VOTE_MS,
+  isReactPhase,
   type DoodleAction,
   type DoodleHostView,
   type DoodleOption,
@@ -601,6 +602,7 @@ export const doodleBluff: GameDefinition<
   scores,
   bot,
   awards: doodleBluffAwards,
+  canReact: (state) => isReactPhase(state.phase),
   // A drawing is data every phone already renders — the pad, the read-only view and the TV all
   // call the same paintDoodle — so nothing here needs a big screen to carry it. The reveal is a
   // weaker moment on eight separate screens than on one; that is a presentation cost, not a

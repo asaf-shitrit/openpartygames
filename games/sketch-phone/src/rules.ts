@@ -63,6 +63,11 @@ export function myLinkOf(state: SketchState, playerId: PlayerId): ChainLink | nu
   return link !== undefined && link.authorId === playerId ? link : null;
 }
 
+/** Who works on a link next: the author of the one after it in the chain, or null at the end. */
+export function nextAuthorOf(state: SketchState, link: ChainLink): PlayerId | null {
+  return state.links[linkIdOf(link.chain, link.step + 1)]?.authorId ?? null;
+}
+
 /**
  * What a link was made from: the nearest earlier link in the same chain that holds the opposite
  * kind — a drawing is made from words, and words from a drawing. A kick or an empty deadline can
@@ -152,9 +157,13 @@ export function playableChains(state: SketchState): number[] {
 // ---------- Voting ----------
 
 /** Voters on a link who are still in the room. */
-export function votesOn(state: SketchState, linkId: string): number {
+export function votersOn(state: SketchState, linkId: string): PlayerId[] {
   const voters = state.voters[linkId] ?? [];
-  return voters.filter((id) => state.playerIds.includes(id)).length;
+  return voters.filter((id) => state.playerIds.includes(id));
+}
+
+export function votesOn(state: SketchState, linkId: string): number {
+  return votersOn(state, linkId).length;
 }
 
 /** Every link on the chain on stage, keyed by id, with the votes it collected. */
