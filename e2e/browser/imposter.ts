@@ -10,6 +10,8 @@ import { repeat, type Phone } from "./harness";
 
 const WORDS_PER_GAME = 6;
 const WRONG_GUESS = "definitely-not-the-word";
+/** Three phones is a small table, so everyone gives two clues a word. */
+const CLUE_LAPS = 2;
 const CLUE_TIMEOUT_MS = 150_000;
 
 /** Plays all six words, stopping right after the last result screen. */
@@ -22,6 +24,7 @@ async function playWord(tv: Page, phones: Phone[]): Promise<void> {
       await assertLayout(tv, "tv", "imposter word-check phase (tv)");
       const imposter = await findImposter(phones);
       await takeClues(phones);
+      await openVote(tv, phones);
       await voteOut(tv, phones, imposter);
       await expect(tv.getByText(/One last chance/)).toBeVisible();
       await assertLayout(tv, "tv", "imposter last-chance phase (tv)");
@@ -62,17 +65,41 @@ async function findImposter(phones: Phone[]): Promise<Phone> {
       return imposter;
 }
 
-/** Waits for a phone's own clue turn, checks that turn's layout, then taps "I'm done". */
-async function takeClue(phone: Phone): Promise<void> {
+/** Waits for a phone's own clue turn in one lap, checks that turn's layout, then taps "I'm done". */
+async function takeClue(phone: Phone, lap: number): Promise<void> {
+      // The lap label keeps lap 2 from tapping lap 1's button again while it is on its way out.
+      await expect(phone.page.getByText(`Lap ${lap} of ${CLUE_LAPS}`)).toBeVisible({ timeout: CLUE_TIMEOUT_MS });
       const doneButton = phone.page.getByRole("button", { name: /I'm done/i });
       await doneButton.waitFor({ state: "visible", timeout: CLUE_TIMEOUT_MS });
       await assertLayout(phone.page, "phone", `imposter clue turn (${phone.name})`);
       await doneButton.click();
 }
 
-/** Every phone taps "I'm done" when its own clue turn comes around. */
+/** Every phone taps "I'm done" when its own clue turn comes around, once per lap. */
 async function takeClues(phones: Phone[]): Promise<void> {
-      await Promise.all(phones.map((phone) => takeClue(phone)));
+      await Promise.all(
+            phones.map(async (phone) => {
+                  await takeClue(phone, 1);
+                  await takeClue(phone, 2);
+            }),
+      );
+}
+
+/** The table talks; only the VIP's phone has the button that ends it, and any phone can check its word. */
+async function openVote(tv: Page, phones: Phone[]): Promise<void> {
+      await expect(tv.getByText("Talk it out!")).toBeVisible();
+      await assertLayout(tv, "tv", "imposter table talk (tv)");
+      await Promise.all(
+            phones.map(async (phone) => {
+                  await phone.page.getByRole("button", { name: "Show word" }).click();
+                  await expect(phone.page.getByText(/you're the imposter|here's your word/i)).toBeVisible();
+                  await assertLayout(phone.page, "phone", `imposter table talk (${phone.name})`);
+            }),
+      );
+      const openButtons = phones.map((phone) => phone.page.getByRole("button", { name: "Open vote" }));
+      const shown = await Promise.all(openButtons.map((button) => button.isVisible()));
+      expect(shown.filter(Boolean), "only the VIP's phone can open the vote").toHaveLength(1);
+      await openButtons[shown.indexOf(true)]?.click();
 }
 
 async function voteOut(

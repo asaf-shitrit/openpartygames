@@ -69,6 +69,7 @@ function isServerMessage(message: ServerMessage): boolean {
     message.t === "welcome" ||
     message.t === "state" ||
     message.t === "error" ||
+    message.t === "reaction" ||
     message.t === "kicked"
   );
 }
@@ -168,7 +169,7 @@ export class SocketClient {
         this.playerId = message.playerId;
         this.token = message.token;
       }
-    } else {
+    } else if (message.t === "kicked") {
       this.kicked = true;
     }
     this.notify();

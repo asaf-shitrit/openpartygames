@@ -19,6 +19,7 @@ import {
   useMusic,
   useReducedMotion,
 } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { ImposterHostView, ImposterPhase } from "../state";
@@ -455,6 +456,27 @@ function ClueRow({
   );
 }
 
+/** Which lap the ticks below it belong to; nothing when the word has just the one. */
+function LapPill({ view }: { view: ImposterHostView }) {
+  const { t } = useLocale();
+  if (view.clueLap === null) return null;
+  return (
+    <div
+      style={{
+        padding: "6px 20px",
+        background: "var(--opg-highlight-soft)",
+        border: "3px solid var(--opg-ink)",
+        borderRadius: 999,
+        fontSize: 30,
+        fontWeight: 700,
+        whiteSpace: "nowrap",
+      }}
+    >
+      {format(t.imposter.clues.lapOf, view.clueLap)}
+    </div>
+  );
+}
+
 function ClueOrderList({ view, players }: SectionProps) {
   const { t } = useLocale();
   const speakerId = view.currentSpeakerId;
@@ -471,13 +493,23 @@ function ClueOrderList({ view, players }: SectionProps) {
         gap: compact ? CLUE_ORDER_GAP_COMPACT : CLUE_ORDER_GAP,
       }}
     >
-      <Marker
-        size={compact ? CLUE_ORDER_HEADING_SIZE_COMPACT : CLUE_ORDER_HEADING_SIZE}
-        level={2}
-        style={{ marginBottom: 4 }}
+      <div
+        style={{
+          marginBottom: 4,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 16,
+        }}
       >
-        {t.imposter.clues.orderLabel}
-      </Marker>
+        <Marker
+          size={compact ? CLUE_ORDER_HEADING_SIZE_COMPACT : CLUE_ORDER_HEADING_SIZE}
+          level={2}
+        >
+          {t.imposter.clues.orderLabel}
+        </Marker>
+        <LapPill view={view} />
+      </div>
       {view.clueOrder.map((id, rowIndex) => (
         <ClueRow
           key={id}
@@ -522,6 +554,89 @@ function Clues(props: SectionProps) {
         </StickyNote>
       </div>
       <ClueOrderList {...props} />
+    </div>
+  );
+}
+
+// ---------- discuss ----------
+
+function vipName(t: Dictionary, players: PlayerSummary[]): string {
+  return players.find((player) => player.isVip)?.name ?? t.common.someone;
+}
+
+function DiscussHeading({ deadline, timerStartedAt, clock }: SectionProps) {
+  const { t } = useLocale();
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 48,
+      }}
+    >
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <Marker size={108} level={1}>{t.imposter.discuss.heading}</Marker>
+        <div style={{ fontSize: 46, fontWeight: 700, lineHeight: 1.2 }}>
+          {t.imposter.discuss.question}
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+        <div style={{ fontSize: 30, ...SECONDARY }}>{t.imposter.discuss.voteOpensIn}</div>
+        {/* No ticks: the table is arguing, and this is only when the talk is cut off. */}
+        <Timer deadline={deadline} clock={clock} size={170} startedAt={timerStartedAt} />
+      </div>
+    </div>
+  );
+}
+
+/** Everyone still in the game, big enough to point at. */
+function TableCard({ view, players }: SectionProps) {
+  const { t } = useLocale();
+  return (
+    <Card variant="L" tilt={-0.5} style={{ padding: "48px 44px" }}>
+      <Tape left={820} top={-24} width={200} height={46} rotate={-3} />
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: `repeat(${Math.max(view.playerIds.length, 1)}, minmax(0, 1fr))`,
+          gap: 24,
+        }}
+      >
+        {view.playerIds.map((id) => (
+          <div
+            key={id}
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}
+          >
+            <Avatar id={avatarOf(players, id)} size={170} alt={avatarLabel(t, players, id)} />
+            <div style={{ fontSize: 38, fontWeight: 700, lineHeight: 1.1, textAlign: "center" }}>
+              {nameOf(t, players, id)}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function Discuss(props: SectionProps) {
+  const { t } = useLocale();
+  return (
+    <div style={{ ...BODY, gap: 56 }}>
+      <DiscussHeading {...props} />
+      <TableCard {...props} />
+      <StickyNote
+        tilt={-1.5}
+        style={{
+          alignSelf: "flex-start",
+          padding: "22px 32px",
+          fontSize: 38,
+          fontWeight: 700,
+          lineHeight: 1.25,
+        }}
+      >
+        {format(t.imposter.discuss.vipOpens, { name: vipName(t, props.players) })}
+      </StickyNote>
     </div>
   );
 }
@@ -692,6 +807,7 @@ type PhaseComponent = (props: SectionProps) => ReactNode;
 const PHASES = {
   "word-check": WordCheck,
   clues: Clues,
+  discuss: Discuss,
   vote: Vote,
   reveal: HostReveal,
   "last-chance": HostLastChance,
@@ -738,6 +854,7 @@ export function Host({
           count: view.wordCount,
         })}
         roomCode={room.code}
+        finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.wordNumber, count: view.wordCount })}
       />
       <PhaseEnter phaseKey={`${view.wordNumber}:${view.phase}`}>
         <PhaseBody

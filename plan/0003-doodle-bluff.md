@@ -130,6 +130,10 @@ Numbers chosen to sit alongside Real or Nah's so the two games' scores stay comp
 
 This produces a clean symmetry worth preserving: **every vote pays exactly 500 to someone** — to the artist if the voter found the truth, to a forger if they were fooled, to nobody if they picked a house title — and a voter who found the truth also earns 1000 for themselves. Nothing else was added on top. An earlier draft proposed a bonus for a drawing everyone found; it is dropped, because at 8 players a perfectly clear drawing already pays its artist 7 × 500 = 3500, the largest single payout in the game, and a bonus would break the symmetry.
 
+**The last drawing pays double** (issue #214, "Final rounds" in `plan/0001-platform-mvp.md`): 2000 for the truth, 1000 per fooled player, 1000 to the artist per finder. The symmetry holds, at 1000 a vote. "Last" is the last drawing really played: blank drawings and a kicked artist's drawings do not count, so a kick can make the drawing on stage the last one, and it pays double from then on. A kick during the reveal changes nothing, because the points are already paid.
+
+The last artist gains from this in a big room. If a share `p` of `n - 1` voters find the truth, the artist averages `500 × ((n - 2) × p - 1)` more than a voter in a normal round, and twice that in the last. With half the room right, that extra is about 0 at four players and about 1000 at eight. The order is shuffled, so it is luck, not a choice.
+
 ### TV versus phones
 
 Following `intent/0001-platform-mvp.md:63` — phones mirror the essentials, reveals live on the TV.

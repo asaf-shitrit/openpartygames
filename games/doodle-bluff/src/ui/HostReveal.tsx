@@ -30,6 +30,12 @@ const STAGE: CSSProperties = {
   minHeight: 0,
 };
 
+/**
+ * On a phone the page scrolls, so the reveal takes the height it needs. Held to the leftover
+ * height like the TV's, it would clip the lies below the fold with no way to reach them.
+ */
+const PHONE_STAGE: CSSProperties = { display: "flex", flexDirection: "column", gap: 14 };
+
 function columnsStyle(look: RevealLook, density: RevealDensity): CSSProperties {
   if (look.compact) return { display: "flex", flexDirection: "column", gap: 16 };
   return {
@@ -150,7 +156,7 @@ export function HostReveal({ view, players, deadline, timerStartedAt, clock, com
   if (reveal === null) return null;
 
   return (
-    <div style={STAGE}>
+    <div style={compact ? PHONE_STAGE : STAGE}>
       <Marker size={compact ? 28 : 36} level={1}>{t.doodleBluff.letsSeeWhoFooledWho}</Marker>
       <div style={columnsStyle(look, density)}>
         <TruthCard

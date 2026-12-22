@@ -34,6 +34,21 @@ function restoreMatchMedia() {
   }
 }
 
+function PaperedCard({ flipped }: { flipped: boolean }) {
+  return (
+    <FlipCard
+      back={<div>Face down</div>}
+      front={<div>Secret role</div>}
+      flipped={flipped}
+      onFlip={() => undefined}
+      label="Your secret card"
+      backClassName="opg-card-back"
+      frontClassName="opg-lined"
+      tilt={1}
+    />
+  );
+}
+
 function Harness({ holdMs }: { holdMs?: number }) {
   const [flipped, setFlipped] = useState(false);
   return (
@@ -77,6 +92,14 @@ afterEach(() => {
 });
 
 describe("FlipCard", () => {
+  it("papers each face separately and tilts the whole card", () => {
+    const { rerender } = render(<PaperedCard flipped={false} />);
+    expect(screen.getByText("Face down").parentElement?.className).toBe("opg-card-back");
+    expect(screen.getByRole("button").style.transform).toBe("rotate(1deg)");
+    rerender(<PaperedCard flipped />);
+    expect(screen.getByText("Secret role").closest(".opg-lined")).not.toBeNull();
+  });
+
   it("flips on a quick tap", () => {
     render(<Harness />);
     const button = screen.getByRole("button", { name: "Your secret card" });

@@ -19,6 +19,7 @@ import {
   useMusic,
   useReducedMotion,
 } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { RonHostView } from "../types";
@@ -53,6 +54,7 @@ export function Host({ view, room, deadline, timerStartedAt, clock }: HostProps)
         gameName={t.realOrNah.title}
         progress={format(t.realOrNah.factOf, { number: view.factNumber, count: view.factCount })}
         roomCode={room.code}
+        finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.factNumber, count: view.factCount })}
       />
       <PhaseEnter phaseKey={`${view.factNumber}:${view.phase}`}>
         <HostBody
@@ -125,13 +127,15 @@ function WritePhase({ view, room, deadline, timerStartedAt, clock }: PhaseProps)
           <Marker size={64} level={1}>{t.realOrNah.writeHeading}</Marker>
           <LinedCard
             tilt={-1}
+            ruleGap={89}
             style={{
               marginTop: 12,
               paddingBlock: "62px",
               paddingInlineEnd: 64,
-              paddingInlineStart: 92,
+              paddingInlineStart: 128,
             }}
           >
+            <Tape left={600} top={-24} width={200} height={48} />
             <PromptText
               prompt={view.prompt}
               blank={{ width: 300, height: 28, thickness: 7 }}
@@ -281,10 +285,14 @@ function LieStatus({ done, t }: { done: boolean; t: Dictionary }) {
         gap: 8,
         fontSize: 28,
         fontWeight: 700,
-        color: done ? "var(--opg-marker)" : "var(--opg-ink-secondary)",
+        color: done ? undefined : "var(--opg-ink-secondary)",
       }}
     >
-      <Icon name={done ? "check" : "pencil"} size={28} />
+      <Icon
+        name={done ? "check" : "pencil"}
+        size={28}
+        color={done ? "var(--opg-marker)" : undefined}
+      />
       <div>{done ? t.realOrNah.done : t.realOrNah.writing}</div>
     </div>
   );

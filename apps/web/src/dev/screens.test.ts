@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APP_SCREEN_IDS } from "./app-screens";
+import { LIVE_SCREENS } from "./live-screens";
 import {
   SCREENS,
   casesFor,
@@ -213,5 +214,28 @@ describe("no preview freezes its own ceremony", () => {
       .filter((screen) => (screen.room.game?.timerStartedAt ?? null) !== null)
       .map((screen) => `${screen.id} "${screen.label}" freezes its ceremony at elapsed 0`);
     expect(frozen).toEqual([]);
+  });
+});
+
+describe("the live screens", () => {
+  it("are each made from a TV preview that exists", () => {
+    const labels = new Set(
+      gameScreens.filter((each) => each.surface === "host").map((each) => `${each.gameId}: ${each.label}`),
+    );
+    const orphans = LIVE_SCREENS.map((spec) => `${spec.gameId}: ${spec.from}`).filter((from) => !labels.has(from));
+    expect(orphans).toEqual([]);
+  });
+
+  it("are each made from a phase that takes reactions", () => {
+    const open = new Set(
+      gameScreens.filter((each) => each.room.game?.canReact === true).map((each) => `${each.gameId}: ${each.label}`),
+    );
+    const closed = LIVE_SCREENS.map((spec) => `${spec.gameId}: ${spec.from}`).filter((from) => !open.has(from));
+    expect(closed).toEqual([]);
+  });
+
+  it("cover a joiner's screen in every game", () => {
+    const covered = new Set(LIVE_SCREENS.filter((spec) => spec.surface === "phone").map((spec) => spec.gameId));
+    expect(covered).toEqual(new Set(gameScreens.map((each) => each.gameId)));
   });
 });

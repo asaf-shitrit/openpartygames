@@ -1,6 +1,7 @@
 // Pure helpers for Most Likely To: vote tallying, outcome, scoring.
 import type { PlayerId } from "@opg/protocol";
-import { MIN_VOTES_FOR_PICK, POINTS_PER_MATCH, type MltOutcome } from "./state";
+import { roundMultiplier } from "@opg/sdk";
+import { FINAL_ROUNDS, MIN_VOTES_FOR_PICK, POINTS_PER_MATCH, type MltOutcome, type MltState } from "./state";
 
 /** targetId -> voterIds, voters in roster order. Only targets with a vote appear. */
 export function tallyVotes(
@@ -76,14 +77,20 @@ export function matchedVoters(
   });
 }
 
-/** POINTS_PER_MATCH for every matched voter, 0 for everyone else in the roster. */
+/** What the round being played multiplies its awards by: 2 in the last FINAL_ROUNDS. */
+export function currentMultiplier(state: MltState): number {
+  return roundMultiplier({ number: state.roundIndex + 1, count: state.prompts.length }, FINAL_ROUNDS);
+}
+
+/** POINTS_PER_MATCH, times the round's multiplier, for every matched voter; 0 for everyone else. */
 export function roundPoints(
   playerIds: readonly PlayerId[],
   matchedIds: readonly PlayerId[],
+  multiplier = 1,
 ) {
   const matched = new Set(matchedIds);
   const points: Record<PlayerId, number> = {};
-  for (const id of playerIds) points[id] = matched.has(id) ? POINTS_PER_MATCH : 0;
+  for (const id of playerIds) points[id] = matched.has(id) ? POINTS_PER_MATCH * multiplier : 0;
   return points;
 }
 

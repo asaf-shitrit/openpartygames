@@ -50,6 +50,14 @@ describe("PhoneLobby", () => {
     expect(screen.getByText("Sam")).toBeTruthy();
   });
 
+  it("puts the picked game above your own card when there is no TV to show it", () => {
+    setup({ sharedScreen: false }, { onChangeAvatar: () => undefined });
+    const picked = screen.getByText("Priya picked");
+    const mine = screen.getByRole("button", { name: "Change doodle" });
+    expect(picked.compareDocumentPosition(mine)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByText("Room BKTZ")).toBeTruthy();
+  });
+
   it("marks a dead phone away and leaves it out of the count", () => {
     setup({
       players: [ME, SAM, makePlayer({ id: "p3", name: "Lee", connected: false })],

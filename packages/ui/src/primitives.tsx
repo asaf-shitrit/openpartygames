@@ -1,6 +1,8 @@
 // Core Doodle Notebook surfaces and controls.
 import type { CSSProperties, InputHTMLAttributes, ReactNode } from "react";
 import { useEffect, useId, useRef } from "react";
+import { ONE_LINE, useHighlightLines } from "./highlight-lines";
+import type { HighlightLine } from "./highlight-lines";
 
 export type CardVariant = "L" | "M" | "Malt";
 
@@ -79,22 +81,27 @@ export function StickyNote({
 export interface LinedCardProps {
   children: ReactNode;
   tilt?: number;
-  /** Space between the blue rules, and from the edge to the red margin. 38 on phones, 64 on the TV. */
+  /** Space between the blue rules, and from the edge to the red margin: 38 on phones, more on the TV. */
   ruleGap?: number;
   style?: CSSProperties;
   className?: string;
 }
 
-/** Hands the rule spacing to `.opg-lined`, which paints the rules. */
+const PHONE_RULE_GAP = 38;
+
+/** Hands the rule spacing to `.opg-lined`, which paints the rules. The TV's margin line is thicker. */
 function ruleGapStyle(gap: number) {
-  return { "--opg-rule-gap": `${gap}px` };
+  return {
+    "--opg-rule-gap": `${gap}px`,
+    "--opg-rule-margin-width": gap > PHONE_RULE_GAP ? "4px" : "2px",
+  };
 }
 
 /** Lined index card: a red margin line, and blue rules at the same spacing. */
 export function LinedCard({
   children,
   tilt = 1,
-  ruleGap = 38,
+  ruleGap = PHONE_RULE_GAP,
   style,
   className,
 }: LinedCardProps) {
@@ -166,15 +173,38 @@ export interface HighlightProps {
   className?: string;
 }
 
-/** Highlighter swipe behind a key word. */
+/** One swipe of the pen: along `line`, or across the whole box. */
+function Swipe({ color, line }: { color: string; line?: HighlightLine }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        position: "absolute",
+        left: 0,
+        right: line ? undefined : 0,
+        ...ONE_LINE,
+        ...line,
+        background: color,
+        borderRadius: 8,
+        transform: "rotate(-2deg)",
+      }}
+    />
+  );
+}
+
+/** Highlighter swipe behind a key word; words that wrap get a swipe per line. */
 export function Highlight({
   children,
-  color,
+  color = "var(--opg-highlight)",
   style,
   className,
 }: HighlightProps) {
+  const outer = useRef<HTMLSpanElement>(null);
+  const text = useRef<HTMLSpanElement>(null);
+  const lines = useHighlightLines(outer, text);
   return (
     <span
+      ref={outer}
       className={className}
       style={{
         position: "relative",
@@ -184,20 +214,12 @@ export function Highlight({
         ...style,
       }}
     >
-      <span
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: "44%",
-          height: "50%",
-          background: color ?? "var(--opg-highlight)",
-          borderRadius: 8,
-          transform: "rotate(-2deg)",
-        }}
-      />
-      <span style={{ position: "relative", display: "inline-block" }}>
+      {lines.length === 0 ? (
+        <Swipe color={color} />
+      ) : (
+        lines.map((line) => <Swipe key={line.top} color={color} line={line} />)
+      )}
+      <span ref={text} style={{ position: "relative", display: "inline-block" }}>
         {children}
       </span>
     </span>
@@ -253,6 +275,8 @@ export function Marker({
 
 export interface StampProps {
   children: ReactNode;
+  /** Makes it a real heading, for a screen whose stamp is its title. See `MarkerProps.level`. */
+  level?: HeadingLevel;
   size?: number;
   color?: string;
   tilt?: number;
@@ -262,16 +286,19 @@ export interface StampProps {
 /** Marker stamp, e.g. REAL / NAH / IMPOSTER! / VIP / Picked. */
 export function Stamp({
   children,
+  level,
   size = 38,
   color,
   tilt = -6,
   style,
 }: StampProps) {
   const c = color ?? "var(--opg-marker)";
+  const Tag = level === undefined ? "div" : HEADING_TAGS[level];
   return (
-    <div
+    <Tag
       className="opg-marker"
       style={{
+        margin: 0,
         display: "inline-flex",
         alignItems: "center",
         gap: 8,
@@ -286,7 +313,7 @@ export function Stamp({
       }}
     >
       {children}
-    </div>
+    </Tag>
   );
 }
 
@@ -559,6 +586,10 @@ export interface TextInputProps {
   disabled?: boolean;
   hint?: string;
   error?: string;
+  /** Replaces the default small-caps look of the label, e.g. for a marker heading. */
+  labelStyle?: CSSProperties;
+  /** "lg" is the one answer a whole screen is about. */
+  size?: "md" | "lg";
   style?: CSSProperties;
 }
 
@@ -574,12 +605,20 @@ const INPUT_STYLE: CSSProperties = {
   color: "var(--opg-ink)",
 };
 
+const LARGE_INPUT_STYLE: CSSProperties = {
+  ...INPUT_STYLE,
+  minHeight: 68,
+  fontSize: 26,
+};
+
 function FieldLabel({
   htmlFor,
   children,
+  style,
 }: {
   htmlFor: string;
   children: ReactNode;
+  style?: CSSProperties;
 }) {
   return (
     <label
@@ -590,6 +629,7 @@ function FieldLabel({
         letterSpacing: "0.12em",
         textTransform: "uppercase",
         color: "var(--opg-ink-secondary)",
+        ...style,
       }}
     >
       {children}
@@ -632,6 +672,8 @@ export function TextInput({
   disabled,
   hint,
   error,
+  labelStyle,
+  size = "md",
   style,
 }: TextInputProps) {
   const autoId = useId();
@@ -650,7 +692,11 @@ export function TextInput({
         ...style,
       }}
     >
-      {label ? <FieldLabel htmlFor={inputId}>{label}</FieldLabel> : null}
+      {label ? (
+        <FieldLabel htmlFor={inputId} style={labelStyle}>
+          {label}
+        </FieldLabel>
+      ) : null}
       <input
         ref={inputRef}
         id={inputId}
@@ -663,7 +709,7 @@ export function TextInput({
         maxLength={maxLength}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        style={INPUT_STYLE}
+        style={size === "lg" ? LARGE_INPUT_STYLE : INPUT_STYLE}
       />
       <FieldMessage error={error} hint={hint} />
     </div>

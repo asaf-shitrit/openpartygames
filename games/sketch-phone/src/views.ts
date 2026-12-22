@@ -10,9 +10,11 @@ import {
   favouriteOf,
   inputOf,
   myLinkOf,
+  nextAuthorOf,
   playableChains,
   revealedLinks,
   voteCountsOf,
+  votersOn,
   votesOn,
 } from "./rules";
 import type {
@@ -80,6 +82,11 @@ function favouriteIdOf(state: SketchState, chain: number | null): string | null 
   return favouriteOf(state, chain);
 }
 
+function favouriteVoterIdsOf(state: SketchState, chain: number | null): PlayerId[] {
+  const favourite = favouriteIdOf(state, chain);
+  return favourite === null ? [] : votersOn(state, favourite);
+}
+
 function votedIdsOf(state: SketchState): PlayerId[] {
   return state.phase === "vote" ? Object.keys(state.votes) : [];
 }
@@ -107,6 +114,7 @@ export function buildHostView(state: SketchState): SketchHostView {
     votedIds: votedIdsOf(state),
     voteCounts: countsOf(state, chain),
     favouriteId: favouriteIdOf(state, chain),
+    favouriteVoterIds: favouriteVoterIdsOf(state, chain),
   };
 }
 
@@ -151,6 +159,16 @@ function wordsOf(link: ChainLink | null): string | null {
   return link.text;
 }
 
+/** A player's own finished drawing. Not while they draw: that would echo it back on every stroke. */
+function myDoodleOf(link: ChainLink | null) {
+  if (link === null || !link.done || link.doodle.s.length === 0) return null;
+  return link.doodle;
+}
+
+function sentToOf(state: SketchState, link: ChainLink | null): PlayerId | null {
+  return link === null ? null : nextAuthorOf(state, link);
+}
+
 function strokeCountOf(link: ChainLink | null): number {
   return link === null ? 0 : link.doodle.s.length;
 }
@@ -183,6 +201,9 @@ export function buildPlayerView(state: SketchState, playerId: PlayerId): SketchP
     phase: state.phase,
     gameStartedAt: state.startedAt,
     playerCount: state.playerIds.length,
+    playerIds: [...state.playerIds],
+    doneIds: doneIds(state),
+    votedIds: votedIdsOf(state),
     // Rounds are numbered from the seed, which is round 1 (design/*SketchPhoneDraw: "Round 4 of
     // 7" at seven players), and the deal decides how many there are: a kick cannot shrink the
     // count the way a live-roster length did, nor hide a link the room already played.
@@ -195,6 +216,8 @@ export function buildPlayerView(state: SketchState, playerId: PlayerId): SketchP
     myKind: myLink === null ? null : myLink.kind,
     myWords: wordsOf(myLink),
     myDone: doneOf(myLink),
+    myDoodle: myDoodleOf(myLink),
+    sentToId: sentToOf(state, myLink),
     input: inputViewOf(state, myLink),
     myStrokeCount: strokeCountOf(myLink),
     chainNumber: chainNumber(state, chain),
@@ -208,6 +231,7 @@ export function buildPlayerView(state: SketchState, playerId: PlayerId): SketchP
     votedCount: Object.keys(state.votes).length,
     voteCounts: countsOf(state, chain),
     favouriteId: favouriteIdOf(state, chain),
+    favouriteVoterIds: favouriteVoterIdsOf(state, chain),
     myLinkVotes: myLinkVotes(state, playerId, chain),
     myChainPoints: chainPointsOf(state, playerId),
     totals: { ...state.scores },

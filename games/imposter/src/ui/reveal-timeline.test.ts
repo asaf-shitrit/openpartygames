@@ -160,19 +160,19 @@ describe("revealRole", () => {
 
 describe("personalReveal", () => {
   it("writes the caught rows", () => {
-    expect(personalReveal(en, true, "imposter", "Priya")).toEqual({
+    expect(personalReveal(en, { caught: true }, "imposter", "Priya")).toEqual({
       headline: "You got caught!",
       sub: "Get ready to guess the crew's word.",
       haptic: "caught",
       celebrate: false,
     });
-    expect(personalReveal(en, true, "spotter", "Priya")).toEqual({
+    expect(personalReveal(en, { caught: true }, "spotter", "Priya")).toEqual({
       headline: "You spotted Priya!",
       sub: "+500 if they miss the word, +250 if they get it.",
       haptic: "good",
       celebrate: true,
     });
-    expect(personalReveal(en, true, "crew", "Priya")).toEqual({
+    expect(personalReveal(en, { caught: true }, "crew", "Priya")).toEqual({
       headline: "Priya was the imposter",
       sub: "Get ready for their last chance.",
       haptic: "soft",
@@ -181,19 +181,19 @@ describe("personalReveal", () => {
   });
 
   it("writes the escaped rows", () => {
-    expect(personalReveal(en, false, "imposter", "Priya")).toEqual({
+    expect(personalReveal(en, { caught: false }, "imposter", "Priya")).toEqual({
       headline: "You slipped away!",
       sub: "+1,000 for you.",
       haptic: "good",
       celebrate: true,
     });
-    expect(personalReveal(en, false, "spotter", "Priya")).toEqual({
+    expect(personalReveal(en, { caught: false }, "spotter", "Priya")).toEqual({
       headline: "You were right about Priya!",
       sub: "Not enough votes to catch them.",
       haptic: "soft",
       celebrate: false,
     });
-    expect(personalReveal(en, false, "crew", "Priya")).toEqual({
+    expect(personalReveal(en, { caught: false }, "crew", "Priya")).toEqual({
       headline: "Priya got away",
       sub: "The imposter keeps the points.",
       haptic: "soft",

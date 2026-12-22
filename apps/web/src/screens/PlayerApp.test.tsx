@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ActiveGameView } from "@opg/protocol";
 import { LocaleProvider } from "@opg/i18n";
 import { lastSocket, resetFakeSockets } from "./fixtures/socket";
 import type { FakeWebSocket } from "./fixtures/socket";
@@ -316,6 +317,7 @@ describe("PlayerApp", () => {
             id: "imposter",
             view: {},
             stage: null,
+            canReact: false,
             deadline: null,
             timerStartedAt: null,
           },
@@ -609,6 +611,58 @@ describe("PlayerApp", () => {
     expect(socket.sent).toContain(JSON.stringify({ t: "end-game" }));
   });
 
+  describe("reactions", () => {
+    /** This phone in a room whose running game is `game`, playing it or waiting for the next. */
+    function openGame(patch: Partial<ActiveGameView>, waitingForNextGame = false, sharedScreen = true) {
+      sessionStorage.setItem("opg:avatarPicked:BKTZ:p1", "1");
+      render(
+        <LocaleProvider>
+          <PlayerApp code="BKTZ" />
+        </LocaleProvider>,
+      );
+      const socket = joinPlayer();
+      const preview = realOrNahPreviews.find((each) => each.label === "Phone: Dov writing");
+      const game = { id: "real-or-nah", view: preview?.view, stage: null, canReact: true, deadline: null, timerStartedAt: null };
+      act(() =>
+        socket.receive({
+          t: "state",
+          view: makePlayerView({
+            phase: "in-game",
+            sharedScreen,
+            players: [makePlayer({ id: "p1", waitingForNextGame })],
+            game: { ...game, ...patch },
+          }),
+        }),
+      );
+      return socket;
+    }
+
+    it("sends the one that was tapped", async () => {
+      const socket = openGame({});
+      await userEvent.setup().click(screen.getByRole("button", { name: "Clap" }));
+      expect(socket.sent).toContain(JSON.stringify({ t: "react", reaction: "clap" }));
+    });
+
+    it("are not offered when the game is not open to them", () => {
+      openGame({ canReact: false });
+      expect(screen.queryByRole("button", { name: "Clap" })).toBeNull();
+    });
+
+    it("are offered to someone who joined mid-game", async () => {
+      const socket = openGame({ view: null }, true);
+      expect(screen.getByText("You're in, Priya!")).toBeTruthy();
+      await userEvent.setup().click(screen.getByRole("button", { name: "Sus" }));
+      expect(socket.sent).toContain(JSON.stringify({ t: "react", reaction: "sus" }));
+    });
+
+    it("land on the matching button of a phone that draws the stage", () => {
+      const socket = openGame({ view: null }, true, false);
+      act(() => socket.receive({ t: "reaction", playerId: "p1", reaction: "whoa" }));
+      const stamp = screen.getByTestId("reaction-stamp");
+      expect(screen.getByRole("button", { name: "Whoa" }).contains(stamp)).toBe(true);
+    });
+  });
+
   it("waits when the room's game has no screen here", () => {
     sessionStorage.setItem("opg:avatarPicked:BKTZ:p1", "1");
     render(
@@ -626,6 +680,7 @@ describe("PlayerApp", () => {
             id: "no-such-game",
             view: {},
             stage: null,
+            canReact: false,
             deadline: null,
             timerStartedAt: null,
           },
@@ -652,6 +707,7 @@ describe("PlayerApp", () => {
             id: "imposter",
             view: null,
             stage: null,
+            canReact: false,
             deadline: null,
             timerStartedAt: null,
           },

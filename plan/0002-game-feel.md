@@ -163,7 +163,7 @@ Pure logic lives in helpers with complexity ≤ 4. The shells that touch DOM, au
 | `good` [60,40,60,40,140] | Personal success |
 | `soft` [120] | Personal miss |
 | `caught` [140,60,260] | You were caught |
-| `award` [80,50,80] | You got an award |
+| `award` [80,50,80] | You got an award, or a doubled final round starts |
 | `crown` [70,40,70,40,70,40,320] | You won the crown |
 
 ## Moments (storyboards)
@@ -247,6 +247,7 @@ what a no-TV phone shows for it. Built by reading the code, not by re-deriving t
 | `scratch` | One per tally mark landing, both games' reveal (`reveal-timeline.ts` `scratchOrder`/`spacedBeats`) | `TallyScratch` draws each mark in with an `opg-draw` stroke (`packages/ui/src/fx/TallyScratch.tsx:57-64`, used at `games/imposter/src/ui/stage/Reveal.tsx:167,210` and `games/most-likely-to/src/ui/stage/Reveal.tsx:176`) | Fine — the cue and the mark are the same event. |
 | `drumroll` | Reveal "suspense" beat, both games (`reveal-timeline.ts:72` / `:78`); Imposter result "drum" beat, caught path only (`result-timeline.ts:64`) | Reveal: `Suspense` ring + heartbeat dots (`games/imposter/src/ui/stage/Reveal.tsx:221-230`, `games/most-likely-to/src/ui/stage/Reveal.tsx:264-272`). Result "drum" beat: **had none** — fixed in this pass, see below. | Reveal: fine (built in an earlier slice). Result: was a hole; closed. |
 | `slam` | Reveal verdict, caught outcome (`reveal-timeline.ts` `verdictCue`); MLT verdict, "picked" outcome; Imposter result verdict, correct guess (`result-timeline.ts` `verdictCue`) | Reveal: `SlamStamp` (`stage/Reveal.tsx:216`, `stage/Reveal.tsx:130` in MLT). Result: a static `VerdictChip` shown from mount, **not gated to the verdict beat at all** — fixed in this pass. | Reveal: fine. Result: was a hole (the outcome was spoiled at t=0, before the guess even finished flipping in); closed. |
+| `slam` (final round) | A doubled round starts: `TvHeader`, every scored game (`packages/ui/src/final-round.tsx`) | The "2× Final Round!" badge appears in `PhoneStrip` with an `award` buzz and its pulse, then stays for the whole round | Fine. |
 | `buzzer` | Reveal verdict, wrong accusation; Imposter result verdict, incorrect guess | Same `SlamStamp`/`VerdictChip` paths as `slam` — the stamp text differs ("Not the imposter" / "Nope"), never colour alone | Same verdict as `slam`. |
 | `boing` | Reveal verdict, tie/no-votes outcomes, both games | `centerCaption` text ("It's a tie!" / "No votes?!", `stage/Reveal.tsx:98-103`) | Fine — text-only, already the pattern for an outcome with no target row to stamp. |
 | `marker` | Reveal unmask beat, caught outcome (`reveal-timeline.ts:78`); Imposter result "word" beat, caught path (`result-timeline.ts:74`) | Unmask: second `SlamStamp` on the imposter's row (`stage/Reveal.tsx:128`). Word: the crew word in a `Highlight`/`Marker` (`stage/Result.tsx:83-95`), gated on `stage.wordReached` | Fine. |
