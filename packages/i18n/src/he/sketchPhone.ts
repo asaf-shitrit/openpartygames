@@ -37,7 +37,7 @@ export const sketchPhone = {
     other: "מחכים לעוד {count}",
   },
   nextUpDrawing: "הבא בתור: ציור לתאר",
-  nextUpWords: "הבא בתור: מילים לכתוב",
+  nextUpWords: "הבא בתור: מילים לצייר",
   nextUpReplay: "הבא בתור: צפייה בשרשראות",
   yourChainOnTv: "השרשרת שלכם על המסך",
   yourChainHint: "ספרו לכולם עליה. הקישו על הבא כדי להראות כל חוליה.",

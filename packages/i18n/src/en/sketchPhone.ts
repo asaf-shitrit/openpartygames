@@ -37,7 +37,7 @@ export const sketchPhone = {
     other: "Waiting for {count} more",
   },
   nextUpDrawing: "Next up: a drawing to describe",
-  nextUpWords: "Next up: words to write",
+  nextUpWords: "Next up: words to draw",
   nextUpReplay: "Next up: watch the chains back",
   yourChainOnTv: "Your chain is on the TV",
   yourChainHint: "Talk everyone through it. Tap Next to show each link.",
