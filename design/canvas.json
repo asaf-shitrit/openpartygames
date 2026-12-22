@@ -699,7 +699,7 @@
       "y": 0,
       "w": 1920,
       "h": 1080,
-      "screen": { "game": "sketch-phone", "label": "Host: write" }
+      "screen": { "game": "sketch-phone", "label": "Host: write, five done" }
     },
     {
       "file": "TVSketchPhoneRound.dc.html",
@@ -709,7 +709,7 @@
       "y": 0,
       "w": 1920,
       "h": 1080,
-      "screen": { "game": "sketch-phone", "label": "Host: passing round" }
+      "screen": { "game": "sketch-phone", "label": "Host: round 4, five done" }
     },
     {
       "file": "TVSketchPhoneReplay.dc.html",
@@ -729,7 +729,7 @@
       "y": 0,
       "w": 1920,
       "h": 1080,
-      "screen": { "game": "sketch-phone", "label": "Host: vote" }
+      "screen": { "game": "sketch-phone", "label": "Host: vote, five voted" }
     },
     {
       "file": "TVSketchPhoneFavourite.dc.html",
@@ -759,7 +759,7 @@
       "y": 1300,
       "w": 390,
       "h": 844,
-      "screen": { "game": "sketch-phone", "label": "Phone: Maya writing" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Maya writing, words typed" }
     },
     {
       "file": "PhoneSketchPhoneDraw.dc.html",
@@ -769,7 +769,7 @@
       "y": 1300,
       "w": 390,
       "h": 844,
-      "screen": { "game": "sketch-phone", "label": "Phone: Sam drawing" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Sam drawing round 4" }
     },
     {
       "file": "PhoneSketchPhoneDescribe.dc.html",
@@ -779,7 +779,7 @@
       "y": 1300,
       "w": 390,
       "h": 844,
-      "screen": { "game": "sketch-phone", "label": "Phone: Noa describing" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Noa describing round 5, words typed" }
     },
     {
       "file": "PhoneSketchPhoneSent.dc.html",
@@ -789,7 +789,7 @@
       "y": 1300,
       "w": 390,
       "h": 844,
-      "screen": { "game": "sketch-phone", "label": "Phone: Maya sent" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Maya sent round 4" }
     },
     {
       "file": "PhoneSketchPhoneTimesUp.dc.html",
@@ -799,7 +799,7 @@
       "y": 1300,
       "w": 390,
       "h": 844,
-      "screen": { "game": "sketch-phone", "label": "Phone: Maya sent" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Maya ran out of time drawing" }
     },
     {
       "file": "PhoneSketchPhonePresent.dc.html",
@@ -819,7 +819,7 @@
       "y": 1300,
       "w": 390,
       "h": 1240,
-      "screen": { "game": "sketch-phone", "label": "Phone: Sam voting" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Sam voting, Leo's drawing picked" }
     },
     {
       "file": "PhoneNoTvSketchPhoneDraw.dc.html",
@@ -829,7 +829,7 @@
       "y": 2740,
       "w": 390,
       "h": 844,
-      "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Sam drawing" }
+      "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Sam drawing round 4" }
     },
     {
       "file": "PhoneNoTvSketchPhoneReplay.dc.html",
@@ -859,7 +859,7 @@
       "y": 2740,
       "w": 390,
       "h": 1240,
-      "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Sam voting" }
+      "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Sam voting, Leo's drawing picked" }
     },
     {
       "file": "PhoneNoTvSketchPhoneFavourite.dc.html",
@@ -869,7 +869,7 @@
       "y": 2740,
       "w": 390,
       "h": 844,
-      "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Priya favourite" }
+      "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Noa favourite" }
     },
     {
       "file": "PhoneSketchPhoneWriteHe.dc.html",
@@ -879,7 +879,7 @@
       "y": 4180,
       "w": 390,
       "h": 844,
-      "screen": { "game": "sketch-phone", "label": "Phone: Maya writing" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Maya writing, words typed" }
     },
     {
       "file": "PhoneSketchPhoneDrawHe.dc.html",
@@ -889,7 +889,7 @@
       "y": 4180,
       "w": 390,
       "h": 844,
-      "screen": { "game": "sketch-phone", "label": "Phone: Sam drawing" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Sam drawing round 4" }
     },
     {
       "file": "PhoneSketchPhoneDescribeHe.dc.html",
@@ -909,7 +909,7 @@
       "y": 4180,
       "w": 390,
       "h": 844,
-      "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Priya presenting" }
+      "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Sam watching" }
     },
     {
       "file": "PhoneSketchPhoneVoteHe.dc.html",
@@ -919,7 +919,7 @@
       "y": 4180,
       "w": 390,
       "h": 1240,
-      "screen": { "game": "sketch-phone", "label": "Phone: Sam voting" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Sam voting, Leo's drawing picked" }
     },
     {
       "file": "PhoneSketchPhoneDraw360.dc.html",
@@ -929,7 +929,7 @@
       "y": 5620,
       "w": 360,
       "h": 780,
-      "screen": { "game": "sketch-phone", "label": "Phone: Sam drawing" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Sam drawing the longest words" }
     },
     {
       "file": "PhoneSketchPhoneDrawHe360.dc.html",
@@ -939,7 +939,7 @@
       "y": 5620,
       "w": 360,
       "h": 780,
-      "screen": { "game": "sketch-phone", "label": "Phone: Sam drawing" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Sam drawing the longest words" }
     },
     {
       "file": "PhoneNoTvSketchPhoneReplay360.dc.html",
@@ -959,7 +959,7 @@
       "y": 5620,
       "w": 360,
       "h": 780,
-      "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Priya presenting" }
+      "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Sam watching" }
     },
     {
       "file": "PhoneSketchPhoneDraw430.dc.html",
@@ -969,7 +969,7 @@
       "y": 5620,
       "w": 430,
       "h": 932,
-      "screen": { "game": "sketch-phone", "label": "Phone: Sam drawing" }
+      "screen": { "game": "sketch-phone", "label": "Phone: Sam drawing round 4" }
     },
     {
       "file": "PhoneNoTvSketchPhoneReplay430.dc.html",

@@ -155,6 +155,13 @@
   display: none;
 }
 
+/* The pad's way out for someone who can't draw: a row of its own, above the pens on a short
+   phone, where Undo, Clear and the main action are one row, and under Undo and Clear otherwise. */
+.opg-pad-way-out {
+  flex: 1 1 100%;
+  order: 0;
+}
+
 @media (min-height: 760px) {
   .opg-pad-tool {
     flex: 1 1 calc(50% - 6px);
@@ -162,6 +169,10 @@
 
   .opg-pad-tool-icon {
     display: inline-flex;
+  }
+
+  .opg-pad-way-out {
+    order: 4;
   }
 }
 
