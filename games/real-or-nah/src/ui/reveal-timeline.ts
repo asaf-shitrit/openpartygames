@@ -8,7 +8,7 @@ import { format, joinNamesAnd } from "@opg/i18n";
 import { placeFor } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { RevealSegment } from "../reveal-plan";
-import type { RonReveal } from "../types";
+import { POINTS_TRUTH, type RonReveal } from "../types";
 
 /** A card lands this long after the TV beat it follows. */
 export const CARD_FOLLOW_MS = 200;
@@ -218,6 +218,8 @@ export interface PersonalRevealInput {
   /** This player's rank (1-based) once standings are counted. */
   standingsOrdinal: number;
   myPointsThisFact: number;
+  /** What this fact multiplied its awards by. Default 1. */
+  pointsMultiplier?: number;
 }
 
 function beatAtMs(beats: readonly Beat[], id: string): number {
@@ -318,7 +320,9 @@ function truthCard(
       id: "truth-found",
       atMs,
       headline: p.truthFoundHeadline,
-      sub: format(p.truthFoundSub, { points: "1,000" }),
+      sub: format(p.truthFoundSub, {
+        points: (POINTS_TRUTH * (input.pointsMultiplier ?? 1)).toLocaleString("en-US"),
+      }),
       haptic: "good",
       celebrate: true,
     };

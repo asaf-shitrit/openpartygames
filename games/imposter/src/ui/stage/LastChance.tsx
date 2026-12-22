@@ -96,7 +96,7 @@ export function StageLastChance({
       >
         {format(t.imposter.lastChance.stageDesc, {
           name: imposter,
-          points: money(POINTS_LAST_CHANCE_STEAL),
+          points: money(POINTS_LAST_CHANCE_STEAL * (view.pointsMultiplier ?? 1)),
         })}
       </div>
     </Card>

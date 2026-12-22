@@ -1,6 +1,6 @@
 import { z, type ZodType } from "zod";
 // Real or Nah: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { answersMatch, normalizeAnswer, pullInDeadline, restoreDeadline } from "@opg/sdk";
+import { answersMatch, normalizeAnswer, pullInDeadline, restoreDeadline, roundMultiplier } from "@opg/sdk";
 import type {
   Fact,
   FactContent,
@@ -175,10 +175,16 @@ function buildOptions(state: RonState, ctx: Ctx): RonOption[] {
   return options;
 }
 
+/** What the fact being played multiplies its awards by: 2 on the last one. */
+function currentMultiplier(state: RonState): number {
+  return roundMultiplier({ number: state.factIndex + 1, count: state.facts.length });
+}
+
 function fooledLie(
   option: RonOption,
   votes: Record<PlayerId, string>,
   playerIds: readonly PlayerId[],
+  multiplier: number,
 ): RonFooledLie {
   const fooledIds = playerIds.filter((id) => votes[id] === option.id);
   return {
@@ -186,7 +192,7 @@ function fooledLie(
     text: option.text,
     authorId: option.authorId,
     fooledIds,
-    points: fooledIds.length * POINTS_PER_FOOL,
+    points: fooledIds.length * POINTS_PER_FOOL * multiplier,
   };
 }
 
@@ -211,30 +217,29 @@ function revealedLies(
   options: readonly RonOption[],
   votes: Record<PlayerId, string>,
   playerIds: readonly PlayerId[],
+  multiplier: number,
 ): RonFooledLie[] {
   const lies: RonFooledLie[] = [];
   for (const option of options) {
     if (option.isTruth) continue;
-    const lie = fooledLie(option, votes, playerIds);
+    const lie = fooledLie(option, votes, playerIds, multiplier);
     const decoyFooled = option.isDecoy === true && lie.fooledIds.length > 0;
     if (lie.authorId !== null || decoyFooled) lies.push(lie);
   }
   return lies;
 }
 
-function computeReveal(
-  options: readonly RonOption[],
-  votes: Record<PlayerId, string>,
-  playerIds: readonly PlayerId[],
-  fact: Fact | undefined,
-): RonReveal {
+function computeReveal(state: RonState, multiplier: number): RonReveal {
+  const { votes, playerIds } = state;
+  const options = state.options ?? [];
+  const fact = state.facts[state.factIndex];
   const truthId = truthOptionId(options);
   return {
     truthOptionId: truthId,
     answer: revealAnswer(fact),
     source: revealSource(fact),
     foundByIds: playerIds.filter((id) => votes[id] === truthId),
-    lies: revealedLies(options, votes, playerIds),
+    lies: revealedLies(options, votes, playerIds, multiplier),
   };
 }
 
@@ -252,8 +257,9 @@ function startVote(state: RonState, ctx: Ctx): RonState {
 function addTruthPoints(
   points: Record<PlayerId, number>,
   foundByIds: readonly PlayerId[],
+  multiplier: number,
 ): void {
-  for (const id of foundByIds) points[id] = (points[id] ?? 0) + POINTS_TRUTH;
+  for (const id of foundByIds) points[id] = (points[id] ?? 0) + POINTS_TRUTH * multiplier;
 }
 
 function addLiePoints(
@@ -267,10 +273,10 @@ function addLiePoints(
   }
 }
 
-function factPoints(reveal: RonReveal, playerIds: readonly PlayerId[]) {
+function factPoints(reveal: RonReveal, playerIds: readonly PlayerId[], multiplier: number) {
   const points: Record<PlayerId, number> = {};
   for (const id of playerIds) points[id] = 0;
-  addTruthPoints(points, reveal.foundByIds);
+  addTruthPoints(points, reveal.foundByIds, multiplier);
   addLiePoints(points, reveal.lies);
   return points;
 }
@@ -286,22 +292,19 @@ function addPoints(
 }
 
 function startReveal(state: RonState, ctx: Ctx): RonState {
-  const computed = computeReveal(
-    state.options ?? [],
-    state.votes,
-    state.playerIds,
-    state.facts[state.factIndex],
-  );
+  const pointsMultiplier = currentMultiplier(state);
+  const computed = computeReveal(state, pointsMultiplier);
   // Freeze the plan input now: a later kick recomputes `lies`/`foundByIds`, but the
   // timeline (segment order, duration, and deadline) must not move underneath it.
   const planLies = planLiesOf(computed);
   const reveal: RonReveal = { ...computed, planLies };
-  const pointsThisFact = factPoints(reveal, state.playerIds);
+  const pointsThisFact = factPoints(reveal, state.playerIds, pointsMultiplier);
   return {
     ...state,
     phase: "reveal",
     reveal,
     pointsThisFact,
+    pointsMultiplier,
     scores: addPoints(state.scores, pointsThisFact),
     deadline: ctx.now + revealDurationMs({ lies: planLies }),
   };
@@ -637,12 +640,18 @@ function optionsVisible(state: RonState): boolean {
   return state.phase !== "write";
 }
 
-/** The prompt plus which fact of how many, shared by both views. */
+/** What a reveal paid is settled when it starts; before that, what the fact is due to pay. */
+function shownMultiplier(state: RonState): number {
+  return state.phase === "reveal" ? (state.pointsMultiplier ?? 1) : currentMultiplier(state);
+}
+
+/** The prompt, which fact of how many and what it pays, shared by both views. */
 function factMeta(state: RonState) {
   const fact = state.facts[state.factIndex];
   return {
     factNumber: Math.min(state.factIndex + 1, state.facts.length),
     factCount: state.facts.length,
+    pointsMultiplier: shownMultiplier(state),
     prompt: fact?.prompt ?? "",
   };
 }

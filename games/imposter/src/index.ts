@@ -8,7 +8,7 @@ import type {
   WordPairContent,
 } from "@opg/sdk";
 import type { PlayerId } from "@opg/protocol";
-import { isCaught, isStealingGuess, scoreWord, tallyVotes } from "./rules";
+import { currentMultiplier, isCaught, isStealingGuess, scoreWord, tallyVotes } from "./rules";
 import {
   IMPOSTER_MAX_PLAYERS,
   IMPOSTER_MIN_PLAYERS,
@@ -243,9 +243,10 @@ function addWordPoints(
   ctx: Ctx,
   word: ImposterWord,
 ): ImposterState {
+  const pointsMultiplier = currentMultiplier(state);
   const points = scoreWord(
     word,
-    { caught: state.caught, guessCorrect: state.guessCorrect },
+    { caught: state.caught, guessCorrect: state.guessCorrect, multiplier: pointsMultiplier },
     state.tally,
     state.playerIds,
   );
@@ -257,6 +258,7 @@ function addWordPoints(
     ...state,
     phase: "result",
     pointsThisWord: points,
+    pointsMultiplier,
     scores: nextScores,
     deadline: ctx.now + resultDurationMs(state.caught),
     history: recordWordHistory(state, word),
@@ -536,6 +538,7 @@ function cancelWord(base: ImposterState, ctx: Ctx): ImposterState {
     guess: null,
     guessCorrect: null,
     pointsThisWord: zero,
+    pointsMultiplier: 1,
     deadline: ctx.now + resultDurationMs(null),
   };
 }

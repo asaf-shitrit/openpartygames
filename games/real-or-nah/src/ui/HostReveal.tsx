@@ -248,10 +248,12 @@ function FinderNames({
 
 function FindersRow({
   reveal,
+  multiplier,
   players,
   t,
 }: {
   reveal: RonReveal;
+  multiplier: number;
   players: PlayerSummary[];
   t: Dictionary;
 }) {
@@ -284,7 +286,7 @@ function FindersRow({
       >
         <div style={{ fontSize: 30, fontWeight: 700 }}>{t.realOrNah.foundByLabel}</div>
         <Marker size={30} color="var(--opg-marker)">
-          {format(t.realOrNah.pointsEach, { points: POINTS_TRUTH.toLocaleString("en-US") })}
+          {format(t.realOrNah.pointsEach, { points: (POINTS_TRUTH * multiplier).toLocaleString("en-US") })}
         </Marker>
       </div>
       <FinderNames reveal={reveal} players={players} t={t} />
@@ -334,7 +336,7 @@ function TruthCard({
       />
       {progress.truthShown ? <AnswerLine reveal={reveal} progress={progress} t={t} /> : null}
       {progress.truthFindersShown ? (
-        <FindersRow reveal={reveal} players={players} t={t} />
+        <FindersRow reveal={reveal} multiplier={view.pointsMultiplier ?? 1} players={players} t={t} />
       ) : null}
       {progress.truthStamped ? (
         <div style={{ fontSize: 28, color: "var(--opg-ink-secondary)" }}>

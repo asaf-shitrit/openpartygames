@@ -19,6 +19,7 @@ import {
   useMusic,
   useReducedMotion,
 } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { RonHostView } from "../types";
@@ -53,6 +54,7 @@ export function Host({ view, room, deadline, timerStartedAt, clock }: HostProps)
         gameName={t.realOrNah.title}
         progress={format(t.realOrNah.factOf, { number: view.factNumber, count: view.factCount })}
         roomCode={room.code}
+        finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.factNumber, count: view.factCount })}
       />
       <PhaseEnter phaseKey={`${view.factNumber}:${view.phase}`}>
         <HostBody

@@ -3,6 +3,8 @@ export { Stage, PhoneScreen } from "./layout";
 export { SR_ONLY } from "./sr-only";
 export type { StageProps, PhoneScreenProps } from "./layout";
 export { phoneRoomCode } from "./room-code";
+export { FinalRoundBadge } from "./final-round";
+export type { FinalRoundBadgeProps } from "./final-round";
 export { PINNED_BAR_STYLE, usePinnedBarScrollPadding } from "./pinned-bar";
 
 export {

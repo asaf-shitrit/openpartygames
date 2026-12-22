@@ -1,6 +1,8 @@
 // Fixed 1920x1080 TV stage and the phone column.
-import type { CSSProperties, ReactNode } from "react";
-import { useLayoutEffect, useState } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FinalRoundContext, useFinalRoundStart } from "./final-round";
+import { useBuzz } from "./haptics";
 import { RoomCodeContext } from "./room-code";
 
 export interface StageProps {
@@ -67,12 +69,49 @@ export interface PhoneScreenProps {
    * the rejoin path is on screen at every moment. Omit on a shared screen.
    */
   roomCode?: string;
+  /**
+   * Doubled rounds left, this one included; null in a normal round. Every PhoneStrip inside then
+   * shows the "2× Final Round!" badge, and the phone buzzes as the round starts. Omit it on a
+   * screen that has no rounds.
+   */
+  finalRoundsLeft?: number | null;
+}
+
+interface FinalRoundBuzzProps {
+  roundsLeft: number | null;
+  badgeRef: RefObject<HTMLDivElement | null>;
+}
+
+/** The buzz, with its pulse on the badge, as a doubled round starts. Draws nothing. */
+function FinalRoundBuzz({ roundsLeft, badgeRef }: FinalRoundBuzzProps) {
+  const buzz = useBuzz();
+  useFinalRoundStart(roundsLeft, () => buzz("award", badgeRef.current));
+  return null;
+}
+
+/** What every PhoneStrip on the screen reads: the room code and the final round. */
+function PhoneScreenContext({
+  roomCode,
+  finalRoundsLeft,
+  children,
+}: Pick<PhoneScreenProps, "roomCode" | "finalRoundsLeft" | "children">) {
+  const badgeRef = useRef<HTMLDivElement>(null);
+  const roundsLeft = finalRoundsLeft ?? null;
+  const finalRound = useMemo(() => (roundsLeft === null ? null : { roundsLeft, badgeRef }), [roundsLeft]);
+  return (
+    <RoomCodeContext.Provider value={roomCode}>
+      <FinalRoundContext.Provider value={finalRound}>
+        {finalRoundsLeft === undefined ? null : <FinalRoundBuzz roundsLeft={finalRoundsLeft} badgeRef={badgeRef} />}
+        {children}
+      </FinalRoundContext.Provider>
+    </RoomCodeContext.Provider>
+  );
 }
 
 /** Max-width 480px phone column on the paper grid. */
-export function PhoneScreen({ children, style, fit = false, roomCode }: PhoneScreenProps) {
+export function PhoneScreen({ children, style, fit = false, roomCode, finalRoundsLeft }: PhoneScreenProps) {
   return (
-    <RoomCodeContext.Provider value={roomCode}>
+    <PhoneScreenContext roomCode={roomCode} finalRoundsLeft={finalRoundsLeft}>
       <main
         className="opg-root opg-grid-phone"
         style={{
@@ -101,6 +140,6 @@ export function PhoneScreen({ children, style, fit = false, roomCode }: PhoneScr
       >
         {children}
       </main>
-    </RoomCodeContext.Provider>
+    </PhoneScreenContext>
   );
 }
