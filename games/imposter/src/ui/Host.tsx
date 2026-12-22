@@ -19,6 +19,7 @@ import {
   useMusic,
   useReducedMotion,
 } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { ImposterHostView, ImposterPhase } from "../state";
@@ -853,6 +854,7 @@ export function Host({
           count: view.wordCount,
         })}
         roomCode={room.code}
+        finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.wordNumber, count: view.wordCount })}
       />
       <PhaseEnter phaseKey={`${view.wordNumber}:${view.phase}`}>
         <PhaseBody

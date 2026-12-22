@@ -2,7 +2,7 @@
 // imposter's id before the reveal, and the imposter never sees the crew word
 // before the result.
 import type { PlayerId } from "@opg/protocol";
-import { buildClueOrder } from "./rules";
+import { buildClueOrder, currentMultiplier } from "./rules";
 import type {
   ImposterHostView,
   ImposterPlayerView,
@@ -42,6 +42,11 @@ function hostGuessLength(state: ImposterState): number | null {
 
 function wordNumber(state: ImposterState): number {
   return Math.min(state.wordIndex + 1, state.words.length);
+}
+
+/** What a result paid is settled when it starts; before that, what the word is due to pay. */
+function shownMultiplier(state: ImposterState): number {
+  return state.phase === "result" ? (state.pointsMultiplier ?? 1) : currentMultiplier(state);
 }
 
 function revealedImposterId(word: ImposterWord | null): PlayerId | null {
@@ -91,6 +96,7 @@ export function buildHostView(state: ImposterState): ImposterHostView {
     phase: state.phase,
     wordNumber: wordNumber(state),
     wordCount: state.words.length,
+    pointsMultiplier: shownMultiplier(state),
     playerIds: [...state.playerIds],
     clueOrder: [...state.clueOrder],
     clueLap: clueLap(state),
@@ -181,6 +187,7 @@ export function buildPlayerView(
     phase: state.phase,
     wordNumber: wordNumber(state),
     wordCount: state.words.length,
+    pointsMultiplier: shownMultiplier(state),
     role: ownRole(isImposter),
     word: ownWord(word, isImposter),
     clueOrder: [...state.clueOrder],

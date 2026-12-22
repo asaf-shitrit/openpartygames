@@ -204,6 +204,19 @@
       }
     },
     {
+      "file": "TVImposterFinalRound.dc.html",
+      "title": "TV \u00b7 Imposter \u00b7 Final round result, 2\u00d7 points",
+      "page": "imposter",
+      "x": 12240,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "imposter",
+        "label": "Host: final round, result caught nope"
+      }
+    },
+    {
       "file": "PhoneImposterCrewCard.dc.html",
       "title": "Phone \u00b7 Imposter \u00b7 Crew word",
       "page": "imposter",
@@ -388,6 +401,19 @@
       }
     },
     {
+      "file": "TVRealOrNahFinalRound.dc.html",
+      "title": "TV \u00b7 Real or Nah \u00b7 Final round, 2\u00d7 points",
+      "page": "real-or-nah",
+      "x": 6120,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "real-or-nah",
+        "label": "Host: final round, write"
+      }
+    },
+    {
       "file": "PhoneRealOrNahWrite.dc.html",
       "title": "Phone \u00b7 Real or Nah \u00b7 Write a lie",
       "page": "real-or-nah",
@@ -411,6 +437,32 @@
       "screen": {
         "game": "real-or-nah",
         "label": "Phone: Dov voting"
+      }
+    },
+    {
+      "file": "PhoneRealOrNahFinalRound.dc.html",
+      "title": "Phone \u00b7 Real or Nah \u00b7 Final round, 2\u00d7 points",
+      "page": "real-or-nah",
+      "x": 6120,
+      "y": 1280,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "real-or-nah",
+        "label": "Phone: final round, writing"
+      }
+    },
+    {
+      "file": "PhoneRealOrNahFinalRoundHe.dc.html",
+      "title": "Phone \u00b7 Real or Nah \u00b7 Final round (Hebrew)",
+      "page": "real-or-nah",
+      "x": 6610,
+      "y": 1280,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "real-or-nah",
+        "label": "Phone: final round, writing"
       }
     },
     {
@@ -587,6 +639,19 @@
       "screen": {
         "game": "most-likely-to",
         "label": "Phone (no-TV): Priya reveal settled"
+      }
+    },
+    {
+      "file": "PhoneNoTvMltFinalRounds.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Most Likely To \u00b7 Final rounds, 2\u00d7 points",
+      "page": "no-tv",
+      "x": 2700,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "most-likely-to",
+        "label": "Phone (no-TV): final rounds, vote"
       }
     },
     {
@@ -786,6 +851,19 @@
       "screen": {
         "game": "doodle-bluff",
         "label": "Host: reveal found"
+      }
+    },
+    {
+      "file": "TVDoodleBluffFinalRound.dc.html",
+      "title": "TV \u00b7 Doodle Bluff \u00b7 Final round reveal, 2\u00d7 points",
+      "page": "doodle-bluff",
+      "x": 10200,
+      "y": 1500,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Host: final round, reveal"
       }
     },
     {

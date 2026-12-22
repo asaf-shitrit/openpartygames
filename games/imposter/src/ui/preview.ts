@@ -872,6 +872,36 @@ const stressPhoneVote: ImposterPlayerView = {
   votedCount: 3,
 };
 
+// ---------- Final round ----------
+//
+// The last word pays double, and the badge that says so takes room in every header. The tightest
+// screens again, so the layout suite measures the badge there, and every screen that names a price.
+
+/** Every award doubled, as the rules pay it in a final round. */
+function doubled(points: Record<PlayerId, number>): Record<PlayerId, number> {
+  return Object.fromEntries(Object.entries(points).map(([id, amount]) => [id, amount * 2]));
+}
+
+const FINAL = { wordNumber: 6, wordCount: 6, pointsMultiplier: 2 };
+
+const finalHostLastChance: ImposterHostView = { ...hostLastChance, ...FINAL };
+const finalHostRevealWrong: ImposterHostView = { ...stressHostRevealWrong, ...FINAL };
+const finalHostResultNope: ImposterHostView = {
+  ...hostResultCaughtNope,
+  ...FINAL,
+  pointsThisWord: doubled(POINTS_THIS_WORD),
+};
+const finalStressHostResult: ImposterHostView = {
+  ...stressHostResult,
+  ...FINAL,
+  pointsThisWord: doubled(stressHostResult.pointsThisWord ?? {}),
+};
+const finalStressPhoneTurn: ImposterPlayerView = { ...stressPhoneImposterTurn, ...FINAL };
+const finalStressPhoneVote: ImposterPlayerView = { ...stressPhoneVote, ...FINAL };
+const finalPhoneReveal: ImposterPlayerView = { ...phoneReveal, ...FINAL };
+const finalPhoneLastChance: ImposterPlayerView = { ...phoneLastChance, ...FINAL };
+const finalPhoneResult: ImposterPlayerView = { ...phoneResult, ...FINAL, myPoints: 1000 };
+
 export const imposterPreviews: Array<{
   label: string;
   surface: "host" | "phone";
@@ -1338,6 +1368,68 @@ export const imposterPreviews: Array<{
     surface: "host",
     view: stressHostResult,
     room: hostRoom(stressHostResult, RESULT_PREVIEW_DEADLINE, null, STRESS_RESULT_PLAYERS),
+  },
+  {
+    label: "Host: final round, last chance",
+    surface: "host",
+    view: finalHostLastChance,
+    room: hostRoom(finalHostLastChance, LAST_CHANCE_DEADLINE),
+  },
+  {
+    label: "Host: final round, result caught nope",
+    surface: "host",
+    view: finalHostResultNope,
+    room: hostRoom(finalHostResultNope, RESULT_PREVIEW_DEADLINE),
+  },
+  {
+    label: "Phone: final round, Dov reveal",
+    surface: "phone",
+    view: finalPhoneReveal,
+    room: playerRoom(finalPhoneReveal, DOV, REVEAL_DEADLINE),
+  },
+  {
+    label: "Phone (no-TV): final round, Priya last chance",
+    surface: "phone",
+    view: finalPhoneLastChance,
+    room: playerRoom(finalPhoneLastChance, PRIYA, LAST_CHANCE_DEADLINE, {
+      stage: finalHostLastChance,
+    }),
+  },
+  {
+    label: "Phone (no-TV): final round, Dov result settled",
+    surface: "phone",
+    view: finalPhoneResult,
+    room: playerRoom(finalPhoneResult, DOV, RESULT_PREVIEW_DEADLINE, {
+      stage: finalHostResultNope,
+    }),
+  },
+  {
+    label: "Phone: worst case, final round, imposter turn (long word, 8 long names)",
+    surface: "phone",
+    view: finalStressPhoneTurn,
+    room: playerRoom(finalStressPhoneTurn, STRESS_SPEAKER, CLUES_DEADLINE, {
+      players: STRESS_PLAYERS,
+    }),
+  },
+  {
+    label: "Phone: worst case, final round, vote (8 long names)",
+    surface: "phone",
+    view: finalStressPhoneVote,
+    room: playerRoom(finalStressPhoneVote, STRESS_SPEAKER, VOTE_DEADLINE, {
+      players: STRESS_PLAYERS,
+    }),
+  },
+  {
+    label: "Host: worst case, final round, reveal wrong (7 votes on the first of 8 players)",
+    surface: "host",
+    view: finalHostRevealWrong,
+    room: hostRoom(finalHostRevealWrong, REVEAL_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, final round, result (8 players, 40-letter guess)",
+    surface: "host",
+    view: finalStressHostResult,
+    room: hostRoom(finalStressHostResult, RESULT_PREVIEW_DEADLINE, null, STRESS_RESULT_PLAYERS),
   },
 ];
 

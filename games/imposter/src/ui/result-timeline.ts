@@ -130,13 +130,14 @@ export interface PersonalResultInput {
   votedImposter: boolean;
   guessCorrect: boolean | null;
   myPoints: number;
+  /** What this word multiplied its awards by. Default 1. */
+  multiplier?: number;
   crewWord: string | null;
 }
 
-/** myPoints when it is positive and differs from the table amount; the table amount otherwise. */
-function amountText(tableAmount: number, myPoints: number): string {
-  const value = myPoints > 0 && myPoints !== tableAmount ? myPoints : tableAmount;
-  return formatPoints(value);
+/** myPoints when it is positive; what the table pays for this word otherwise. */
+function amountText(tableAmount: number, { myPoints, multiplier = 1 }: PersonalResultInput): string {
+  return formatPoints(myPoints > 0 ? myPoints : tableAmount * multiplier);
 }
 
 function cancelledResult(t: Dictionary): PersonalResult {
@@ -153,7 +154,7 @@ function escapedResult(t: Dictionary, input: PersonalResultInput): PersonalResul
   if (input.isImposter) {
     return {
       headline: r.slippedAwayHeadline,
-      sub: format(r.forYouPoints, { amount: amountText(POINTS_PER_WORD, input.myPoints) }),
+      sub: format(r.forYouPoints, { amount: amountText(POINTS_PER_WORD, input) }),
       haptic: "good",
       celebrate: true,
     };
@@ -171,7 +172,7 @@ function caughtImposterResult(t: Dictionary, input: PersonalResultInput): Person
   if (input.guessCorrect === true) {
     return {
       headline: r.stoleTheWord,
-      sub: format(r.forYouPoints, { amount: amountText(POINTS_LAST_CHANCE_STEAL, input.myPoints) }),
+      sub: format(r.forYouPoints, { amount: amountText(POINTS_LAST_CHANCE_STEAL, input) }),
       haptic: "good",
       celebrate: true,
     };
@@ -188,7 +189,7 @@ function caughtImposterResult(t: Dictionary, input: PersonalResultInput): Person
 function stolenCrewResult(t: Dictionary, input: PersonalResultInput): PersonalResult {
   const r = t.imposter.result;
   const sub = input.votedImposter
-    ? format(r.forYouPoints, { amount: amountText(POINTS_CAUGHT_BEFORE_STEAL, input.myPoints) })
+    ? format(r.forYouPoints, { amount: amountText(POINTS_CAUGHT_BEFORE_STEAL, input) })
     : r.zeroThisWord;
   return { headline: r.theyStoleIt, sub, haptic: "soft", celebrate: false };
 }
@@ -199,7 +200,7 @@ function caughtCrewResult(t: Dictionary, input: PersonalResultInput): PersonalRe
   if (input.votedImposter) {
     return {
       headline: r.niceSpotting,
-      sub: format(r.forYouPoints, { amount: amountText(POINTS_PER_CORRECT_VOTE, input.myPoints) }),
+      sub: format(r.forYouPoints, { amount: amountText(POINTS_PER_CORRECT_VOTE, input) }),
       haptic: "good",
       celebrate: true,
     };

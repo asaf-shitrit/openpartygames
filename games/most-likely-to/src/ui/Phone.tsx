@@ -19,6 +19,7 @@ import {
   useBuzz,
   usePinnedBarScrollPadding,
 } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { MltAction, MltHostView, MltPhase, MltPlayerView } from "../state";
@@ -379,7 +380,11 @@ export function Phone({
     // A shared-screen room fits: header, prompt and list, action. A no-TV room adds the
     // staged prompt/roll-call above that, which makes this screen genuinely long content —
     // let it scroll instead of squeezing the candidate list into a sliver of leftover space.
-    <PhoneScreen fit={view.phase === "vote" && stage === null} roomCode={phoneRoomCode(room)}>
+    <PhoneScreen
+      fit={view.phase === "vote" && stage === null}
+      roomCode={phoneRoomCode(room)}
+      finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.roundNumber, count: view.roundCount })}
+    >
       <PhaseEnter phaseKey={`${view.roundNumber}:${view.phase}`}>
         {renderPhase({
           view,

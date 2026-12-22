@@ -257,6 +257,11 @@ function votesTied(state: ImposterState) {
   return { [imp]: c0, [c0]: imp, [c1]: c0, [c2]: imp };
 }
 
+/** The same word with another one still to come, so it pays normal points. */
+function beforeLast(state: ImposterState): ImposterState {
+  return { ...state, words: [...state.words, wordAt(state)] };
+}
+
 describe("setup", () => {
   it("picks min(6, items) distinct pairs and seats everyone in the clue order", () => {
     const c = makeCtx({ n: 5, seed: 42 });
@@ -368,7 +373,7 @@ describe("happy path and scoring", () => {
 
   it("caught + wrong guess: imposter voters get 500 each", () => {
     const c = makeCtx({ n: 4, seed: 11, content: ONE_PAIR });
-    const state = setup(c);
+    const state = beforeLast(setup(c));
     const imp = imposterOf(state);
     const result = playWord(state, c, votesCaught(state), "definitely wrong");
 
@@ -381,7 +386,7 @@ describe("happy path and scoring", () => {
 
   it("caught + right guess: imposter gets 500 and voters keep 250 each", () => {
     const c = makeCtx({ n: 4, seed: 12, content: ONE_PAIR });
-    const state = setup(c);
+    const state = beforeLast(setup(c));
     const imp = imposterOf(state);
     const result = playWord(state, c, votesCaught(state), "  The APPLE! ");
 
@@ -449,7 +454,7 @@ describe("happy path and scoring", () => {
 
   it("not caught: imposter gets 1000", () => {
     const c = makeCtx({ n: 4, seed: 14, content: ONE_PAIR });
-    const state = setup(c);
+    const state = beforeLast(setup(c));
     const imp = imposterOf(state);
     const result = playWord(state, c, votesNotCaught(state), null);
 
@@ -461,7 +466,7 @@ describe("happy path and scoring", () => {
 
   it("a tie at the top is not caught", () => {
     const c = makeCtx({ n: 4, seed: 15, content: ONE_PAIR });
-    const state = setup(c);
+    const state = beforeLast(setup(c));
     const imp = imposterOf(state);
     const result = playWord(state, c, votesTied(state), null);
 
@@ -471,6 +476,53 @@ describe("happy path and scoring", () => {
     expect(counts.filter((n) => n === 2)).toHaveLength(2);
     expect(result.caught).toBe(false);
     expect(result.scores[imp]).toBe(1000);
+  });
+});
+
+describe("final round", () => {
+  const FINAL_AWARDS = [
+    { ending: "caught, missed guess", votes: votesCaught, guess: "definitely wrong", forImposter: 0, voters: 1000 },
+    { ending: "caught, stolen word", votes: votesCaught, guess: "apple", forImposter: 1000, voters: 500 },
+    { ending: "escaped", votes: votesNotCaught, guess: null, forImposter: 2000, voters: 0 },
+  ];
+
+  it.each(FINAL_AWARDS)("doubles every award on the last word: $ending", ({ votes, guess, forImposter, voters }) => {
+    const c = makeCtx({ n: 4, seed: 12, content: ONE_PAIR });
+    const state = setup(c);
+    const result = playWord(state, c, votes(state), guess);
+    for (const id of result.playerIds) {
+      const expected = id === imposterOf(state) ? forImposter : voters;
+      expect(result.pointsThisWord[id]).toBe(expected);
+      expect(buildPlayerView(result, id).myPoints).toBe(expected);
+    }
+    expect(buildHostView(result).pointsMultiplier).toBe(2);
+  });
+
+  it("tells every view from the word check on, and only on the last word", () => {
+    const c = makeCtx({ n: 4, seed: 12 });
+    let state = setup(c);
+    const byWord: Array<[number | undefined, number | undefined]> = [];
+    while (!state.finished) {
+      byWord.push([buildHostView(state).pointsMultiplier, buildPlayerView(state, "p1").pointsMultiplier]);
+      state = onDeadline(playWord(state, c, votesCaught(state), null), c);
+    }
+    expect(byWord).toEqual([...Array.from({ length: 5 }, () => [1, 1]), [2, 2]]);
+  });
+
+  it("doubles nothing on a last word that is cancelled", () => {
+    const c = makeCtx({ n: 4, seed: 12, content: ONE_PAIR });
+    const state = setup(c);
+    const cancelled = onPlayerRemoved(state, imposterOf(state), c);
+    expect(cancelled.phase).toBe("result");
+    expect(buildHostView(cancelled).pointsMultiplier).toBe(1);
+  });
+
+  it("shows a result saved before final rounds existed at the points it paid", () => {
+    const c = makeCtx({ n: 4, seed: 12, content: ONE_PAIR });
+    const state = setup(c);
+    const { pointsMultiplier: _dropped, ...saved } = playWord(state, c, votesCaught(state), null);
+    expect(buildHostView(saved).pointsMultiplier).toBe(1);
+    expect(buildPlayerView(saved, "p1").pointsMultiplier).toBe(1);
   });
 });
 

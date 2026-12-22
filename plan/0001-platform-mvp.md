@@ -97,6 +97,7 @@ Constants (export them; the UI uses them): `WORDS_PER_GAME = 6`, `WORD_CHECK_MS 
   - Caught, wrong or missing guess: every player who voted for the imposter gets +500.
   - Caught, right guess (`isStealingGuess`: `answersMatch` with the crew word is right, else `answersMatch` with the decoy is wrong, else `isCloseGuess` with the crew word decides: an English singular or plural, or one typo when both words have 5+ letters): imposter +500, every player who voted for the imposter gets +250.
   - Not caught: imposter +1000.
+  - The last word pays double for every award above, the steal and the caught-before-steal points included ("Final rounds" below). A cancelled word pays nobody, so it is never marked as doubled.
 - **HostView:**
   - Always: `phase`, `wordNumber`, `wordCount`, `playerIds`, `clueOrder`, `clueLap` (`{number, count}`, null outside `clues` and on a one-lap table), `currentSpeakerId`, `doneSpeakerIds` (this lap), `votedIds`, `totals`.
   - From `reveal` on: `tally: Record<PlayerId, PlayerId[]>`, `imposterId`, `caught`, `decoyWord`.
@@ -123,7 +124,7 @@ Constants: `FACTS_PER_GAME = 6`, `WRITE_MS = 60000`, `VOTE_MS = 30000`, `REVEAL_
   2. **Build options:** the truth, plus every accepted lie, plus house decoys (skip any equal to an existing option) until there are at least 4. Shuffle, and give ids `o1…`.
   3. `vote` (30s): `{type:"pick", optionId}` once; you can't pick your own lie. Ends early when every connected game player who can pick has picked.
   4. `reveal` (12s), then the next fact or game over.
-- **Scoring per fact:** +1000 for picking the truth. A lie's author gets +500 per player it fooled. House decoys have no author.
+- **Scoring per fact:** +1000 for picking the truth. A lie's author gets +500 per player it fooled. House decoys have no author. The last fact pays double ("Final rounds" below).
 - **HostView:**
   - Always: `phase`, `factNumber`, `factCount`, `prompt`, `playerIds`, `submittedIds`, `votedIds`, `totals`.
   - From `vote` on: `options: {id, text}[]`.
@@ -134,6 +135,22 @@ Constants: `FACTS_PER_GAME = 6`, `WRITE_MS = 60000`, `VOTE_MS = 30000`, `REVEAL_
   - In `reveal`: `reveal` (same shape as the host's), `myPoints`.
   - No view reveals which option is the truth before `reveal`.
 - **Bot:** submit `"bot lie <id> <factNumber>"`; pick a random option that isn't mine.
+
+## Final rounds (issue #214)
+
+The end of a game pays double, so a player who is behind can still win. Every award in the round doubles.
+
+| Game | Doubled |
+|---|---|
+| Imposter | The last word |
+| Real or Nah | The last fact |
+| Doodle Bluff | The last drawing really played |
+| Most Likely To | The last two rounds |
+| Sketch Phone | Nothing |
+
+- **One rule:** `roundMultiplier({ number, count }, finalRounds)` in `packages/sdk/src/final-round.ts`. It reads the game's own round count, so a small pack or a shorter game still ends on a doubled round.
+- **Frozen when scored:** a game stores `pointsMultiplier` with the points it paid. Every view carries it, and every printed point value uses it. A room saved before this rule has no stored value, so the round it was showing keeps its normal points and no badge.
+- **On screen:** a "2× Final Round!" badge beside the round number, on the TV header and the phone strip, for the whole round. Most Likely To says "Final Rounds!" with two left. As the round starts the TV plays `slam` and the phones buzz `award`; a screen that joins mid-round stays quiet.
 
 ## Content packs
 

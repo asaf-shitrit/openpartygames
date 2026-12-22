@@ -1,7 +1,7 @@
 // Pure helpers for the Imposter game: guess matching, vote tallying, scoring.
 import type { PlayerId } from "@opg/protocol";
-import { answersMatch, normalizeAnswer } from "@opg/sdk";
-import type { ImposterWord } from "./state";
+import { answersMatch, normalizeAnswer, roundMultiplier } from "@opg/sdk";
+import type { ImposterState, ImposterWord } from "./state";
 import {
   POINTS_CAUGHT_BEFORE_STEAL,
   POINTS_LAST_CHANCE_STEAL,
@@ -139,10 +139,17 @@ export function revealOutcome(
   return { kind: "wrong", accusedId: only };
 }
 
+/** What the word being played multiplies its awards by: 2 on the last one. */
+export function currentMultiplier(state: ImposterState): number {
+  return roundMultiplier({ number: state.wordIndex + 1, count: state.words.length });
+}
+
 /** How the current word ended, as far as scoring cares. */
 export interface WordOutcome {
   caught: boolean | null;
   guessCorrect: boolean | null;
+  /** Multiplies every award. Default 1. */
+  multiplier?: number;
 }
 
 /** One entry per player currently on the roster, all on zero. */
@@ -180,15 +187,16 @@ export function scoreWord(
   playerIds: readonly PlayerId[],
 ) {
   const points = zeroPoints(playerIds);
+  const multiplier = outcome.multiplier ?? 1;
   if (outcome.caught !== true) {
-    award(points, word.imposterId, POINTS_PER_WORD);
+    award(points, word.imposterId, POINTS_PER_WORD * multiplier);
     return points;
   }
   const stolen = outcome.guessCorrect === true;
-  if (stolen) award(points, word.imposterId, POINTS_LAST_CHANCE_STEAL);
+  if (stolen) award(points, word.imposterId, POINTS_LAST_CHANCE_STEAL * multiplier);
   const votePoints = stolen ? POINTS_CAUGHT_BEFORE_STEAL : POINTS_PER_CORRECT_VOTE;
   for (const voter of tally[word.imposterId] ?? []) {
-    award(points, voter, votePoints);
+    award(points, voter, votePoints * multiplier);
   }
   return points;
 }

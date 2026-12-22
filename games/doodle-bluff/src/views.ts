@@ -2,7 +2,7 @@
 // view never carries another player's prompt, title or vote. Each field is its own small helper
 // so buildHostView/buildPlayerView stay a flat object literal with no branching of their own.
 import type { PlayerId } from "@opg/protocol";
-import { doneDrawingCount, doneDrawingIds, drawingIdsOf, galleryEntries } from "./rules";
+import { currentMultiplier, doneDrawingCount, doneDrawingIds, drawingIdsOf, galleryEntries } from "./rules";
 import {
   type DoodleHostOption,
   type DoodleHostView,
@@ -58,6 +58,15 @@ function galleryFor(state: DoodleState) {
   return state.phase === "gallery" ? galleryEntries(state) : null;
 }
 
+/**
+ * What a reveal paid is settled when it starts, so a kick that drops the drawings after it cannot
+ * relabel it. No round is on stage while everyone draws, or in the gallery.
+ */
+function shownMultiplier(state: DoodleState): number {
+  if (state.phase === "reveal") return state.pointsMultiplier ?? 1;
+  return state.phase === "title" || state.phase === "vote" ? currentMultiplier(state) : 1;
+}
+
 export function buildHostView(state: DoodleState): DoodleHostView {
   const drawing = currentDrawing(state);
   return {
@@ -68,6 +77,7 @@ export function buildHostView(state: DoodleState): DoodleHostView {
     dealtCounts: dealtCountsFor(state),
     roundNumber: state.shownCount,
     roundCount: state.plannedRounds,
+    pointsMultiplier: shownMultiplier(state),
     artistId: drawing === null ? null : drawing.artistId,
     doodle: drawing === null ? null : drawing.doodle,
     writtenIds: writtenIdsFor(state),
@@ -139,6 +149,7 @@ export function buildPlayerView(state: DoodleState, playerId: PlayerId): DoodleP
     drawnCount: doneDrawingIds(state).length,
     roundNumber: state.shownCount,
     roundCount: state.plannedRounds,
+    pointsMultiplier: shownMultiplier(state),
     currentDrawingId: state.currentDrawingId,
     isArtist: drawing !== null && drawing.artistId === playerId,
     doodle: drawing === null ? null : drawing.doodle,

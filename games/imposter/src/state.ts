@@ -118,6 +118,8 @@ export interface ImposterState {
  guess: string | null;
  guessCorrect: boolean | null;
  pointsThisWord: Record<PlayerId, number>;
+ /** What the result on stage multiplied its awards by. Absent on saves from before 2× rounds. */
+ pointsMultiplier?: number;
  scores: Record<PlayerId, number>;
  finished: boolean;
  /** Epoch ms of the current phase timeout; null once finished. */
@@ -173,6 +175,8 @@ export const imposterHostViewSchema = z.object({
  phase: imposterPhaseSchema,
  wordNumber: z.number(),
  wordCount: z.number(),
+ /** 2 while this word pays double. Absent in views from before it existed. */
+ pointsMultiplier: z.number().optional(),
  playerIds: z.array(z.string()),
  clueOrder: z.array(z.string()),
  clueLap: clueLapSchema,
@@ -203,6 +207,8 @@ export const imposterPlayerViewSchema = z.object({
  phase: imposterPhaseSchema,
  wordNumber: z.number(),
  wordCount: z.number(),
+ /** 2 while this word pays double. Absent in views from before it existed. */
+ pointsMultiplier: z.number().optional(),
  /** The player's own role. Never reveals anyone else's role. */
  role: z.enum(["crew", "imposter"]),
  /** The player's own word (decoy for the imposter). */
