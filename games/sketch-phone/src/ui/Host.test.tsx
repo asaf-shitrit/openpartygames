@@ -41,22 +41,23 @@ describe("the TV screens", () => {
     const preview = renderHost("Host: write");
     expect(screen.getByText(en.sketchPhone.writeOnTv)).toBeTruthy();
     expect(screen.getByText(en.sketchPhone.everyoneIsWriting)).toBeTruthy();
-    expect(
-      screen.getByText("0 of 8 done"),
-    ).toBeTruthy();
-    // "Write" is both the progress label and the current step chip.
-    expect(screen.getAllByText(en.sketchPhone.progressWrite).length).toBe(2);
+    // Each seat says how it is doing, and the round track only starts once chains are passed.
+    expect(screen.getAllByText(en.sketchPhone.writing)).toHaveLength(8);
+    expect(screen.getAllByText(en.sketchPhone.progressWrite)).toHaveLength(1);
     expect(preview.view.phase).toBe("write");
   });
 
   it("shows the passing round with the steps and the drawing verb", () => {
     renderHost("Host: passing round");
     expect(screen.getByText(en.sketchPhone.drawWhatYouGot)).toBeTruthy();
-    expect(screen.getByText(en.sketchPhone.everyoneIsDrawing)).toBeTruthy();
-    expect(screen.getByText(en.sketchPhone.progressDraw)).toBeTruthy();
+    expect(screen.getByText(en.sketchPhone.chainsMoved)).toBeTruthy();
+    expect(screen.getAllByText(en.sketchPhone.drawing)).toHaveLength(8);
+    // The whole deal is on the track, words and drawings in turn, with this round marked.
+    expect(screen.getAllByText(en.sketchPhone.progressDraw)).toHaveLength(3);
+    expect(screen.getAllByText(en.sketchPhone.progressDescribe)).toHaveLength(3);
+    expect(document.querySelector('[aria-current="step"]')?.textContent).toBe(en.sketchPhone.progressDraw);
     // Eight players hand a chain off seven times.
     expect(screen.getByText("Round 2 of 7")).toBeTruthy();
-    expect(screen.getByText("0 of 8 done")).toBeTruthy();
   });
 
   it("replays the chain one link at a time, never the whole thing", () => {
@@ -103,5 +104,22 @@ describe("the TV screens", () => {
   it("still says something when nobody voted", () => {
     renderHost("Host: favourite, no votes");
     expect(screen.getByText(en.sketchPhone.noFavourite)).toBeTruthy();
+  });
+
+  it("ticks off who is done and who has voted", () => {
+    renderHost("Host: round 4, five done");
+    expect(screen.getAllByText(en.sketchPhone.done)).toHaveLength(5);
+    expect(screen.getAllByText(en.sketchPhone.drawing)).toHaveLength(3);
+    cleanup();
+    renderHost("Host: vote, five voted");
+    expect(screen.getByText("5 of 8 voted")).toBeTruthy();
+    // No running tally: it could steer the votes still to come.
+    expect(screen.queryByText(/^\d+ votes?$/)).toBeNull();
+  });
+
+  it("crowns words as readily as a drawing, and lists the rest by votes", () => {
+    renderHost("Host: favourite, longest words");
+    expect(screen.getByText("+600")).toBeTruthy();
+    expect(screen.getAllByText("1 vote")).toHaveLength(2);
   });
 });

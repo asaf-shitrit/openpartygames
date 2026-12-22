@@ -3,7 +3,7 @@ import { z, type ZodType } from "zod";
 import { pullInDeadline, restoreDeadline } from "@opg/sdk";
 import type { GameContext, GameDefinition, Rng, SuperlativeContent } from "@opg/sdk";
 import type { PlayerId } from "@opg/protocol";
-import { addPoints, matchedVoters, revealOutcome, roundPoints, tallyVotes } from "./rules";
+import { addPoints, currentMultiplier, matchedVoters, revealOutcome, roundPoints, tallyVotes } from "./rules";
 import {
   MLT_MAX_PLAYERS,
   MLT_MIN_PLAYERS,
@@ -11,6 +11,7 @@ import {
   REVEAL_MS,
   ROUNDS_PER_GAME,
   VOTE_MS,
+  isReactPhase,
   type MltAction,
   type MltHostView,
   type MltPhase,
@@ -32,6 +33,7 @@ export type {
   MltState,
 } from "./state";
 export {
+  FINAL_ROUNDS,
   MIN_VOTES_FOR_PICK,
   MLT_MAX_PLAYERS,
   MLT_MIN_PLAYERS,
@@ -109,7 +111,8 @@ export function startReveal(state: MltState, ctx: Ctx): MltState {
   const tally = tallyVotes(state.votes, state.playerIds);
   const outcome = revealOutcome(tally, state.playerIds);
   const matchedIds = matchedVoters(state.votes, outcome, state.playerIds);
-  const points = roundPoints(state.playerIds, matchedIds);
+  const pointsMultiplier = currentMultiplier(state);
+  const points = roundPoints(state.playerIds, matchedIds, pointsMultiplier);
   return {
     ...state,
     phase: "reveal",
@@ -120,6 +123,7 @@ export function startReveal(state: MltState, ctx: Ctx): MltState {
       matchedIds,
     },
     pointsThisRound: points,
+    pointsMultiplier,
     scores: addPoints(state.scores, points),
     deadline: ctx.now + REVEAL_MS,
   };
@@ -283,4 +287,5 @@ export const mostLikelyTo: GameDefinition<
   scores,
   bot,
   awards: mostLikelyToAwards,
+  canReact: (state) => isReactPhase(state.phase),
 };

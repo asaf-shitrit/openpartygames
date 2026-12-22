@@ -5,6 +5,7 @@ export type IconName =
   | "sound"
   | "sound-off"
   | "check"
+  | "circle"
   | "pencil"
   | "lock"
   | "eye-off"
@@ -20,7 +21,12 @@ export type IconName =
   | "point"
   | "link"
   | "phone"
-  | "play";
+  | "play"
+  | "lines"
+  | "undo"
+  | "trash"
+  | "squiggle"
+  | "clock";
 
 interface IconSpec {
   viewBox: string;
@@ -56,6 +62,11 @@ const ICONS = {
     viewBox: "0 0 24 24",
     strokeWidth: 3,
     nodes: <path d="M5 12.5l4.5 4.5L19 7" />,
+  },
+  circle: {
+    viewBox: "0 0 30 30",
+    strokeWidth: 3,
+    nodes: <path d="M16 3c7 0 12 5 11 12 0 7-6 12-12 12C8 27 3 22 3 15 3 8 9 3 17 4" />,
   },
   pencil: {
     viewBox: "0 0 24 24",
@@ -267,6 +278,36 @@ const ICONS = {
     viewBox: "0 0 24 24",
     strokeWidth: 2,
     nodes: <path d="M7 5l12 7-12 7z" fill="currentColor" />,
+  },
+  lines: {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2.4,
+    nodes: <path d="M4 6h16M4 12h11M4 18h14" />,
+  },
+  undo: {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2.6,
+    nodes: <path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3" />,
+  },
+  trash: {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2.4,
+    nodes: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
+  },
+  squiggle: {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2.4,
+    nodes: <path d="M3 14c2-6 4-6 5 0s3 6 5 0 3-6 5 0 2 3 3 1" />,
+  },
+  clock: {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2.6,
+    nodes: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 8v4l3 2" />
+      </>
+    ),
   },
 } satisfies Record<IconName, IconSpec>;
 

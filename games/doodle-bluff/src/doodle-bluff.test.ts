@@ -15,6 +15,9 @@ import {
   onDeadline,
   onPlayerRemoved,
   onPlayersChanged,
+  POINTS_PER_FOOL,
+  POINTS_PER_FOUND,
+  POINTS_TRUTH,
   REVEAL_MS,
   scores,
   setup,
@@ -809,6 +812,118 @@ describe("reveal, round advancing, and the gallery", () => {
     const finished = onDeadline(state, { ...ctx, now: BASE_NOW + GALLERY_MS * 10 });
     expect(isOver(finished)).toBe(true);
     expect(Object.keys(scores(finished))).toHaveLength(3);
+  });
+});
+
+type Ctx = GameContext<DrawingPromptContent>;
+
+function without(ctx: Ctx, playerId: PlayerId): Ctx {
+  const players = ctx.players.filter((p) => p.id !== playerId);
+  return { ...ctx, players, connectedIds: players.map((p) => p.id) };
+}
+
+describe("final round", () => {
+  /** Plays from the title on stage to the next one (or the gallery). */
+  function playRound(state: DoodleState, ctx: Ctx): DoodleState {
+    return onDeadline(voteAsEveryNonArtist(titleAsEveryNonArtist(state, ctx), ctx), ctx);
+  }
+
+  /** Plays until `left` queued drawings remain after the one on stage. */
+  function playUntilLeft(state: DoodleState, ctx: Ctx, left: number): DoodleState {
+    let next = state;
+    while (next.plannedRounds - next.shownCount > left) next = playRound(next, ctx);
+    return next;
+  }
+
+  /** Everybody finds the truth: each voter earns the truth, the artist earns per finder. */
+  function everyoneFindsIt(state: DoodleState, ctx: Ctx): DoodleState {
+    const titled = titleAsEveryNonArtist(state, ctx);
+    const truth = (titled.options ?? []).find((o) => o.isTruth);
+    if (truth === undefined) throw new Error("no truth option");
+    let next = titled;
+    for (const id of nonArtists(ctx, currentArtistId(titled))) {
+      next = send(next, ctx, id, { type: "vote", optionId: truth.id });
+    }
+    return next;
+  }
+
+  it("doubles the finders and the artist on the last drawing", () => {
+    const ctx = makeCtx({ n: 3, seed: 9 });
+    const last = playUntilLeft(finishAllDrawings(setup(ctx), ctx), ctx, 0);
+    const artistId = currentArtistId(last);
+    const state = everyoneFindsIt(last, ctx);
+    expect(state.reveal?.artistPoints).toBe(2 * 2 * POINTS_PER_FOUND);
+    for (const id of state.playerIds) {
+      expect(state.pointsThisRound[id]).toBe(id === artistId ? 4 * POINTS_PER_FOUND : 2 * POINTS_TRUTH);
+    }
+  });
+
+  it("doubles a fake title that fooled someone on the last drawing", () => {
+    const ctx = makeCtx({ n: 3, seed: 9 });
+    const last = titleAsEveryNonArtist(playUntilLeft(finishAllDrawings(setup(ctx), ctx), ctx, 0), ctx);
+    const [forger, voter] = nonArtists(ctx, currentArtistId(last));
+    if (forger === undefined || voter === undefined) throw new Error("need two voters");
+    const fake = (last.options ?? []).find((o) => o.authorId === forger);
+    const state = onDeadline(send(last, ctx, voter, { type: "vote", optionId: fake?.id ?? "" }), ctx);
+    expect(state.reveal?.titles.find((title) => title.authorId === forger)?.points).toBe(2 * POINTS_PER_FOOL);
+    expect(state.pointsThisRound[forger]).toBe(2 * POINTS_PER_FOOL);
+  });
+
+  it("is the last drawing really played, not a blank one still in the queue", () => {
+    const ctx = makeCtx({ n: 3, seed: 9 });
+    // p3 draws nothing, so four of the six drawings dealt are played.
+    let state = setup(ctx);
+    for (const id of ["p1", "p2"]) state = finishDrawing(finishDrawing(state, ctx, id, 0), ctx, id, 1);
+    state = onDeadline(state, ctx);
+    const seen: Array<number | undefined> = [];
+    while (state.phase === "title") {
+      seen.push(buildHostView(state).pointsMultiplier);
+      expect(buildPlayerView(state, "p1").pointsMultiplier).toBe(seen.at(-1));
+      state = playRound(state, ctx);
+    }
+    expect(seen).toEqual([1, 1, 1, 2]);
+    expect(state.phase).toBe("gallery");
+    expect(buildHostView(state).pointsMultiplier).toBe(1);
+  });
+
+  it("announces nothing while everyone draws", () => {
+    const ctx = makeCtx({ n: 3 });
+    expect(buildHostView(setup(ctx)).pointsMultiplier).toBe(1);
+  });
+
+  /** A round with one drawing after it, and the artist of that drawing. */
+  function nextToLast() {
+    const ctx = makeCtx({ n: 3, seed: 9 });
+    const state = playUntilLeft(finishAllDrawings(setup(ctx), ctx), ctx, 1);
+    const nextId = state.queueOrder[state.queuePos];
+    const nextArtist = nextId === undefined ? undefined : state.drawings[nextId]?.artistId;
+    if (nextArtist === undefined) throw new Error("no drawing left");
+    return { ctx, state, nextArtist, afterCtx: without(ctx, nextArtist) };
+  }
+
+  it("starts paying double when a kick makes the drawing on stage the last one", () => {
+    const { state, nextArtist, afterCtx } = nextToLast();
+    expect(buildHostView(state).pointsMultiplier).toBe(1);
+    const kicked = onPlayerRemoved(state, nextArtist, afterCtx);
+    expect(buildHostView(kicked).pointsMultiplier).toBe(2);
+    expect(everyoneFindsIt(kicked, afterCtx).reveal?.artistPoints).toBe(2 * POINTS_PER_FOUND);
+  });
+
+  it("keeps a reveal at what it paid when a kick makes it the last one", () => {
+    const { ctx, state, nextArtist, afterCtx } = nextToLast();
+    const revealed = everyoneFindsIt(state, ctx);
+    const kicked = onPlayerRemoved(revealed, nextArtist, afterCtx);
+    expect(kicked.plannedRounds).toBe(kicked.shownCount);
+    expect(buildHostView(kicked).pointsMultiplier).toBe(1);
+    expect(kicked.reveal?.artistPoints).toBe(revealed.reveal?.artistPoints);
+  });
+
+  it("shows a reveal saved before final rounds existed at the points it paid", () => {
+    const ctx = makeCtx({ n: 3, seed: 9 });
+    const last = playUntilLeft(finishAllDrawings(setup(ctx), ctx), ctx, 0);
+    const { pointsMultiplier: _dropped, ...saved } = everyoneFindsIt(last, ctx);
+    expect(buildHostView(saved).pointsMultiplier).toBe(1);
+    expect(buildPlayerView(saved, "p1").pointsMultiplier).toBe(1);
   });
 });
 

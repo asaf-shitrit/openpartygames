@@ -2,17 +2,19 @@
 // Layout only — the prompt is already on the player view; `stage` adds just `votedIds`.
 import type { CSSProperties } from "react";
 import type { PlayerId, PlayerSummary } from "@opg/protocol";
-import { Avatar, Card, Icon } from "@opg/ui";
+import { Avatar, Card, Icon, Tape } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { MltHostView } from "../../state";
-import { avatarOf, nameOf, PromptLine } from "../common";
+import { avatarOf, isCompactRow, nameOf, PromptTitle } from "../common";
 
 const CARD_STYLE: CSSProperties = {
-  padding: "18px 18px 16px",
+  // Room above for the tape, which rides over the top edge towards the strip.
+  marginTop: 6,
+  padding: "18px 16px 10px",
   display: "flex",
   flexDirection: "column",
-  gap: 12,
+  gap: 8,
 };
 
 const VOTED_LABEL: CSSProperties = {
@@ -24,7 +26,7 @@ const VOTED_LABEL: CSSProperties = {
 const AVATAR_ROW: CSSProperties = {
   display: "flex",
   alignItems: "center",
-  gap: 10,
+  gap: 8,
   flexWrap: "wrap",
 };
 
@@ -42,8 +44,6 @@ const BADGE: CSSProperties = {
 };
 
 const PENDING_RING: CSSProperties = {
-  width: 40,
-  height: 40,
   borderRadius: "50%",
   border: "3px dashed var(--opg-muted)",
   display: "flex",
@@ -55,17 +55,19 @@ const PENDING_RING: CSSProperties = {
 function VotedAvatar({
   players,
   id,
+  size,
   t,
 }: {
   players: PlayerSummary[];
   id: PlayerId;
+  size: number;
   t: Dictionary;
 }) {
   return (
     <div style={{ position: "relative" }}>
       <Avatar
         id={avatarOf(players, id)}
-        size={40}
+        size={size}
         alt={format(t.mostLikelyTo.avatarAlt, {
           name: nameOf(players, id, t.common.someone),
         })}
@@ -83,17 +85,19 @@ function VotedAvatar({
 function PendingAvatar({
   players,
   id,
+  size,
   t,
 }: {
   players: PlayerSummary[];
   id: PlayerId;
+  size: number;
   t: Dictionary;
 }) {
   return (
-    <div data-testid="stage-vote-pending" style={PENDING_RING}>
+    <div data-testid="stage-vote-pending" style={{ ...PENDING_RING, width: size, height: size }}>
       <Avatar
         id={avatarOf(players, id)}
-        size={32}
+        size={size - 8}
         alt={format(t.mostLikelyTo.stillVotingAlt, {
           name: nameOf(players, id, t.common.someone),
         })}
@@ -112,12 +116,19 @@ export interface StageVoteProps {
   players: PlayerSummary[];
 }
 
+/** Avatar size in the row: eight still fit on one line at the smaller size. */
+function rowAvatarSize(playerCount: number): number {
+  return isCompactRow(playerCount) ? 32 : 40;
+}
+
 /** The stage region while the room votes: the prompt, and who has locked in. */
 export function StageVote({ view, players }: StageVoteProps) {
   const { t } = useLocale();
+  const size = rowAvatarSize(view.playerIds.length);
   return (
-    <Card variant="M" tilt={-0.6} style={CARD_STYLE}>
-      <PromptLine prompt={view.prompt} size={26} level={1} />
+    <Card variant="L" tilt={-0.6} style={CARD_STYLE}>
+      <Tape left={24} top={-20} width={140} height={34} />
+      <PromptTitle prompt={view.prompt} size={26} level={1} />
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={VOTED_LABEL}>
           {format(t.mostLikelyTo.votedSoFar, {
@@ -127,10 +138,10 @@ export function StageVote({ view, players }: StageVoteProps) {
         </div>
         <div style={AVATAR_ROW}>
           {view.votedIds.map((id) => (
-            <VotedAvatar key={id} players={players} id={id} t={t} />
+            <VotedAvatar key={id} players={players} id={id} size={size} t={t} />
           ))}
           {pendingIds(view).map((id) => (
-            <PendingAvatar key={id} players={players} id={id} t={t} />
+            <PendingAvatar key={id} players={players} id={id} size={size} t={t} />
           ))}
         </div>
       </div>

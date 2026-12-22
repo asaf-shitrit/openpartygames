@@ -16,7 +16,9 @@ import {
   anchorAt,
   Avatar,
   Card,
+  formatPoints,
   FxIn,
+  Marker,
   reached,
   SlamStamp,
   Spotlight,
@@ -29,8 +31,8 @@ import {
 import { format, joinNamesAnd, pickPluralByCount, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { MltHostView, MltOutcome, MltReveal } from "../state";
-import { REVEAL_MS } from "../state";
-import { avatarOf, nameOf, PromptLine } from "./common";
+import { POINTS_PER_MATCH, REVEAL_MS } from "../state";
+import { avatarOf, isCompactRow, nameOf, PromptLine, tileNameSize } from "./common";
 import {
   hostRevealBeats,
   marksDrawn,
@@ -47,12 +49,7 @@ const ROOT: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   justifyContent: "center",
-  gap: 24,
-};
-const CAPTION: CSSProperties = {
-  fontSize: 40,
-  fontWeight: 700,
-  textAlign: "center",
+  gap: 18,
 };
 const HIDDEN: CSSProperties = {
   position: "absolute",
@@ -75,8 +72,18 @@ const TILE: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
-  gap: 10,
-  padding: "22px 12px 20px",
+  flexGrow: 1,
+  gap: 8,
+  padding: "26px 12px 18px",
+};
+const TILE_NAME: CSSProperties = {
+  flexGrow: 1,
+  maxWidth: "100%",
+  display: "flex",
+  alignItems: "center",
+  fontWeight: 700,
+  lineHeight: 1.1,
+  textAlign: "center",
 };
 
 const FALLBACK_REVEAL: MltReveal = {
@@ -225,13 +232,15 @@ export function pointsLine(
   t: Dictionary,
   matchedIds: readonly PlayerId[],
   players: PlayerSummary[],
+  multiplier: number,
 ): string {
   if (matchedIds.length === 0) return t.mostLikelyTo.nobodyReadRoom;
+  const points = formatPoints(POINTS_PER_MATCH * multiplier);
   const names = matchedIds.map((id) => nameOf(players, id, t.common.someone));
   if (names.length === 1) {
-    return format(t.mostLikelyTo.readRoomOne, { name: names[0] ?? "" });
+    return format(t.mostLikelyTo.readRoomOne, { name: names[0] ?? "", points });
   }
-  return format(t.mostLikelyTo.readRoomMany, { names: joinNamesAnd(t.common, names) });
+  return format(t.mostLikelyTo.readRoomMany, { points, names: joinNamesAnd(t.common, names) });
 }
 
 /** The 10.5s sticky note: the final round points ahead to scores instead of the next prompt. */
@@ -300,17 +309,19 @@ function verdictView(args: VerdictArgs): VerdictView {
 function VoterAvatar({
   players,
   id,
+  size,
   live,
   t,
 }: {
   players: PlayerSummary[];
   id: PlayerId;
+  size: number;
   live: boolean;
   t: Dictionary;
 }) {
   return (
     <FxIn live={live} preset="pop" style={{ display: "inline-flex" }}>
-      <Avatar id={avatarOf(players, id)} size={40} alt={avatarLabel(t, players, id)} />
+      <Avatar id={avatarOf(players, id)} size={size} alt={avatarLabel(t, players, id)} />
     </FxIn>
   );
 }
@@ -321,35 +332,56 @@ function voteLabel(t: Dictionary, shown: number): string {
 
 function TallyRow({ count, shown, t }: { count: number; shown: number; t: Dictionary }) {
   return (
-    <div style={{ height: 60, display: "flex", alignItems: "center", gap: 12 }}>
-      <TallyScratch count={count} drawn={shown} size={50} label={voteLabel(t, shown)} />
-      <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1 }}>
+    // Marks over the count, not beside it: eight tiles leave no room for five marks and
+    // "5 votes" on one line, nor does six in Hebrew. The mark row keeps its height when empty.
+    <>
+      <div style={{ height: 46, display: "flex", alignItems: "center" }}>
+        <TallyScratch count={count} drawn={shown} size={46} label={voteLabel(t, shown)} />
+      </div>
+      <div style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.2, whiteSpace: "nowrap" }}>
         {voteLabel(t, shown)}
       </div>
-    </div>
+    </>
   );
+}
+
+interface VoterLook {
+  size: number;
+  /** Avatars drawn before the rest become "+N". One more than this fits without the "+N". */
+  max: number;
+}
+
+const ROOMY_VOTERS: VoterLook = { size: 42, max: 4 };
+const COMPACT_VOTERS: VoterLook = { size: 36, max: 3 };
+
+/** How many voter avatars to draw now; the rest of `shown` goes in the "+N". */
+export function votersDrawn(total: number, shown: number, max: number): number {
+  return total <= max + 1 ? shown : Math.min(shown, max);
 }
 
 function VoterRow({
   voters,
   shown,
+  look,
   live,
   players,
   t,
 }: {
   voters: PlayerId[];
   shown: number;
+  look: VoterLook;
   live: boolean;
   players: PlayerSummary[];
   t: Dictionary;
 }) {
+  const visible = votersDrawn(voters.length, shown, look.max);
   return (
     <div style={{ height: 44, display: "flex", alignItems: "center", gap: 6 }}>
-      {voters.slice(0, Math.min(shown, 4)).map((voterId) => (
-        <VoterAvatar key={voterId} players={players} id={voterId} live={live} t={t} />
+      {voters.slice(0, visible).map((voterId) => (
+        <VoterAvatar key={voterId} players={players} id={voterId} size={look.size} live={live} t={t} />
       ))}
-      {shown > 4 ? (
-        <div style={{ fontSize: 28, fontWeight: 700 }}><bdi dir="ltr">+{shown - 4}</bdi></div>
+      {shown > visible ? (
+        <div style={{ fontSize: 28, fontWeight: 700 }}><bdi dir="ltr">+{shown - visible}</bdi></div>
       ) : null}
     </div>
   );
@@ -357,11 +389,14 @@ function VoterRow({
 
 const LONG_STAMP_TEXT_LENGTH = 10;
 const SHORT_STAMP_SIZE = 52;
-const LONG_STAMP_SIZE = 40;
+const LONG_STAMP_SIZE = 44;
 
 function stampSizeFor(text: string): number {
   return text.length > LONG_STAMP_TEXT_LENGTH ? LONG_STAMP_SIZE : SHORT_STAMP_SIZE;
 }
+
+/** The stamp sits across the tile's top edge, so it needs paper of its own to be read against. */
+const OPAQUE_STAMP: CSSProperties = { background: "var(--opg-card)" };
 
 function TileStampBadge({
   stamp,
@@ -376,7 +411,7 @@ function TileStampBadge({
         position: "absolute",
         left: 0,
         right: 0,
-        top: -38,
+        top: -44,
         display: "flex",
         justifyContent: "center",
         whiteSpace: "nowrap",
@@ -387,6 +422,7 @@ function TileStampBadge({
         shake="big"
         shakeRef={shakeRef}
         size={stampSizeFor(stamp.text)}
+        style={OPAQUE_STAMP}
       >
         {stamp.text}
       </SlamStamp>
@@ -405,7 +441,7 @@ interface RevealTileProps {
   voters: PlayerId[];
   order: readonly ScratchMark[];
   drawn: number;
-  compact: boolean;
+  playerCount: number;
   highlighted: boolean;
   stamp: TileStamp | null;
   live: boolean;
@@ -414,11 +450,19 @@ interface RevealTileProps {
   t: Dictionary;
 }
 
+/** The pick grows a little and lies over its neighbours, whose edges its stamp crosses. */
+function slotStyle(highlighted: boolean): CSSProperties {
+  if (!highlighted) return TILE_SLOT;
+  return { ...TILE_SLOT, zIndex: 1, transform: "scale(1.05)", transformOrigin: "50% 100%" };
+}
+
 function RevealTile(props: RevealTileProps) {
-  const { id, index, voters, order, drawn, compact, live, players, t } = props;
+  const { id, index, voters, order, drawn, playerCount, live, players, t } = props;
+  const compact = isCompactRow(playerCount);
   const shown = marksForTarget(order, id, drawn);
+  const name = nameOf(players, id, t.common.someone);
   return (
-    <div data-tile-id={id} style={TILE_SLOT}>
+    <div data-tile-id={id} style={slotStyle(props.highlighted)}>
       <Card
         variant={index % 2 === 0 ? "M" : "Malt"}
         tilt={TILTS[index % TILTS.length]}
@@ -427,14 +471,19 @@ function RevealTile(props: RevealTileProps) {
       >
         <Avatar
           id={avatarOf(players, id)}
-          size={compact ? 88 : 110}
+          size={compact ? 96 : 124}
           alt={avatarLabel(t, players, id)}
         />
-        <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1.1 }}>
-          {nameOf(players, id, t.common.someone)}
-        </div>
+        <div style={{ ...TILE_NAME, fontSize: tileNameSize(name, playerCount) }}>{name}</div>
         <TallyRow count={voters.length} shown={shown} t={t} />
-        <VoterRow voters={voters} shown={shown} live={live} players={players} t={t} />
+        <VoterRow
+          voters={voters}
+          shown={shown}
+          look={compact ? COMPACT_VOTERS : ROOMY_VOTERS}
+          live={live}
+          players={players}
+          t={t}
+        />
         {props.stamp === null ? null : (
           <TileStampBadge stamp={props.stamp} shakeRef={props.shakeRef} />
         )}
@@ -457,12 +506,11 @@ interface RevealTileRowProps {
 
 function RevealTileRow(props: RevealTileRowProps) {
   const { reveal, plan, players, verdict, shakeRef, t } = props;
-  const compact = reveal.playerIds.length > 6;
   return (
     <div
       style={{
         display: "flex",
-        alignItems: "flex-end",
+        alignItems: "stretch",
         justifyContent: "space-between",
         gap: 24,
       }}
@@ -475,7 +523,7 @@ function RevealTileRow(props: RevealTileRowProps) {
           voters={reveal.tally[id] ?? []}
           order={plan.order}
           drawn={props.drawn}
-          compact={compact}
+          playerCount={reveal.playerIds.length}
           highlighted={props.highlightedIds.includes(id)}
           stamp={verdict.tileStamp?.id === id ? verdict.tileStamp : null}
           live={props.live}
@@ -488,10 +536,11 @@ function RevealTileRow(props: RevealTileRowProps) {
   );
 }
 
-const VERDICT_RESERVED_HEIGHT = 96;
-const CAPTION_RESERVED_HEIGHT = 60;
-const POINTS_RESERVED_HEIGHT = 64;
-const NOTE_RESERVED_HEIGHT = 92;
+const VERDICT_RESERVED_HEIGHT = 92;
+const CAPTION_RESERVED_HEIGHT = 66;
+/** One line; eight long names take two, and the row grows rather than run under the note. */
+const POINTS_RESERVED_HEIGHT = 48;
+const NOTE_RESERVED_HEIGHT = 82;
 
 function CenteredVerdict({
   text,
@@ -509,11 +558,15 @@ function CenteredVerdict({
         height: VERDICT_RESERVED_HEIGHT,
         display: "flex",
         justifyContent: "center",
+        alignItems: "center",
+        // Over the tied tiles, which grow towards it.
+        position: "relative",
+        zIndex: 2,
         visibility: text === null ? "hidden" : "visible",
       }}
     >
       {text === null ? null : (
-        <SlamStamp live={live} shake="small" shakeRef={shakeRef} size={64}>
+        <SlamStamp live={live} shake="small" shakeRef={shakeRef} size={56} style={OPAQUE_STAMP}>
           {text}
         </SlamStamp>
       )}
@@ -521,16 +574,26 @@ function CenteredVerdict({
   );
 }
 
+const CAPTION_SIZE = 56;
+const LONG_CAPTION_SIZE = 40;
+const LONG_CAPTION_LENGTH = 48;
+
+/** A four-way tie of long names is still one line at the smaller size, or two short ones. */
+function captionSize(text: string): number {
+  return text.length > LONG_CAPTION_LENGTH ? LONG_CAPTION_SIZE : CAPTION_SIZE;
+}
+
 function VerdictCaption({ text }: { text: string | null }) {
   return (
     <div
       data-testid="reveal-caption"
       style={{
-        height: CAPTION_RESERVED_HEIGHT,
+        minHeight: CAPTION_RESERVED_HEIGHT,
         visibility: text === null ? "hidden" : "visible",
+        textAlign: "center",
       }}
     >
-      {text === null ? null : <div style={CAPTION}>{text}</div>}
+      {text === null ? null : <Marker size={captionSize(text)}>{text}</Marker>}
     </div>
   );
 }
@@ -546,13 +609,13 @@ function PointsLine({
     <div
       data-testid="reveal-points"
       style={{
-        height: POINTS_RESERVED_HEIGHT,
+        minHeight: POINTS_RESERVED_HEIGHT,
         visibility: text === null ? "hidden" : "visible",
       }}
     >
       {text === null ? null : (
         <FxIn live={live} preset="fadeIn">
-          <div style={{ fontSize: 40, fontWeight: 700, textAlign: "center" }}>
+          <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1.25, textAlign: "center" }}>
             {text}
           </div>
         </FxIn>
@@ -582,7 +645,7 @@ function NextNote({
           <StickyNote
             tilt={-2}
             style={{
-              padding: "22px 32px",
+              padding: "18px 32px",
               fontSize: 36,
               fontWeight: 700,
               lineHeight: 1.2,
@@ -656,7 +719,7 @@ export function HostReveal(props: HostRevealProps) {
   return (
     <div ref={rootRef} style={ROOT}>
       <FxIn live={stage.introLive} preset="slideIn">
-        <PromptLine prompt={props.view.prompt} size={44} level={1} />
+        <PromptLine prompt={props.view.prompt} size={46} level={1} />
       </FxIn>
       <CenteredVerdict
         text={verdict.centeredStamp}
@@ -679,7 +742,7 @@ export function HostReveal(props: HostRevealProps) {
       <PointsLine
         text={
           stage.pointsReached
-            ? pointsLine(t, reveal.matchedIds, props.players)
+            ? pointsLine(t, reveal.matchedIds, props.players, props.view.pointsMultiplier ?? 1)
             : null
         }
         live={isLive(moment, "points")}

@@ -11,6 +11,14 @@ describe("TallyScratch", () => {
     expect(container.querySelector("svg")?.getAttribute("width")).toBe("100");
   });
 
+  it("shrinks whole marks, not stubs of them, when it is drawn small", () => {
+    const { container } = render(<TallyScratch count={4} drawn={4} size={28} />);
+    const svg = container.querySelector("svg");
+    expect(svg?.getAttribute("width")).toBe("40");
+    expect(svg?.getAttribute("height")).toBe("28");
+    expect(svg?.getAttribute("viewBox")).toBe("0 0 80 56");
+  });
+
   it("renders marks present at mount without the draw class", () => {
     const { container } = render(<TallyScratch count={5} drawn={2} />);
     const paths = container.querySelectorAll("path");

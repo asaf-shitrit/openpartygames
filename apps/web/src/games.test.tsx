@@ -1,5 +1,5 @@
 import { en, he, LocaleProvider } from "@opg/i18n";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { imposter } from "@opg/game-imposter";
@@ -131,7 +131,7 @@ const stubUi: GameUi<
   ),
 };
 
-type StubScreens = Pick<typeof stubUi, "Host" | "Phone">;
+type StubScreens = Pick<typeof stubUi, "Host" | "Phone" | "Watch">;
 type StubStage = null | { secretWord: string } | { mismatchedFields: boolean };
 
 const PHONE_PROPS = {
@@ -181,6 +181,35 @@ describe("registerGame's stage parsing", () => {
   it("falls back to null instead of crashing on an unparseable stage", async () => {
     renderStubPhone({ mismatchedFields: true });
     expect((await screen.findByTestId("stage")).textContent).toBe("null");
+  });
+});
+
+describe("registerGame's Watch", () => {
+  function renderWatch(screens: StubScreens, view: { secretWord: string } | { wrong: number }) {
+    const { Watch } = registerGame(stubEntry(() => Promise.resolve(screens))).ui;
+    if (Watch === undefined) throw new Error("the registry gave no Watch");
+    const { room, deadline, timerStartedAt, clock } = PHONE_PROPS;
+    return render(
+      <LocaleProvider>
+        <Watch view={view} room={room} deadline={deadline} timerStartedAt={timerStartedAt} clock={clock} />
+      </LocaleProvider>,
+    );
+  }
+  const watching: StubScreens = { ...stubUi, Watch: ({ view }) => <div data-testid="watch">{view.secretWord}</div> };
+
+  it("hands the game its own parsed host view", async () => {
+    renderWatch(watching, { secretWord: "otter" });
+    expect((await screen.findByTestId("watch")).textContent).toBe("otter");
+  });
+
+  it("says the game is updating when the view does not parse", () => {
+    renderWatch(watching, { wrong: 1 });
+    expect(screen.getByText(/Updating the game/)).toBeTruthy();
+  });
+
+  it("shows nothing for a game that has none", async () => {
+    const { container } = renderWatch(stubUi, { secretWord: "otter" });
+    await waitFor(() => expect(container.textContent).toBe(""));
   });
 });
 

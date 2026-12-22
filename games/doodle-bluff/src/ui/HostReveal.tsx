@@ -65,6 +65,12 @@ const STAGE: CSSProperties = {
   minHeight: 0,
 };
 
+/**
+ * On a phone the page scrolls, so the reveal takes the height it needs. Held to the leftover
+ * height like the TV's, it would clip the lies below the fold with no way to reach them.
+ */
+const PHONE_STAGE: CSSProperties = { display: "flex", flexDirection: "column", gap: 20 };
+
 /** Two columns on the TV, one on a phone staging its own reveal in a no-TV room — the same
  * `min(...)` trick the gallery grid uses, so no media query is needed for either. */
 const COLUMNS: CSSProperties = {
@@ -230,7 +236,7 @@ export function HostReveal({ view, players, deadline, timerStartedAt, clock, com
   if (reveal === null) return null;
 
   return (
-    <div ref={rootRef} style={STAGE}>
+    <div ref={rootRef} style={compact ? PHONE_STAGE : STAGE}>
       <Marker size={compact ? 28 : 44} level={1}>{t.doodleBluff.letsSeeWhoFooledWho}</Marker>
       <div style={COLUMNS}>
         <div style={COLUMN}>

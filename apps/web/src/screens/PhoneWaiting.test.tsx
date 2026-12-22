@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { LocaleProvider } from "@opg/i18n";
+import { imposterPreviews } from "@opg/game-imposter/preview";
 import { makeGame, makePlayer, makePlayerView } from "./fixtures/room";
 import { PhoneWaiting } from "./PhoneWaiting";
 
@@ -25,11 +26,13 @@ function setup(patch: Parameters<typeof makePlayerView>[0] = {}) {
             id: "imposter",
             view: null,
             stage: null,
+            canReact: false,
             deadline: null,
             timerStartedAt: null,
           },
           ...patch,
         })}
+        clock={{ now: () => 0 }}
       />
     </LocaleProvider>,
   );
@@ -106,6 +109,31 @@ describe("PhoneWaiting", () => {
   it("hides the room code in a shared-screen room", () => {
     setup({ sharedScreen: true });
     expect(screen.queryByText("Room BKTZ")).toBeNull();
+  });
+
+  it("shows the game's public stage in place of the roster while there is one", async () => {
+    const preview = imposterPreviews.find((each) => each.label === "Host: reveal wrong");
+    setup({
+      game: {
+        id: "imposter",
+        view: null,
+        stage: preview?.view ?? null,
+        canReact: true,
+        deadline: null,
+        timerStartedAt: null,
+      },
+    });
+    expect(await screen.findByText("The votes are in")).toBeTruthy();
+    expect(screen.getByText("You're in, Priya!")).toBeTruthy();
+    expect(screen.getByText("You'll play in the next game. Here's this one, live.")).toBeTruthy();
+    expect(screen.queryByText("Who's playing (3)")).toBeNull();
+  });
+
+  it("still greets the player when the running game has no screens here", () => {
+    setup({
+      game: { id: "no-such-game", view: null, stage: {}, canReact: true, deadline: null, timerStartedAt: null },
+    });
+    expect(screen.getByText("You're in, Priya!")).toBeTruthy();
   });
 
   it("renders in Hebrew", () => {

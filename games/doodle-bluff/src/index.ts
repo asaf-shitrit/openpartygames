@@ -14,6 +14,7 @@ import {
   chunkFits,
   cleanTitle,
   computeReveal,
+  currentMultiplier,
   drawingIdsOf,
   isDoneDrawing,
   nextValidDrawing,
@@ -42,6 +43,7 @@ import {
   TITLE_MS,
   TITLED_MAX,
   VOTE_MS,
+  isReactPhase,
   type DoodleAction,
   type DoodleHostView,
   type DoodleOption,
@@ -386,19 +388,22 @@ function applyVote(state: DoodleState, playerId: PlayerId, optionId: string, ctx
 function startReveal(state: DoodleState, ctx: Ctx): DoodleState {
   const drawing = state.currentDrawingId === null ? undefined : state.drawings[state.currentDrawingId];
   if (drawing === undefined || state.currentDrawingId === null) return startNextRound(state, ctx);
+  const pointsMultiplier = currentMultiplier(state);
   const reveal = computeReveal({
     drawing,
     drawingId: state.currentDrawingId,
     options: state.options ?? [],
     votes: state.votes,
     playerIds: state.playerIds,
+    multiplier: pointsMultiplier,
   });
-  const pointsThisRound = pointsFor(reveal, state.playerIds);
+  const pointsThisRound = pointsFor(reveal, state.playerIds, pointsMultiplier);
   return {
     ...state,
     phase: "reveal",
     reveal,
     pointsThisRound,
+    pointsMultiplier,
     scores: addPoints(state.scores, pointsThisRound),
     deadline: ctx.now + REVEAL_MS,
   };
@@ -549,6 +554,7 @@ export const doodleBluff: GameDefinition<
   scores,
   bot,
   awards: doodleBluffAwards,
+  canReact: (state) => isReactPhase(state.phase),
   // A drawing is data every phone already renders — the pad, the read-only view and the TV all
   // call the same paintDoodle — so nothing here needs a big screen to carry it. The reveal is a
   // weaker moment on eight separate screens than on one; that is a presentation cost, not a

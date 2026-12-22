@@ -78,6 +78,11 @@ export const doodlePhaseSchema = z.enum(["draw", "title", "vote", "reveal", "gal
 
 export type DoodlePhase = z.infer<typeof doodlePhaseSchema>;
 
+/** The phases the room may react to: the reveal and the closing gallery. */
+export function isReactPhase(phase: DoodlePhase): boolean {
+  return phase === "reveal" || phase === "gallery";
+}
+
 export const doodleTitleErrorSchema = z.enum(["invalid", "truth", "duplicate"]);
 
 export type DoodleTitleError = z.infer<typeof doodleTitleErrorSchema>;
@@ -126,7 +131,7 @@ export const doodleRevealSchema = z.object({
   prompt: z.string(),
   foundByIds: z.array(z.string()),
   titles: z.array(doodleFooledTitleSchema),
-  /** POINTS_PER_FOUND * foundByIds.length; 0 when nobody found it, never negative. */
+  /** POINTS_PER_FOUND * foundByIds.length, doubled in the last round; 0 when nobody found it, never negative. */
   artistPoints: z.number(),
 });
 
@@ -172,6 +177,8 @@ export interface DoodleState {
   /** Set when the vote closes; frozen (never recomputed) once set, like Most Likely To's reveal. */
   reveal: DoodleReveal | null;
   pointsThisRound: Record<PlayerId, number>;
+  /** What the reveal on stage multiplied its awards by. Absent on saves from before 2× rounds. */
+  pointsMultiplier?: number;
   scores: Record<PlayerId, number>;
   finished: boolean;
   /** Epoch ms of the current phase timeout; null once finished. */
@@ -265,6 +272,8 @@ export const doodleHostViewSchema = z.object({
   dealtCounts: z.record(z.string(), z.number()).optional(),
   roundNumber: z.number(),
   roundCount: z.number(),
+  /** 2 while this drawing pays double. Absent in views from before it existed. */
+  pointsMultiplier: z.number().optional(),
   artistId: z.string().nullable(),
   doodle: doodleSchema.nullable(),
   writtenIds: z.array(z.string()),
@@ -300,6 +309,8 @@ export const doodlePlayerViewSchema = z.object({
   drawnCount: z.number(),
   roundNumber: z.number(),
   roundCount: z.number(),
+  /** 2 while this drawing pays double. Absent in views from before it existed. */
+  pointsMultiplier: z.number().optional(),
   currentDrawingId: z.string().nullable(),
   isArtist: z.boolean(),
   doodle: doodleSchema.nullable(),

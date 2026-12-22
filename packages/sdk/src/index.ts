@@ -10,6 +10,8 @@ export { createRng, restoreRng } from "./rng";
 export { createRoom, restoreRoom, START_TIMEOUT_MS, VIP_GRACE_MS } from "./room";
 export { LEFT_PLAYER_GRACE_MS, pullInDeadline, restoreDeadline } from "./grace";
 export type { GraceRestore } from "./grace";
+export { doubledRoundsLeft, FINAL_ROUND_MULTIPLIER, roundMultiplier } from "./final-round";
+export type { RoundPosition } from "./final-round";
 export { answersMatch, normalizeAnswer } from "./text";
 export {
   chainHeldBy,

@@ -6,6 +6,7 @@ import {
   MAX_POINTS_PER_DOODLE,
   MAX_STROKES_PER_DOODLE,
   normalizeAnswer,
+  roundMultiplier,
   type Doodle,
   type Stroke,
 } from "@opg/sdk";
@@ -142,6 +143,15 @@ export function plannedRoundsOf(state: DoodleState): number {
   return Math.min(state.shownCount + ahead, TITLED_MAX);
 }
 
+/**
+ * What the drawing on stage multiplies its awards by: 2 on the last one the room will really
+ * play. `plannedRounds` is recounted after a kick, so a drawing that becomes the last one while
+ * it is being titled or voted on starts paying double there and then.
+ */
+export function currentMultiplier(state: DoodleState): number {
+  return roundMultiplier({ number: state.shownCount, count: state.plannedRounds });
+}
+
 // ---------- Removing a player ----------
 
 export function withoutKey<T>(record: Record<string, T>, key: string) {
@@ -219,6 +229,7 @@ function fooledTitleOf(
   option: DoodleOption,
   votes: Record<PlayerId, string>,
   playerIds: readonly PlayerId[],
+  multiplier: number,
 ): DoodleFooledTitle {
   const fooledIds = playerIds.filter((id) => votes[id] === option.id);
   return {
@@ -226,7 +237,7 @@ function fooledTitleOf(
     text: option.text,
     authorId: option.authorId,
     fooledIds,
-    points: fooledIds.length * POINTS_PER_FOOL,
+    points: fooledIds.length * POINTS_PER_FOOL * multiplier,
   };
 }
 
@@ -235,11 +246,12 @@ function revealedTitlesOf(
   options: readonly DoodleOption[],
   votes: Record<PlayerId, string>,
   playerIds: readonly PlayerId[],
+  multiplier: number,
 ): DoodleFooledTitle[] {
   const out: DoodleFooledTitle[] = [];
   for (const option of options) {
     if (option.isTruth) continue;
-    const title = fooledTitleOf(option, votes, playerIds);
+    const title = fooledTitleOf(option, votes, playerIds, multiplier);
     const houseFooled = option.isHouse === true && title.fooledIds.length > 0;
     if (title.authorId !== null || houseFooled) out.push(title);
   }
@@ -252,10 +264,12 @@ export interface Ballot {
   options: readonly DoodleOption[];
   votes: Record<PlayerId, string>;
   playerIds: readonly PlayerId[];
+  /** Multiplies every award. Default 1. */
+  multiplier?: number;
 }
 
 export function computeReveal(ballot: Ballot): DoodleReveal {
-  const { drawing, drawingId, options, votes, playerIds } = ballot;
+  const { drawing, drawingId, options, votes, playerIds, multiplier = 1 } = ballot;
   const truthId = options.find((o) => o.isTruth)?.id ?? "";
   const foundByIds = playerIds.filter((id) => votes[id] === truthId);
   return {
@@ -265,8 +279,8 @@ export function computeReveal(ballot: Ballot): DoodleReveal {
     truthOptionId: truthId,
     prompt: drawing.prompt,
     foundByIds,
-    titles: revealedTitlesOf(options, votes, playerIds),
-    artistPoints: foundByIds.length * POINTS_PER_FOUND,
+    titles: revealedTitlesOf(options, votes, playerIds, multiplier),
+    artistPoints: foundByIds.length * POINTS_PER_FOUND * multiplier,
   };
 }
 
@@ -277,8 +291,8 @@ function credit(points: Record<PlayerId, number>, id: PlayerId | null, amount: n
   if (current !== undefined) points[id] = current + amount;
 }
 
-function addTruthPoints(points: Record<PlayerId, number>, foundByIds: readonly PlayerId[]): void {
-  for (const id of foundByIds) credit(points, id, POINTS_TRUTH);
+function addTruthPoints(points: Record<PlayerId, number>, foundByIds: readonly PlayerId[], multiplier: number): void {
+  for (const id of foundByIds) credit(points, id, POINTS_TRUTH * multiplier);
 }
 
 function addTitlePoints(points: Record<PlayerId, number>, titles: readonly DoodleFooledTitle[]): void {
@@ -288,12 +302,13 @@ function addTitlePoints(points: Record<PlayerId, number>, titles: readonly Doodl
 /**
  * Every vote pays exactly 500 to someone (the artist, or a fake title's author) or to nobody (a
  * house title); a voter who found the truth also earns 1000 for themselves. The artist earns
- * nothing when nobody finds it — not a penalty, just no reward.
+ * nothing when nobody finds it — not a penalty, just no reward. `multiplier` is the one the
+ * reveal was computed with: its title and artist points already carry it.
  */
-export function pointsFor(reveal: DoodleReveal, playerIds: readonly PlayerId[]) {
+export function pointsFor(reveal: DoodleReveal, playerIds: readonly PlayerId[], multiplier = 1) {
   const points: Record<PlayerId, number> = {};
   for (const id of playerIds) points[id] = 0;
-  addTruthPoints(points, reveal.foundByIds);
+  addTruthPoints(points, reveal.foundByIds, multiplier);
   addTitlePoints(points, reveal.titles);
   credit(points, reveal.artistId, reveal.artistPoints);
   return points;

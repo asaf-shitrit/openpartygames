@@ -35,8 +35,8 @@ import {
 } from "@opg/game-real-or-nah/views";
 import type { Award, AvatarId } from "@opg/protocol";
 import { Icon } from "@opg/ui";
-import type { GameUi, IconName } from "@opg/ui";
-import { lazy, Suspense, type ComponentProps } from "react";
+import type { GameUi, IconName, WatchProps } from "@opg/ui";
+import { lazy, Suspense, type ComponentProps, type ComponentType } from "react";
 import type { z, ZodType } from "zod";
 import { LOADING_ATTRIBUTE } from "./loading";
 
@@ -70,7 +70,7 @@ export const LANDING_GAMES: LandingGame[] = [
     blurb: "One of you has a decoy word. Talk it out, vote them out.",
     minPlayers: 3,
     maxPlayers: 8,
-    minutes: 15,
+    minutes: 20,
     icon: "mask",
     iconFill: "#CDB8FF",
     avatar: "drop",
@@ -141,11 +141,17 @@ export function GameIcon({ id, size }: { id: string; size: number }) {
 type AnyGameUi = GameUi<unknown, unknown, z.core.util.JSONType>;
 type HostProps = ComponentProps<AnyGameUi["Host"]>;
 type PhoneProps = ComponentProps<AnyGameUi["Phone"]>;
+type AnyWatchProps = WatchProps<unknown>;
+
+/** What a game with no `Watch` shows someone waiting: nothing beyond the waiting screen. */
+function NothingToWatch() {
+  return null;
+}
 
 /** The heavy half of a game's UI: the components, loaded on demand. */
 type GameScreens<HostView, PlayerView, Action> = Pick<
   GameUi<HostView, PlayerView, Action>,
-  "Host" | "Phone"
+  "Host" | "Phone" | "Watch"
 >;
 
 export interface GameEntry<HostView, PlayerView, Action extends z.core.util.JSONType> {
@@ -209,6 +215,22 @@ export function registerGame<
   const load = once(entry.loadScreens);
   const LazyHost = lazy(async () => ({ default: (await load()).Host }));
   const LazyPhone = lazy(async () => ({ default: (await load()).Phone }));
+  const LazyWatch = lazy<ComponentType<WatchProps<HostView>>>(async () => ({ default: (await load()).Watch ?? NothingToWatch }));
+  function RegisteredWatch(props: AnyWatchProps) {
+    const parsed = hostViewSchema.safeParse(props.view);
+    if (!parsed.success) return <ViewMismatch />;
+    return (
+      <Suspense fallback={<GameLoading />}>
+        <LazyWatch
+          view={parsed.data}
+          room={props.room}
+          deadline={props.deadline}
+          timerStartedAt={props.timerStartedAt}
+          clock={props.clock}
+        />
+      </Suspense>
+    );
+  }
   function RegisteredHost(props: HostProps) {
     const parsed = hostViewSchema.safeParse(props.view);
     if (!parsed.success) return <ViewMismatch />;
@@ -252,6 +274,7 @@ export function registerGame<
     ui: {
       Host: RegisteredHost,
       Phone: RegisteredPhone,
+      Watch: RegisteredWatch,
       awardCopy: entry.awardCopy,
     },
     preload: () => load().then(() => undefined),

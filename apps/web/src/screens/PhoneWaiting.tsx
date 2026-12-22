@@ -1,5 +1,6 @@
-// design/PhoneWaitingNextGame.dc.html — joined mid-game; waits for the next one.
-import type { PlayerSummary, PlayerRoomView } from "@opg/protocol";
+// design/PhoneWaitingNextGame.dc.html — joined mid-game; waits for the next one. While the game
+// is on a reveal, design/PhoneWaitingLive.dc.html: the public stage in place of the roster.
+import type { ActiveGameView, PlayerSummary, PlayerRoomView } from "@opg/protocol";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import {
@@ -12,6 +13,8 @@ import {
   PhoneStrip,
   StickyNote,
 } from "@opg/ui";
+import type { ServerClock } from "@opg/ui";
+import { gameUiFor } from "../games";
 
 function WaitingNote({ t }: { t: Dictionary }) {
   return (
@@ -198,11 +201,56 @@ function PlayersSection({
   );
 }
 
-export function PhoneWaiting({ view }: { view: PlayerRoomView }) {
-  const { t } = useLocale();
-  const me = findMe(view);
+/** Two lines and out of the way: the stage under it is what they came to see. */
+function LiveNote({ name, t }: { name: string; t: Dictionary }) {
+  return (
+    <StickyNote style={{ margin: "0 6px", padding: "10px 14px", display: "flex", flexDirection: "column", gap: 2 }}>
+      <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.25, overflowWrap: "anywhere" }}>
+        {format(t.status.youreIn, { name })}
+      </div>
+      <div style={{ fontSize: 17, lineHeight: 1.3 }}>{t.status.waitingLiveBody}</div>
+    </StickyNote>
+  );
+}
+
+/** The running game when it has a stage to show someone who is not in it. */
+function watchable(view: PlayerRoomView): ActiveGameView | null {
+  return view.game !== null && view.game.stage !== null ? view.game : null;
+}
+
+/** The game's public stage: exactly what the shared screen shows, at phone size. */
+function LiveStage({ view, game, clock }: { view: PlayerRoomView; game: ActiveGameView; clock: ServerClock }) {
+  const Watch = gameUiFor(game.id)?.Watch;
+  if (!Watch) return null;
+  return (
+    <Watch
+      view={game.stage}
+      room={view}
+      deadline={game.deadline}
+      timerStartedAt={game.timerStartedAt}
+      clock={clock}
+    />
+  );
+}
+
+function WaitingRoster({ view, me, t }: { view: PlayerRoomView; me: PlayerSummary | null; t: Dictionary }) {
   // Under "Who's playing": the people in the game, not you or anyone else waiting to join it.
   const playing = view.players.filter((player) => !player.waitingForNextGame);
+  return (
+    <>
+      <WaitingHeader name={meName(me, t)} avatar={meAvatar(me)} t={t} />
+
+      <WaitingNote t={t} />
+
+      <PlayersSection players={playing} you={view.you} t={t} />
+    </>
+  );
+}
+
+export function PhoneWaiting({ view, clock }: { view: PlayerRoomView; clock: ServerClock }) {
+  const { t } = useLocale();
+  const me = findMe(view);
+  const game = watchable(view);
 
   return (
     <PhoneScreen>
@@ -212,11 +260,14 @@ export function PhoneWaiting({ view }: { view: PlayerRoomView }) {
         roomCode={phoneRoomCode(view)}
       />
 
-      <WaitingHeader name={meName(me, t)} avatar={meAvatar(me)} t={t} />
-
-      <WaitingNote t={t} />
-
-      <PlayersSection players={playing} you={view.you} t={t} />
+      {game === null ? (
+        <WaitingRoster view={view} me={me} t={t} />
+      ) : (
+        <>
+          <LiveNote name={meName(me, t)} t={t} />
+          <LiveStage view={view} game={game} clock={clock} />
+        </>
+      )}
     </PhoneScreen>
   );
 }

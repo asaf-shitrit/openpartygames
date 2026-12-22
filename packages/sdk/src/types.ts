@@ -132,6 +132,13 @@ export interface GameContext<C extends GameContent = GameContent> {
   players: readonly GamePlayer[];
   /** Players whose phone is connected right now (a subset of players). Use it to skip absent speakers or end a phase early. */
   connectedIds: readonly PlayerId[];
+  /**
+   * The room's current VIP, for an action only they may take. RoomCore always sets it, and hands
+   * the role on when a VIP stays away, so a phase that waits for them still needs a deadline.
+   * They may not be in `players`: a late joiner can be the VIP. Optional so a context built by
+   * hand (a test, a script) can leave it out; treat that as no VIP.
+   */
+  vipId?: PlayerId | null;
   rng: Rng;
   /** Epoch ms. */
   now: number;
@@ -191,6 +198,12 @@ export interface GameDefinition<State, Action, HostView, PlayerView, C extends G
   awards?(state: State): Award[];
   /** True when the game plays with no shared screen. Default false: no-TV support is opt-in. */
   noTv?: boolean;
+  /**
+   * True while players may react and someone who joined mid-game may watch the stage: reveals,
+   * replays, galleries. Leave a phase out when anyone still has a secret to type or a vote to
+   * cast. A game without it takes no reactions.
+   */
+  canReact?(state: State): boolean;
 }
 
 /**
@@ -204,6 +217,12 @@ export type AnyGame = GameDefinition<unknown, z.core.util.JSONType, unknown, unk
 
 /** Who sent a message to the room. "anonymous" is a socket that has not joined yet. */
 export type Caller = { kind: "host" } | { kind: "player"; playerId: PlayerId } | { kind: "anonymous" };
+
+/**
+ * A message that may change the room. A reaction is not one: it never touches room state, so
+ * the adapter relays it without going through `handle`, a snapshot or an alarm.
+ */
+export type RoomCommand = Exclude<ClientMessage, { t: "react" }>;
 
 export type RoomEffect =
   /** Adapter must load content, then call room.beginGame(content, now). */
@@ -239,7 +258,11 @@ export interface RoomCore {
   readonly code: string;
   /** Replace the pack catalog (loaded by the adapter at startup). Packs default on for family/teen, off for adult. */
   setPackCatalog(packs: PackMeta[], now: number): HandleResult;
-  handle(caller: Caller, message: ClientMessage, now: number): HandleResult;
+  handle(caller: Caller, message: RoomCommand, now: number): HandleResult;
+  /** Whether this player may react right now. Reads only: reacting changes nothing in the room. */
+  canReact(playerId: PlayerId): boolean;
+  /** Whether this caller's screen draws the shared stage, and so shows everyone's reactions. */
+  drawsStage(caller: Caller): boolean;
   /** Continue a "load-content" effect. */
   beginGame(content: GameContent, now: number): HandleResult;
   /** Content failed to load: return to lobby. */

@@ -47,6 +47,16 @@ describe("StageClues", () => {
   });
 });
 
+describe("StageClues laps", () => {
+  it("names the lap when the word has two, and says nothing when it has one", () => {
+    const view = hostCluesView();
+    const { rerender } = render(<StageClues view={view} players={[]} />, { wrapper: LocaleProvider });
+    expect(screen.queryByText(/^Lap/)).toBeNull();
+    rerender(<StageClues view={{ ...view, clueLap: { number: 1, count: 2 } }} players={[]} />);
+    expect(screen.getByText("Lap 1 of 2")).toBeTruthy();
+  });
+});
+
 describe("StageClues in Hebrew", () => {
   it("shows the clue order label in Hebrew", () => {
     window.localStorage.setItem("opg:locale", "he");
