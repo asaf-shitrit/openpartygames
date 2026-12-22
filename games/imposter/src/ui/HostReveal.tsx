@@ -16,6 +16,7 @@ import {
   Avatar,
   Card,
   fitTextSize,
+  formatPoints,
   FxIn,
   Highlight,
   Marker,
@@ -32,7 +33,7 @@ import {
 } from "@opg/ui";
 import { format, pickPluralByCount, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
-import { REVEAL_MS, type ImposterHostView } from "../state";
+import { POINTS_PER_WORD, REVEAL_MS, type ImposterHostView } from "../state";
 import { revealOutcome, topVoted } from "../rules";
 import type { RevealOutcome } from "../rules";
 import {
@@ -837,7 +838,10 @@ export function nextNoteText(
   const imposter = nameOf(t, players, view.imposterId);
   return view.caught === true
     ? format(t.imposter.reveal.oneLastChance, { name: imposter })
-    : format(t.imposter.reveal.slippedAwayPoints, { name: imposter });
+    : format(t.imposter.reveal.slippedAwayPoints, {
+        name: imposter,
+        points: formatPoints(POINTS_PER_WORD * (view.pointsMultiplier ?? 1)),
+      });
 }
 
 function NextNote({

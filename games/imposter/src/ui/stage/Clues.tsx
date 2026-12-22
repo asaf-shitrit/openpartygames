@@ -28,6 +28,14 @@ const LABEL: CSSProperties = {
   letterSpacing: "0.02em",
 };
 
+const HEADER: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  columnGap: 12,
+};
+
 const ROW: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -109,7 +117,12 @@ export function StageClues({ view, players }: StageCluesProps) {
   const { t } = useLocale();
   return (
     <div style={WRAP}>
-      <div style={LABEL}>{t.imposter.clues.orderLabelStage}</div>
+      <div style={HEADER}>
+        <div style={LABEL}>{t.imposter.clues.orderLabelStage}</div>
+        {view.clueLap === null ? null : (
+          <div style={LABEL}>{format(t.imposter.clues.lapOf, view.clueLap)}</div>
+        )}
+      </div>
       <div style={ROW}>
         {view.clueOrder.map((id) => (
           <ClueAvatar

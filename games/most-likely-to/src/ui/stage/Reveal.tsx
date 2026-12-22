@@ -273,17 +273,19 @@ function PointsLine({
   pointsReached,
   matchedIds,
   players,
+  multiplier,
   t,
 }: {
   pointsReached: boolean;
   matchedIds: readonly PlayerId[];
   players: PlayerSummary[];
+  multiplier: number;
   t: Dictionary;
 }) {
   if (!pointsReached) return null;
   return (
     <div style={{ fontSize: 18, fontWeight: 700, textAlign: "center" }}>
-      {pointsLine(t, matchedIds, players)}
+      {pointsLine(t, matchedIds, players, multiplier)}
     </div>
   );
 }
@@ -477,6 +479,7 @@ export function StageReveal(props: StageRevealProps) {
         pointsReached={stage.pointsReached}
         matchedIds={reveal.matchedIds}
         players={players}
+        multiplier={view.pointsMultiplier ?? 1}
         t={t}
       />
       <NextNote

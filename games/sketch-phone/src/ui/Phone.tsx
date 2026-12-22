@@ -198,9 +198,6 @@ function SentStage({ view, room }: BodyProps) {
         <div style={{ fontSize: 20, overflowWrap: "anywhere" }}>“{view.myWords}”</div>
       ) : null}
       <div style={{ fontSize: 16, color: "var(--opg-ink-secondary)" }}>{nextUpOf(t, view)}</div>
-      <div style={{ fontSize: 16, color: "var(--opg-ink-secondary)" }}>
-        {format(t.sketchPhone.chainOfShort, { current: view.chainNumber, count: view.chainCount })}
-      </div>
       <div style={{ fontSize: 16, color: "var(--opg-ink-secondary)" }}>{room.code}</div>
     </Card>
   );

@@ -4,6 +4,7 @@ import type { GameContext, Rng, WordPairContent } from "@opg/sdk";
 import type { PlayerId } from "@opg/protocol";
 import {
   CLUE_STALL_MS,
+  DISCUSS_MS,
   LAST_CHANCE_MS,
   RESULT_CANCELLED_MS,
   RESULT_CAUGHT_MS,
@@ -171,15 +172,35 @@ function voteTargetOf(action: ImposterAction | null): PlayerId {
   return action.target;
 }
 
-/** word-check -> clues, then every speaker stands up until the vote opens. */
+/** Every speaker says "I'm done" in turn, through every lap, until the clues are over. */
+function speakAll(state: ImposterState, c: GameContext<WordPairContent>): ImposterState {
+  let s = state;
+  while (s.phase === "clues") {
+    s = onAction(s, requiredSpeaker(s), { type: "done" }, c);
+  }
+  return s;
+}
+
+/** The speakers of every turn from here to the end of the clues, in order. */
+function speakersOf(state: ImposterState, c: GameContext<WordPairContent>): PlayerId[] {
+  const speakers: PlayerId[] = [];
+  let s = state;
+  while (s.phase === "clues") {
+    const speaker = requiredSpeaker(s);
+    speakers.push(speaker);
+    s = onAction(s, speaker, { type: "done" }, c);
+  }
+  return speakers;
+}
+
+/** word-check -> clues, then every speaker stands up and the table talks until the vote opens. */
 function toVotePhase(
   state: ImposterState,
   c: GameContext<WordPairContent>,
 ): ImposterState {
   let s = onDeadline(state, c);
-  while (s.phase === "clues") {
-    s = onAction(s, requiredSpeaker(s), { type: "done" }, c);
-  }
+  s = speakAll(s, c);
+  if (s.phase === "discuss") s = onDeadline(s, c); // -> vote
   return s;
 }
 
@@ -191,9 +212,8 @@ function playWord(
   guess: string | null,
 ): ImposterState {
   let s = onDeadline(state, c); // word-check -> clues
-  while (s.phase === "clues") {
-    s = onAction(s, requiredSpeaker(s), { type: "done" }, c);
-  }
+  s = speakAll(s, c);
+  if (s.phase === "discuss") s = onDeadline(s, c); // -> vote
   for (const [voter, target] of Object.entries(votes)) {
     if (s.phase !== "vote") break;
     s = onAction(s, voter, { type: "vote", target }, c);
@@ -235,6 +255,11 @@ function votesTied(state: ImposterState) {
   const c1 = at(crew, 1);
   const c2 = at(crew, 2);
   return { [imp]: c0, [c0]: imp, [c1]: c0, [c2]: imp };
+}
+
+/** The same word with another one still to come, so it pays normal points. */
+function beforeLast(state: ImposterState): ImposterState {
+  return { ...state, words: [...state.words, wordAt(state)] };
 }
 
 describe("setup", () => {
@@ -348,7 +373,7 @@ describe("happy path and scoring", () => {
 
   it("caught + wrong guess: imposter voters get 500 each", () => {
     const c = makeCtx({ n: 4, seed: 11, content: ONE_PAIR });
-    const state = setup(c);
+    const state = beforeLast(setup(c));
     const imp = imposterOf(state);
     const result = playWord(state, c, votesCaught(state), "definitely wrong");
 
@@ -361,7 +386,7 @@ describe("happy path and scoring", () => {
 
   it("caught + right guess: imposter gets 500 and voters keep 250 each", () => {
     const c = makeCtx({ n: 4, seed: 12, content: ONE_PAIR });
-    const state = setup(c);
+    const state = beforeLast(setup(c));
     const imp = imposterOf(state);
     const result = playWord(state, c, votesCaught(state), "  The APPLE! ");
 
@@ -429,7 +454,7 @@ describe("happy path and scoring", () => {
 
   it("not caught: imposter gets 1000", () => {
     const c = makeCtx({ n: 4, seed: 14, content: ONE_PAIR });
-    const state = setup(c);
+    const state = beforeLast(setup(c));
     const imp = imposterOf(state);
     const result = playWord(state, c, votesNotCaught(state), null);
 
@@ -441,7 +466,7 @@ describe("happy path and scoring", () => {
 
   it("a tie at the top is not caught", () => {
     const c = makeCtx({ n: 4, seed: 15, content: ONE_PAIR });
-    const state = setup(c);
+    const state = beforeLast(setup(c));
     const imp = imposterOf(state);
     const result = playWord(state, c, votesTied(state), null);
 
@@ -451,6 +476,53 @@ describe("happy path and scoring", () => {
     expect(counts.filter((n) => n === 2)).toHaveLength(2);
     expect(result.caught).toBe(false);
     expect(result.scores[imp]).toBe(1000);
+  });
+});
+
+describe("final round", () => {
+  const FINAL_AWARDS = [
+    { ending: "caught, missed guess", votes: votesCaught, guess: "definitely wrong", forImposter: 0, voters: 1000 },
+    { ending: "caught, stolen word", votes: votesCaught, guess: "apple", forImposter: 1000, voters: 500 },
+    { ending: "escaped", votes: votesNotCaught, guess: null, forImposter: 2000, voters: 0 },
+  ];
+
+  it.each(FINAL_AWARDS)("doubles every award on the last word: $ending", ({ votes, guess, forImposter, voters }) => {
+    const c = makeCtx({ n: 4, seed: 12, content: ONE_PAIR });
+    const state = setup(c);
+    const result = playWord(state, c, votes(state), guess);
+    for (const id of result.playerIds) {
+      const expected = id === imposterOf(state) ? forImposter : voters;
+      expect(result.pointsThisWord[id]).toBe(expected);
+      expect(buildPlayerView(result, id).myPoints).toBe(expected);
+    }
+    expect(buildHostView(result).pointsMultiplier).toBe(2);
+  });
+
+  it("tells every view from the word check on, and only on the last word", () => {
+    const c = makeCtx({ n: 4, seed: 12 });
+    let state = setup(c);
+    const byWord: Array<[number | undefined, number | undefined]> = [];
+    while (!state.finished) {
+      byWord.push([buildHostView(state).pointsMultiplier, buildPlayerView(state, "p1").pointsMultiplier]);
+      state = onDeadline(playWord(state, c, votesCaught(state), null), c);
+    }
+    expect(byWord).toEqual([...Array.from({ length: 5 }, () => [1, 1]), [2, 2]]);
+  });
+
+  it("doubles nothing on a last word that is cancelled", () => {
+    const c = makeCtx({ n: 4, seed: 12, content: ONE_PAIR });
+    const state = setup(c);
+    const cancelled = onPlayerRemoved(state, imposterOf(state), c);
+    expect(cancelled.phase).toBe("result");
+    expect(buildHostView(cancelled).pointsMultiplier).toBe(1);
+  });
+
+  it("shows a result saved before final rounds existed at the points it paid", () => {
+    const c = makeCtx({ n: 4, seed: 12, content: ONE_PAIR });
+    const state = setup(c);
+    const { pointsMultiplier: _dropped, ...saved } = playWord(state, c, votesCaught(state), null);
+    expect(buildHostView(saved).pointsMultiplier).toBe(1);
+    expect(buildPlayerView(saved, "p1").pointsMultiplier).toBe(1);
   });
 });
 
@@ -508,6 +580,77 @@ describe("turn order and actions", () => {
     const c = makeCtx({ n: 4, seed: 24 });
     const dc = withCtx(c, { connectedIds: [] });
     expect(onDeadline(setup(c), dc).phase).toBe("vote");
+  });
+
+  it("gives five or fewer players two laps of clues, and six or more one", () => {
+    const turns = [3, 5, 6, 8].map((n) => {
+      const c = makeCtx({ n, seed: 24 });
+      return speakersOf(onDeadline(setup(c), c), c).length;
+    });
+    expect(turns).toEqual([6, 10, 6, 8]);
+  });
+
+  it("starts lap 2 one seat later, so nobody speaks twice in a row", () => {
+    const c = makeCtx({ n: 4, seed: 24 });
+    expect(speakersOf(onDeadline(setup(c), c), c)).toEqual([
+      "p1", "p2", "p3", "p4",
+      "p2", "p3", "p4", "p1",
+    ]);
+  });
+
+  it("keeps lap 1's order when the players between two turns are away", () => {
+    const c = makeCtx({ n: 3, seed: 24, connected: ["p1", "p3"] });
+    expect(speakersOf(onDeadline(setup(c), c), c)).toEqual(["p1", "p3", "p1", "p3"]);
+  });
+
+  it("starts lap 2 when the last speaker of lap 1 is kicked", () => {
+    const c = makeCtx({ n: 4, seed: 24 });
+    let state = onDeadline(setup(c), c);
+    // Pin the imposter to someone who stays: kicking them would cancel the word.
+    state = { ...state, words: state.words.map((word) => ({ ...word, imposterId: "p1" })) };
+    for (const speaker of ["p1", "p2", "p3"]) {
+      state = onAction(state, speaker, { type: "done" }, c);
+    }
+    expect(requiredSpeaker(state)).toBe("p4");
+    const after = onPlayerRemoved(state, "p4", c);
+    expect(after.lap).toBe(2);
+    expect(after.deadline).toBe(c.now + CLUE_STALL_MS);
+    expect(speakersOf(after, c)).toEqual(["p2", "p3", "p1"]);
+  });
+
+  it("does not add a lap when a kick takes a six-player table to five", () => {
+    const c = makeCtx({ n: 6, seed: 24 });
+    const state = onDeadline(setup(c), c);
+    const kicked = playerExcept(state.playerIds, [requiredSpeaker(state), imposterOf(state)]);
+    const after = onPlayerRemoved(state, kicked, c);
+    expect(buildHostView(after).clueLap).toBeNull();
+    expect(speakersOf(after, c)).toHaveLength(5);
+  });
+
+  it("tells the last speaker of lap 1 who opens lap 2", () => {
+    const c = makeCtx({ n: 3, seed: 24 });
+    let state = onDeadline(setup(c), c);
+    state = onAction(state, "p1", { type: "done" }, c);
+    state = onAction(state, "p2", { type: "done" }, c);
+    expect(buildPlayerView(state, "p3").nextSpeakerId).toBe("p2");
+    expect(buildHostView(state).clueLap).toEqual({ number: 1, count: 2 });
+    state = onAction(state, "p3", { type: "done" }, c);
+    expect(requiredSpeaker(state)).toBe("p2");
+    expect(buildPlayerView(state, "p2").clueLap).toEqual({ number: 2, count: 2 });
+    state = onAction(state, "p2", { type: "done" }, c);
+    state = onAction(state, "p3", { type: "done" }, c);
+    expect(buildPlayerView(state, "p1").nextSpeakerId).toBeNull();
+  });
+
+  it("finishes the one lap a save from before laps was dealt, then plays the new rules", () => {
+    const c = makeCtx({ n: 4, seed: 24 });
+    const { lap: _lap, lapCount: _lapCount, ...old } = onDeadline(setup(c), c);
+    expect(buildHostView(old).clueLap).toBeNull();
+    expect(speakersOf(old, c)).toEqual(["p1", "p2", "p3", "p4"]);
+    const talk = speakAll(old, c);
+    expect(talk.phase).toBe("discuss");
+    const next = onDeadline(playWord(old, c, {}, null), c);
+    expect(speakersOf(onDeadline(next, c), c)).toHaveLength(8);
   });
 
   it("closes the vote at once when every player voted", () => {
@@ -708,6 +851,67 @@ describe("turn order and actions", () => {
   });
 });
 
+describe("table talk", () => {
+  function toDiscuss(c: GameContext<WordPairContent>): ImposterState {
+    const state = speakAll(onDeadline(setup(c), c), c);
+    expect(state.phase).toBe("discuss");
+    return state;
+  }
+
+  it("opens the vote when the VIP says so, and for nobody else", () => {
+    const c = withCtx(makeCtx({ n: 4, seed: 30 }), { vipId: "p2" });
+    const talk = toDiscuss(c);
+    expect(onAction(talk, "p1", { type: "open-vote" }, c)).toBe(talk);
+    const later = withCtx(c, { now: BASE_NOW + 20_000 });
+    const vote = onAction(talk, "p2", { type: "open-vote" }, later);
+    expect(vote.phase).toBe("vote");
+    expect(vote.deadline).toBe(BASE_NOW + 20_000 + VOTE_MS);
+    // A second tap from a slow phone must not skip the ballot too.
+    expect(onAction(vote, "p2", { type: "open-vote" }, later)).toBe(vote);
+  });
+
+  it("ignores the VIP's tap while clues are still going", () => {
+    const c = withCtx(makeCtx({ n: 4, seed: 30 }), { vipId: "p1" });
+    const clues = onDeadline(setup(c), c);
+    expect(onAction(clues, "p1", { type: "open-vote" }, c)).toBe(clues);
+  });
+
+  it("opens the vote by itself at the backstop when the VIP is gone", () => {
+    const c = withCtx(makeCtx({ n: 4, seed: 30 }), { vipId: "p1" });
+    const talk = toDiscuss(c);
+    const away = withCtx(c, { connectedIds: ["p2", "p3", "p4"] });
+    expect(onPlayersChanged(talk, away)).toBe(talk);
+    expect(talk.deadline).toBe(BASE_NOW + DISCUSS_MS);
+    expect(onDeadline(talk, withCtx(away, { now: BASE_NOW + DISCUSS_MS })).phase).toBe("vote");
+  });
+
+  it("keeps everyone's own word on their phone, and nobody else's secrets", () => {
+    const c = makeCtx({ n: 4, seed: 30 });
+    const talk = toDiscuss(c);
+    const { crew, decoy, imposterId } = wordAt(talk);
+    for (const id of talk.playerIds) {
+      const view = buildPlayerView(talk, id);
+      const [own, other] = id === imposterId ? [decoy, crew] : [crew, decoy];
+      expect(view.word).toBe(own);
+      expect(view.imposterId).toBeNull();
+      expect(JSON.stringify(view)).not.toContain(other);
+    }
+    const host = JSON.stringify(buildHostView(talk));
+    expect(host).not.toContain(crew);
+    expect(host).not.toContain(decoy);
+  });
+
+  it("keeps talking when a crew member is kicked, and cancels the word when the imposter is", () => {
+    const c = makeCtx({ n: 4, seed: 30 });
+    const talk = toDiscuss(c);
+    const crew = otherPlayer(talk.playerIds, imposterOf(talk));
+    const after = onPlayerRemoved(talk, crew, c);
+    expect(after.phase).toBe("discuss");
+    expect(after.deadline).toBe(talk.deadline);
+    expect(onPlayerRemoved(talk, imposterOf(talk), c).phase).toBe("result");
+  });
+});
+
 describe("onPlayersChanged", () => {
   it("gives a speaker who disconnects a short grace, then passes the turn", () => {
     const c = makeCtx({ n: 4, seed: 40 });
@@ -748,7 +952,10 @@ describe("onPlayersChanged", () => {
     const gone = withCtx(c, { connectedIds: connectedTwo.filter((id) => id !== last) });
     const held = onPlayersChanged(clues, gone);
     expect(held.phase).toBe("clues");
-    expect(onDeadline(held, withCtx(gone, { now: held.deadline ?? 0 })).phase).toBe("vote");
+    // Lap 2 has only the first speaker left; once they are done there is nobody to wait for.
+    const lapTwo = onDeadline(held, withCtx(gone, { now: held.deadline ?? 0 }));
+    expect(requiredSpeaker(lapTwo)).toBe(first);
+    expect(onAction(lapTwo, first, { type: "done" }, gone).phase).toBe("discuss");
   });
 
   it("does nothing when someone other than the current speaker disconnects or reconnects", () => {
@@ -1152,7 +1359,8 @@ describe("awards wiring", () => {
 });
 
 describe("parseAction", () => {
-  it("accepts the three valid shapes", () => {
+  it("accepts the valid shapes", () => {
+    expect(imposterActionSchema.parse({ type: "open-vote" })).toEqual({ type: "open-vote" });
     expect(
       imposterActionSchema.safeParse({ type: "done" }).data ?? null,
     ).toEqual({ type: "done" });

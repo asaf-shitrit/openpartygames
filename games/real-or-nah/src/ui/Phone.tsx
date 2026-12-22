@@ -17,6 +17,7 @@ import {
   Timer,
   useBuzz,
 } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, pickPluralByCount, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import {
@@ -46,7 +47,7 @@ export function Phone({ view, room, deadline, timerStartedAt, clock, send }: Pho
   const { t } = useLocale();
   const timed = timedPhase(view.phase);
   return (
-    <PhoneScreen>
+    <PhoneScreen finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.factNumber, count: view.factCount })}>
       <PhoneStrip
         gameName={t.realOrNah.title}
         progress={format(t.realOrNah.factOf, { number: view.factNumber, count: view.factCount })}

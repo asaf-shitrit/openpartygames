@@ -362,6 +362,30 @@ const stressPhoneReveal: MltPlayerView = {
   myPoints: 500,
 };
 
+// ---------- Final rounds ----------
+//
+// The last two rounds pay double, and the badge that says so takes room in every header. These
+// are the worst-case screens again, so the layout suite measures the badge where space is tightest.
+
+/** Every award doubled, as the rules pay it in a final round. */
+function doubled(points: Record<PlayerId, number>): Record<PlayerId, number> {
+  return Object.fromEntries(Object.entries(points).map(([id, amount]) => [id, amount * 2]));
+}
+
+const NEXT_TO_LAST = { roundNumber: 9, roundCount: 10, pointsMultiplier: 2 };
+const LAST = { roundNumber: 10, roundCount: 10, pointsMultiplier: 2 };
+
+const finalHostVote: MltHostView = { ...hostVote, ...NEXT_TO_LAST };
+const finalPhoneVote: MltPlayerView = { ...phoneVoteSelecting, ...NEXT_TO_LAST };
+const finalStressHostVote: MltHostView = { ...stressHostVote, ...LAST };
+const finalStressHostReveal: MltHostView = {
+  ...stressHostReveal,
+  ...LAST,
+  pointsThisRound: doubled(stressPointsFor(STRESS_REVEAL)),
+};
+const finalStressPhoneVote: MltPlayerView = { ...stressPhoneVoteSelecting, ...NEXT_TO_LAST };
+const finalStressPhoneReveal: MltPlayerView = { ...stressPhoneReveal, ...LAST, myPoints: 1000 };
+
 export interface MltPreview {
   label: string;
   surface: "host" | "phone";
@@ -543,6 +567,51 @@ export const mostLikelyToPreviews: MltPreview[] = [
       players: STRESS_PLAYERS,
     }),
     stage: stressHostReveal,
+  },
+  {
+    label: "Host: final rounds, vote",
+    surface: "host",
+    view: finalHostVote,
+    room: hostRoom(finalHostVote, VOTE_DEADLINE),
+  },
+  {
+    label: "Phone (no-TV): final rounds, vote",
+    surface: "phone",
+    view: finalPhoneVote,
+    room: playerRoom(finalPhoneVote, DOV, { deadline: VOTE_DEADLINE, stage: finalHostVote }),
+    stage: finalHostVote,
+  },
+  {
+    label: "Host: worst case, final round, vote (8 long names, longest prompt)",
+    surface: "host",
+    view: finalStressHostVote,
+    room: hostRoom(finalStressHostVote, VOTE_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, final round, reveal (8 long names, longest prompt)",
+    surface: "host",
+    view: finalStressHostReveal,
+    room: hostRoom(finalStressHostReveal, REVEAL_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Phone: worst case, final rounds, ballot (8 long names, longest prompt)",
+    surface: "phone",
+    view: finalStressPhoneVote,
+    room: playerRoom(finalStressPhoneVote, "stress-1", {
+      deadline: VOTE_DEADLINE,
+      players: STRESS_PLAYERS,
+    }),
+  },
+  {
+    label: "Phone (no-TV): worst case, final round, reveal (8 long names, longest prompt)",
+    surface: "phone",
+    view: finalStressPhoneReveal,
+    room: playerRoom(finalStressPhoneReveal, "stress-0", {
+      deadline: REVEAL_DEADLINE,
+      stage: finalStressHostReveal,
+      players: STRESS_PLAYERS,
+    }),
+    stage: finalStressHostReveal,
   },
 ];
 

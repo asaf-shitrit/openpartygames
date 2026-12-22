@@ -260,7 +260,7 @@ function CaughtBanner({ view }: { view: ImposterPlayerView }) {
         {t.imposter.lastChance.caughtHeadline}
       </Marker>
       <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.4 }}>
-        {format(t.imposter.lastChance.caughtDesc, { points: money(POINTS_LAST_CHANCE_STEAL) })}
+        {format(t.imposter.lastChance.caughtDesc, { points: money(POINTS_LAST_CHANCE_STEAL * (view.pointsMultiplier ?? 1)) })}
       </div>
       <div
         style={{
