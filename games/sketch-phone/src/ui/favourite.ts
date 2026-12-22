@@ -23,6 +23,11 @@ export function runnersUp(
 ): Tally[] {
   const tallies = links
     .map((link) => ({ link, votes: counts[link.id] ?? 0 }))
-    .filter((tally) => tally.link.id !== favouriteId && tally.votes > 0);
-  return tallies.sort((a, b) => b.votes - a.votes);
+    .filter((tally) => tally.link.id !== favouriteId);
+  const ordered: Tally[] = [];
+  // Counted down from the top score rather than sorted: ES2022 has no Array#toSorted.
+  for (let votes = Math.max(0, ...tallies.map((tally) => tally.votes)); votes > 0; votes -= 1) {
+    ordered.push(...tallies.filter((tally) => tally.votes === votes));
+  }
+  return ordered;
 }
