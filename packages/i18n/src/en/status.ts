@@ -1,6 +1,8 @@
 export const status = {
   waitingHeading: "A game is already running. You'll join when the next one starts.",
   waitingBody: "Hang tight until then.",
+  /** Under "You're in" while the game is on a reveal, with the live stage below it. */
+  waitingLiveBody: "You'll play in the next game. Here's this one, live.",
   youreIn: "You're in, {name}!",
   youSuffix: " (you)",
   whosPlaying: "Who's playing ({count})",

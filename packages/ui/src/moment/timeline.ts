@@ -58,6 +58,17 @@ export function anchorAt(
   return null;
 }
 
+/** How long the phase on screen really is: a relaxed room's is longer than `usualMs`. */
+export function phaseLengthMs(
+  timerStartedAt: number | null | undefined,
+  deadline: number | null,
+  usualMs: number,
+): number {
+  if (timerStartedAt === null || timerStartedAt === undefined || deadline === null)
+    return usualMs;
+  return deadline - timerStartedAt;
+}
+
 export interface SpacedBeatsOptions {
   prefix: string;
   startMs: number;

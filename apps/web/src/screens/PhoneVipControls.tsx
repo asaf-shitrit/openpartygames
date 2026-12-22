@@ -5,6 +5,7 @@ import type {
   PlayerSummary,
   PlayerRoomView,
   Rating,
+  RoomOptions,
 } from "@opg/protocol";
 import type { CSSProperties, RefObject } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -19,6 +20,7 @@ import {
   PhoneScreen,
   PRESSABLE_CLASS,
   Switch,
+  Tape,
 } from "@opg/ui";
 import type { IconName } from "@opg/ui";
 import { format, joinNamesOr, pickPluralByCount, useLocale } from "@opg/i18n";
@@ -26,7 +28,9 @@ import type { Dictionary } from "@opg/i18n";
 import { QrCode } from "./shared";
 import { readyPlayerCount } from "./player-signals";
 import { useFocusOnStepChange } from "./confirm-focus";
-import { gameIconFor } from "../games";
+import { GameIcon, takesWholeRow } from "../games";
+import { RoomOptionsCard } from "./RoomOptionsCard";
+import { useOptimistic } from "./use-optimistic";
 
 export interface PhoneVipControlsProps {
   view: PlayerRoomView;
@@ -35,6 +39,7 @@ export interface PhoneVipControlsProps {
   onSetPack: (packId: string, enabled: boolean) => void;
   onSetLocked: (locked: boolean) => void;
   onSetSharedScreen: (sharedScreen: boolean) => void;
+  onSetOptions: (changed: Partial<RoomOptions>) => void;
   onKick: (playerId: string) => void;
   onStartGame: () => void;
 }
@@ -85,44 +90,6 @@ function useStickyFooter() {
     };
   }, []);
   return { ref, pinned };
-}
-
-/**
- * Whether the server has caught up with the choice being shown, which is the one moment the
- * optimistic value has nothing left to add. Deliberately not "any newer value wins": a VIP
- * who taps twice while the first send is still in flight is answered by the echo of the tap
- * *before* their last one, and dropping the optimistic value there would flip the switch
- * back under their thumb. It stands until the room agrees with it.
- */
-function caughtUp<T>(pending: T | null, committed: T): boolean {
-  return pending !== null && pending === committed;
-}
-
-/**
- * Shows a locally chosen value immediately instead of waiting for the server to echo it
- * back. Every VIP toggle here (`onSetPack`, `onSetLocked`, `onSetSharedScreen`) is a
- * fire-and-forget socket send with nothing rendered from but the view the server last
- * confirmed, so on a slow link a tapped Switch held its old state through the whole round
- * trip — the natural response to an apparently unresponsive toggle is to tap it again,
- * which flips it straight back. The optimistic value clears itself the moment the
- * committed value (the next view) catches up to it, so a slow *or rejected* change
- * settles back onto whatever the server actually holds rather than getting stuck showing
- * a choice that never took.
- */
-function useOptimistic<T>(committed: T): [T, (next: T) => void] {
-  const [pending, setPending] = useState<T | null>(null);
-  // Clearing a stale optimistic value against a newly-arrived prop, not synchronizing
-  // with anything outside React, so this adjusts state during render rather than in an
-  // effect — React's own documented pattern for "resetting state when a prop changes":
-  // a state-held copy of the previous prop, compared and updated in the render body
-  // itself (not a ref, which the render phase must not read or write). Conditional, so
-  // it bails out the instant the two agree instead of looping.
-  const [lastCommitted, setLastCommitted] = useState(committed);
-  if (lastCommitted !== committed) {
-    setLastCommitted(committed);
-    if (caughtUp(pending, committed)) setPending(null);
-  }
-  return [pending ?? committed, setPending];
 }
 
 function ratingLabel(t: Dictionary, rating: Rating): string {
@@ -187,8 +154,8 @@ function startDisabledReason(check: DisabledCheck): string | undefined {
 /**
  * Removing someone is the one destructive action a room-full of rows makes easiest to
  * fire by accident: every row repeats the same tap target, right next to a scrolling
- * list a thumb keeps sliding past. So kick is two taps, not one — the danger-variant
- * button opens a confirm inline rather than kicking on the spot, the same shape
+ * list a thumb keeps sliding past. So kick is two taps, not one — a quiet button opens a
+ * confirm inline, where the red one is, rather than kicking on the spot, the same shape
  * `VipGameBar`'s end-game confirm already uses for its one irreversible action.
  */
 function KickButton({
@@ -237,11 +204,11 @@ function KickButton({
       ) : (
         <Button
           size="md"
-          variant="danger"
+          variant="secondary"
           onClick={() => setConfirming(true)}
           aria-label={format(t.picker.kickAriaLabel, { name: player.name })}
+          style={{ minHeight: 44, padding: "0 16px", borderWidth: 3, fontSize: 16 }}
         >
-          <Icon name="kick" size={18} color="var(--opg-paper)" />
           <span>{t.picker.kick}</span>
         </Button>
       )}
@@ -341,7 +308,8 @@ function ReasonLine({ icon, text }: { icon: IconName; text: string }) {
       }}
     >
       <Icon name={icon} size={18} />
-      <div style={{ minWidth: 0, overflowWrap: "break-word" }}>{text}</div>
+      {/* Beside its icon in half a phone; under it only once enlarged text leaves no room. */}
+      <div style={{ flex: "1 1 80px", minWidth: 0, overflowWrap: "break-word" }}>{text}</div>
     </div>
   );
 }
@@ -363,11 +331,59 @@ function GameButtonReason({
   );
 }
 
+function PickedTag({ t }: { t: Dictionary }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 2,
+        fontSize: 16,
+        fontWeight: 700,
+        // The darker red: the brand one reads at 4.29:1 on this tile, under the 4.5:1
+        // floor for body text, and this one at 4.88:1.
+        color: "var(--opg-marker-text)",
+      }}
+    >
+      <Icon name="check" size={22} />
+      <div>{t.picker.picked}</div>
+    </div>
+  );
+}
+
+function GameMeta({
+  t,
+  game,
+  wholeRow,
+}: {
+  t: Dictionary;
+  game: GameSummary;
+  wholeRow: boolean;
+}) {
+  return (
+    <div
+      style={{
+        fontSize: 16,
+        lineHeight: 1.25,
+        color: "var(--opg-ink-secondary)",
+      }}
+    >
+      {format(wholeRow ? t.picker.playersAboutMinutes : t.picker.aboutMinutes, {
+        min: game.minPlayers,
+        max: game.maxPlayers,
+        minutes: game.minutes,
+      })}
+    </div>
+  );
+}
+
 function GameButton({
   t,
   game,
   selected,
   blocked,
+  wholeRow,
   onPick,
 }: {
   t: Dictionary;
@@ -375,6 +391,8 @@ function GameButton({
   selected: boolean;
   /** Needs a shared screen the room does not have. */
   blocked: boolean;
+  /** The odd game out: it takes the whole last row and has room for the player range. */
+  wholeRow: boolean;
   onPick: (id: string) => void;
 }) {
   // Still pickable, like a blocked game: the start button explains what is missing.
@@ -387,8 +405,10 @@ function GameButton({
       aria-pressed={selected}
       style={{
         padding: "10px 12px 12px",
-        // Fill the cell the equal-height grid hands out.
+        // As tall as its neighbour, so a tile carrying a blocked reason does not make the one
+        // beside it look like a different kind of thing.
         height: "100%",
+        gridColumn: wholeRow ? "1 / -1" : undefined,
         display: "flex",
         flexDirection: "column",
         gap: 4,
@@ -413,39 +433,13 @@ function GameButton({
           justifyContent: "space-between",
         }}
       >
-        <Icon name={gameIconFor(game.id)} size={40} />
-        {selected ? (
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: 2,
-              fontSize: 16,
-              fontWeight: 700,
-              // The checkmark carries the marker red; on this tile's highlight background
-              // that red reads at 4.29:1 for text, under the 4.5:1 floor for body text, so
-              // the label itself uses the ink colour instead.
-              color: "var(--opg-ink)",
-            }}
-          >
-            <Icon name="check" size={22} color="var(--opg-marker)" />
-            <div>{t.picker.picked}</div>
-          </div>
-        ) : null}
+        <GameIcon id={game.id} size={40} />
+        {selected ? <PickedTag t={t} /> : null}
       </div>
       <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.25 }}>
         {game.name}
       </div>
-      <div
-        style={{
-          fontSize: 16,
-          lineHeight: 1.25,
-          color: "var(--opg-ink-secondary)",
-        }}
-      >
-        {format(t.picker.aboutMinutes, { minutes: game.minutes })}
-      </div>
+      <GameMeta t={t} game={game} wholeRow={wholeRow} />
       <GameButtonReason t={t} blocked={blocked} noContent={noContent} />
     </button>
   );
@@ -473,19 +467,17 @@ function GamePicker({
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-          // Equal rows, so a tile carrying a blocked reason does not make its
-          // neighbour look like a different kind of thing.
-          gridAutoRows: "1fr",
           gap: 12,
         }}
       >
-        {games.map((game) => (
+        {games.map((game, index) => (
           <GameButton
             key={game.id}
             t={t}
             game={game}
             selected={game.id === selectedGameId}
             blocked={isBlocked(game, sharedScreen)}
+            wholeRow={takesWholeRow(index, games.length)}
             onPick={onPickGame}
           />
         ))}
@@ -532,7 +524,7 @@ function PackRow({
       <Chip
         height={28}
         fontSize={16}
-        style={{ padding: "0 8px", borderWidth: 2, flexShrink: 0 }}
+        style={{ padding: "0 8px", borderWidth: 2, flexShrink: 0, fontWeight: 700 }}
       >
         {ratingLabel(t, pack.rating)}
       </Chip>
@@ -970,7 +962,7 @@ function StartButton({
         onClick={handleStart}
       >
         <Icon
-          name="arrow-right"
+          name="play"
           size={24}
           color="var(--opg-paper)"
         />
@@ -986,17 +978,20 @@ function RoomCodeHero({ t, code }: { t: Dictionary; code: string }) {
   return (
     <Card
       variant="L"
+      tilt={-0.6}
       style={{
-        padding: "22px 10px 18px",
+        marginTop: 8,
+        padding: "26px 10px 18px",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         gap: 8,
       }}
     >
+      <Tape left="9%" top={-20} width="42%" height={40} rotate={-3} />
       <div
         style={{
-          fontSize: 16,
+          fontSize: 17,
           fontWeight: 700,
           letterSpacing: "0.1em",
           textTransform: "uppercase",
@@ -1007,9 +1002,11 @@ function RoomCodeHero({ t, code }: { t: Dictionary; code: string }) {
       </div>
       <div
         className="opg-marker"
+        // A code reads left to right in Hebrew too; without this it is laid out backwards.
+        dir="ltr"
         style={{
           display: "flex",
-          // Four 48px letters and their separators are wider than a phone at 200% text, and a
+          // Four 62px letters and their separators are wider than a phone at 200% text, and a
           // room code that runs off the side is a code nobody can read out. It takes a second
           // line instead; at every normal size it stays on one.
           flexWrap: "wrap",
@@ -1017,7 +1014,7 @@ function RoomCodeHero({ t, code }: { t: Dictionary; code: string }) {
           justifyContent: "center",
           gap: 6,
           maxWidth: "100%",
-          fontSize: 48,
+          fontSize: 62,
           lineHeight: 1,
         }}
       >
@@ -1027,7 +1024,7 @@ function RoomCodeHero({ t, code }: { t: Dictionary; code: string }) {
             style={{ display: "flex", alignItems: "center", gap: 6 }}
           >
             {index > 0 ? (
-              <span aria-hidden="true" style={{ color: "var(--opg-marker)", fontSize: 26 }}>
+              <span aria-hidden="true" style={{ color: "var(--opg-marker)", fontSize: 32 }}>
                 ·
               </span>
             ) : null}
@@ -1154,6 +1151,7 @@ export function PhoneVipControls({
   onSetPack,
   onSetLocked,
   onSetSharedScreen,
+  onSetOptions,
   onKick,
   onStartGame,
 }: PhoneVipControlsProps) {
@@ -1193,6 +1191,7 @@ export function PhoneVipControls({
         sharedScreen={view.sharedScreen}
         onPickGame={onPickGame}
       />
+      <RoomOptionsCard options={view.options} selectedGame={selectedGame} onSetOptions={onSetOptions} />
       <SharedScreenToggle
         t={t}
         sharedScreen={view.sharedScreen}

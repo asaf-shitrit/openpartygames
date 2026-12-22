@@ -1,6 +1,6 @@
 // A minimal fake WebSocket so screen tests can drive the real useRoomSocket hook.
 import { vi } from "vitest";
-import type { RoomView } from "@opg/protocol";
+import type { ReactionId, RoomView } from "@opg/protocol";
 
 type Listener = (event: Event) => void;
 
@@ -9,6 +9,7 @@ type ServerFrame =
   | { t: "welcome"; role: "player"; playerId: string; token: string }
   | { t: "state"; view: RoomView }
   | { t: "error"; code: string; message: string }
+  | { t: "reaction"; playerId: string; reaction: ReactionId }
   | { t: "kicked" };
 
 export class FakeWebSocket {

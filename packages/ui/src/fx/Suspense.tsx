@@ -3,6 +3,7 @@
 // wires them to the shared beat-timeline hooks (useMoment/useBeatEntries) every other timed
 // moment in the kit already uses, so a late mount lands on the finished frame and fires no cues.
 import { useMemo, useRef } from "react";
+import type { CSSProperties } from "react";
 import type { ServerClock } from "../game-ui";
 import { buzz } from "../haptics";
 import type { Beat } from "../moment/timeline";
@@ -107,12 +108,32 @@ function RingArc({ size, closure, solid }: RingArcProps) {
   );
 }
 
-function DotRow({ size, filled }: { size: number; filled: number }) {
+/** The label's place under the ring; a drain's dots sit between the two. */
+const LABEL_BOTTOM = { reveal: -25, drain: -46 } satisfies Record<SuspenseVariant, number>;
+
+/**
+ * A drain runs around a timer, which fills the ring: dots inside it would land on the arc.
+ * A reveal's ring is empty but for the dots.
+ */
+const DOTS_STYLE = {
+  reveal: { display: "flex", alignItems: "center", gap: 8 },
+  drain: { display: "flex", alignItems: "center", gap: 8, position: "absolute", bottom: -20 },
+} satisfies Record<SuspenseVariant, CSSProperties>;
+
+function DotRow({
+  size,
+  filled,
+  variant,
+}: {
+  size: number;
+  filled: number;
+  variant: SuspenseVariant;
+}) {
   const dotSize = size >= 140 ? 11 : 10;
   return (
     <div
       aria-hidden="true"
-      style={{ display: "flex", alignItems: "center", gap: 8 }}
+      style={DOTS_STYLE[variant]}
     >
       {Array.from({ length: DOT_COUNT }, (_, index) => (
         <div
@@ -181,11 +202,11 @@ export function Suspense({
       }}
     >
       <RingArc size={size} closure={closure} solid={solid} />
-      <DotRow size={size} filled={filled} />
+      <DotRow size={size} filled={filled} variant={variant} />
       <span
         style={{
           position: "absolute",
-          bottom: -25,
+          bottom: LABEL_BOTTOM[variant],
           // The phone floor. This label sits under a ring on a phone stage, and a caption
           // nobody can read is the same as no caption.
           fontSize: 16,

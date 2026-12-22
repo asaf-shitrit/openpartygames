@@ -64,6 +64,12 @@ A drawing or description is sent when the player taps done, or when the phase ti
 room keeps whatever the player had (a half-drawn page is still a link; an empty one is dropped
 from the replay). One player's link is never on the wire to anyone else until the replay.
 
+A phone whose link was not in at 0:00 shows "Time's up!" (`PhoneSketchPhoneTimesUp`). The room keeps
+no record of a timeout: the phone works it out from its own clock (`useTimesUp.ts`), shows it from
+0:00, and holds it for 2 seconds over the start of the next round. No timer changes. It only says a
+link was sent when the room had something: words leave the phone on Send, so an unsent phrase is
+reported as not sent.
+
 ## Timing
 
 | Constant | Value | Why |
@@ -88,6 +94,9 @@ finish it if it comes back in time.
 The replay does the same for its presenter. While they are disconnected or gone nobody can tap Next,
 so each link moves on after the grace instead of `PRESENT_MS`; a presenter who comes back gets the
 rest of that link's time.
+
+A *relaxed* room (#219) gets 1.5 times as long to write, draw, describe and vote. *Quick* changes
+nothing here: the rounds follow the players, so there is no half to cut, and the lobby says so.
 
 ## State and the wire
 

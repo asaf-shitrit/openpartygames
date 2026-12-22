@@ -25,6 +25,10 @@ export const VOTE_MS = 30000;
 export const REVEAL_MS = 12000;
 /** Long enough to find a drawing on a phone and save it. The VIP can skip ahead, as in any phase. */
 export const GALLERY_MS = 45000;
+/** The points beat: the reveal has said everything, so the VIP may move on. */
+export const REVEAL_LANDED_MS = 8600;
+/** Long enough for every drawing to ink in and be looked at before the VIP may close it. */
+export const GALLERY_LANDED_MS = 4000;
 
 export const TITLED_MAX = 10;
 
@@ -32,23 +36,30 @@ export const TITLED_MAX = 10;
 const TWO_DRAWINGS_MAX_PLAYERS = TITLED_MAX / 2;
 
 /** How many drawings each player is dealt at setup, so every one of them gets its round. */
-export function drawingsPerPlayer(playerCount: number): 1 | 2 {
-  return playerCount <= TWO_DRAWINGS_MAX_PLAYERS ? 2 : 1;
+export function drawingsPerPlayer(playerCount: number, quick = false): 1 | 2 {
+  return !quick && playerCount <= TWO_DRAWINGS_MAX_PLAYERS ? 2 : 1;
 }
 
 /** How long the draw phase lasts for a room dealt at this size. */
-export function drawMsFor(playerCount: number): number {
-  return drawingsPerPlayer(playerCount) === 2 ? DRAW_MS : DRAW_SINGLE_MS;
+export function drawMsFor(playerCount: number, quick = false): number {
+  return drawingsPerPlayer(playerCount, quick) === 2 ? DRAW_MS : DRAW_SINGLE_MS;
 }
 
-export function shownCount(playerCount: number): number {
-  return Math.min(drawingsPerPlayer(playerCount) * playerCount, TITLED_MAX);
+export function shownCount(playerCount: number, quick = false): number {
+  return Math.min(drawingsPerPlayer(playerCount, quick) * playerCount, TITLED_MAX);
 }
 
 export const DOODLE_MIN_PLAYERS = 3;
 export const DOODLE_MAX_PLAYERS = 8;
 /** Between the longest game (five players, ~15) and a full room's (~12). */
 export const DOODLE_MINUTES = 13;
+/** One drawing each at the tables that otherwise draw two. */
+const DOODLE_QUICK_MINUTES = 8;
+
+/** Null from six players up: everyone already draws one, so quick has nothing to take away. */
+export function quickMinutes(playerCount: number): number | null {
+  return drawingsPerPlayer(playerCount) === 1 ? null : DOODLE_QUICK_MINUTES;
+}
 
 export const MIN_STROKES = 1;
 export const MIN_OPTIONS = 4;
@@ -78,6 +89,11 @@ export function drawingIdOf(playerId: PlayerId, slot: DrawingSlot0or1): string {
 export const doodlePhaseSchema = z.enum(["draw", "title", "vote", "reveal", "gallery"]);
 
 export type DoodlePhase = z.infer<typeof doodlePhaseSchema>;
+
+/** The phases the room may react to: the reveal and the closing gallery. */
+export function isReactPhase(phase: DoodlePhase): boolean {
+  return phase === "reveal" || phase === "gallery";
+}
 
 export const doodleTitleErrorSchema = z.enum(["invalid", "truth", "duplicate"]);
 
@@ -114,6 +130,10 @@ const doodleFooledTitleSchema = z.object({
   authorId: z.string().nullable(),
   fooledIds: z.array(z.string()),
   points: z.number(),
+  /** The artist's own favourite of the fakes. Absent on every other title. */
+  picked: z.boolean().optional(),
+  /** Its author left during the vote, so there is nobody to name and it is no house title. */
+  authorLeft: z.boolean().optional(),
 });
 
 export type DoodleFooledTitle = z.infer<typeof doodleFooledTitleSchema>;
@@ -127,7 +147,7 @@ export const doodleRevealSchema = z.object({
   prompt: z.string(),
   foundByIds: z.array(z.string()),
   titles: z.array(doodleFooledTitleSchema),
-  /** POINTS_PER_FOUND * foundByIds.length; 0 when nobody found it, never negative. */
+  /** POINTS_PER_FOUND * foundByIds.length, doubled in the last round; 0 when nobody found it, never negative. */
   artistPoints: z.number(),
 });
 
@@ -138,7 +158,8 @@ export interface DoodleRoundRecord {
   drawingId: string;
   artistId: PlayerId;
   foundByIds: PlayerId[];
-  titles: Array<{ authorId: PlayerId | null; fooledIds: PlayerId[] }>;
+  /** `picked` marks the artist's favourite. Absent on the others, and on older saves. */
+  titles: Array<{ authorId: PlayerId | null; fooledIds: PlayerId[]; picked?: boolean }>;
 }
 
 export interface DoodleState {
@@ -170,9 +191,16 @@ export interface DoodleState {
   options: DoodleOption[] | null;
   /** voterId -> optionId, for the drawing currently on stage. */
   votes: Record<PlayerId, string>;
+  /**
+   * The fake title the artist locked in as their favourite during the vote on stage. Secret until
+   * the reveal: it would tell a voter that title is a fake. Absent on older saves.
+   */
+  artistPickOptionId?: string | null;
   /** Set when the vote closes; frozen (never recomputed) once set, like Most Likely To's reveal. */
   reveal: DoodleReveal | null;
   pointsThisRound: Record<PlayerId, number>;
+  /** What the reveal on stage multiplied its awards by. Absent on saves from before 2× rounds. */
+  pointsMultiplier?: number;
   scores: Record<PlayerId, number>;
   finished: boolean;
   /** Epoch ms of the current phase timeout; null once finished. */
@@ -207,7 +235,8 @@ export type DoodleAction =
   | { type: "truncate"; drawingId: string; from: number; to: number }
   | { type: "doodle-done"; drawingId: string }
   | { type: "title"; text: string }
-  | { type: "vote"; optionId: string };
+  | { type: "vote"; optionId: string }
+  | { type: "artist-pick"; optionId: string };
 
 export const doodleActionSchema = z.discriminatedUnion("type", [
   z.object({
@@ -227,6 +256,7 @@ export const doodleActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("doodle-done"), drawingId: z.string().min(1).max(128) }),
   z.object({ type: z.literal("title"), text: z.string().max(200) }),
   z.object({ type: z.literal("vote"), optionId: z.string().min(1).max(64) }),
+  z.object({ type: z.literal("artist-pick"), optionId: z.string().min(1).max(64) }),
 ]) satisfies ZodType<DoodleAction>;
 
 // ---------- Views ----------
@@ -238,6 +268,14 @@ export type DoodleHostOption = z.infer<typeof doodleHostOptionSchema>;
 export const doodlePlayerOptionSchema = z.object({ id: z.string(), text: z.string(), mine: z.boolean() });
 
 export type DoodlePlayerOption = z.infer<typeof doodlePlayerOptionSchema>;
+
+/** What the artist chooses from during the vote: every fake title, in ballot order. */
+export const doodleArtistPickSchema = z.object({
+  options: z.array(doodleHostOptionSchema),
+  pickedId: z.string().nullable(),
+});
+
+export type DoodleArtistPick = z.infer<typeof doodleArtistPickSchema>;
 
 export const doodleGalleryEntrySchema = z.object({
   drawingId: z.string(),
@@ -266,6 +304,8 @@ export const doodleHostViewSchema = z.object({
   dealtCounts: z.record(z.string(), z.number()).optional(),
   roundNumber: z.number(),
   roundCount: z.number(),
+  /** 2 while this drawing pays double. Absent in views from before it existed. */
+  pointsMultiplier: z.number().optional(),
   artistId: z.string().nullable(),
   doodle: doodleSchema.nullable(),
   writtenIds: z.array(z.string()),
@@ -301,6 +341,8 @@ export const doodlePlayerViewSchema = z.object({
   drawnCount: z.number(),
   roundNumber: z.number(),
   roundCount: z.number(),
+  /** 2 while this drawing pays double. Absent in views from before it existed. */
+  pointsMultiplier: z.number().optional(),
   currentDrawingId: z.string().nullable(),
   isArtist: z.boolean(),
   doodle: doodleSchema.nullable(),
@@ -310,6 +352,11 @@ export const doodlePlayerViewSchema = z.object({
   options: z.array(doodlePlayerOptionSchema).nullable(),
   myVote: z.string().nullable(),
   votedCount: z.number(),
+  /**
+   * The current artist's own, during `vote`; null for everyone else and in every other phase.
+   * Absent in views from before it existed.
+   */
+  artistPick: doodleArtistPickSchema.nullable().optional(),
   reveal: doodleRevealSchema.nullable(),
   myPoints: z.number().nullable(),
   totals: z.record(z.string(), z.number()),

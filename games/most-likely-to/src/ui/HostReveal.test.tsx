@@ -4,7 +4,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import type { CueId, ServerClock, SoundEngine } from "@opg/ui";
 import { SoundProvider } from "@opg/ui";
 import { LocaleProvider } from "@opg/i18n";
-import { fireCue, HostReveal, measureTargets } from "./HostReveal";
+import { fireCue, HostReveal, measureTargets, votersDrawn } from "./HostReveal";
 import { REVEAL_PREVIEW_START, mostLikelyToPreviews } from "./preview";
 
 afterEach(() => {
@@ -238,6 +238,20 @@ describe("HostReveal, no reveal yet", () => {
       '[data-testid="reveal-centered-verdict"]',
     );
     expect(verdict?.textContent).toBe("No votes?!");
+  });
+});
+
+describe("votersDrawn", () => {
+  it("draws everyone when one more than the limit fits, and folds the rest into +N", () => {
+    expect(votersDrawn(4, 4, 3)).toBe(4);
+    expect(votersDrawn(5, 2, 3)).toBe(2);
+    expect(votersDrawn(5, 5, 3)).toBe(3);
+  });
+
+  it("folds the fifth vote in a full room", () => {
+    vi.useFakeTimers();
+    setup("Host: worst case, reveal (8 long names, longest prompt)", 11200);
+    expect(screen.getByText("+2")).toBeTruthy();
   });
 });
 

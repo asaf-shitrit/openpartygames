@@ -3,7 +3,7 @@ import { useState } from "react";
 import { format, gameLandingBlurb, gameName, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { ApiError, createRoom } from "../api";
-import { LANDING_GAMES, fewestPlayers } from "../games";
+import { LANDING_GAMES, fewestPlayers, takesWholeRow } from "../games";
 import { GITHUB_URL } from "../links";
 import { Link, navigate } from "../router";
 import {
@@ -29,6 +29,9 @@ function steps(t: Dictionary["landing"]) {
   ];
 }
 
+/** The largest size that keeps "your TV and phones" on one line in the 760px hero column. */
+const HERO_SIZE = 76;
+
 function LandingHero({
   busy,
   error,
@@ -46,11 +49,11 @@ function LandingHero({
           heading tag wraps both, so a screen reader reads them as the one heading they form
           together rather than as two. */}
       <h1 style={{ margin: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-        <Marker size={84} style={{ lineHeight: 1.12 }}>
+        <Marker size={HERO_SIZE} style={{ lineHeight: 1.12 }}>
           {t.heroLine1}
         </Marker>
         <Highlight style={{ alignSelf: "flex-start", padding: "0 14px" }}>
-          <Marker size={84} style={{ lineHeight: 1.12 }}>
+          <Marker size={HERO_SIZE} style={{ lineHeight: 1.12 }}>
             {t.heroTvAndPhones}
           </Marker>
         </Highlight>
@@ -98,17 +101,10 @@ function LandingHero({
 }
 
 /*
- * Stacking the roster in a single column made each new game push the how-to-play steps and
- * footer further down, and once there were four they went past the stage's bottom edge
- * entirely (the TV stage does not scroll). Two columns keep the showcase's height bounded by
- * ceil(games.length / 2) rows instead of games.length rows. A fifth game made three rows, which
- * came 39px past the bottom edge at the width the page left for them; the page gives the
- * showcase a wider column once there are five (see `TvLanding`), and the rows sit 12px apart
- * rather than 16 — in Hebrew the three rows and the footer links then clear the edge with 2px
- * to spare. A third column was tried and is worse — at that width every blurb and player range
- * wraps to another line, and the shorter row count buys nothing back. `wide` (one or two games)
- * keeps the original single-column story-card look, since the grid only earns its keep once
- * there is a second row to save.
+ * Two columns once there are three games: a single one pushed the how-to-play steps and the
+ * footer past the stage's bottom edge, which does not scroll. An odd game out takes the whole
+ * last row, so its blurb fits on one line and nothing sits beside an empty half. `wide` (one
+ * or two games) keeps the original single-column story-card look.
  */
 function showcaseColumns(gameCount: number): number {
   return gameCount <= 2 ? 1 : 2;
@@ -135,6 +131,7 @@ function GameShowcase({ playersRangeTemplate }: { playersRangeTemplate: string }
             display: "flex",
             flexDirection: "column",
             gap: wide ? 10 : 6,
+            gridColumn: takesWholeRow(index, LANDING_GAMES.length) ? "1 / -1" : undefined,
           }}
         >
           {index === 0 ? (

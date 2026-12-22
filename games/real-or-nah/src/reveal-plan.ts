@@ -123,3 +123,12 @@ export function revealDurationMs(reveal: RevealInput): number {
   const last = segments[segments.length - 1];
   return last === undefined ? 0 : last.atMs + last.durationMs;
 }
+
+/** How far into the truth's segment the players who found it land, with their points. */
+export const TRUTH_FINDERS_AT = 0.45;
+
+/** When the reveal has told its story: the truth is out and so is who found it. */
+export function revealLandedMs(reveal: RevealInput): number {
+  const truth = revealPlan(reveal).find((segment) => segment.kind === "truth");
+  return truth === undefined ? 0 : Math.round(truth.atMs + TRUTH_FINDERS_AT * truth.durationMs);
+}

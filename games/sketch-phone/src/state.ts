@@ -35,6 +35,8 @@ export const DESCRIBE_MS = 35_000;
 export const PRESENT_MS = 25_000;
 export const VOTE_MS = 20_000;
 export const FAVOURITE_MS = 6_000;
+/** The favourite is on screen from the start; this is long enough to read whose it is. */
+export const FAVOURITE_LANDED_MS = 2_000;
 
 export const SKETCH_MIN_PLAYERS = 3;
 export const SKETCH_MAX_PLAYERS = 8;
@@ -52,6 +54,11 @@ export const SUGGESTIONS_PER_PLAYER = 3;
 export const sketchPhaseSchema = z.enum(["write", "draw", "describe", "replay", "vote", "favourite"]);
 
 export type SketchPhase = z.infer<typeof sketchPhaseSchema>;
+
+/** The phases the room may react to: the replay and the favourite. The vote between them is not one: picks are still open. */
+export function isReactPhase(phase: SketchPhase): boolean {
+  return phase === "replay" || phase === "favourite";
+}
 
 export const sketchLinkKindSchema = z.enum(["words", "drawing"]);
 
@@ -213,6 +220,8 @@ export const sketchHostViewSchema = z.object({
   voteCounts: z.record(z.string(), z.number()).nullable(),
   /** The chain's winning link, during `favourite`. */
   favouriteId: z.string().nullable(),
+  /** Who voted for the favourite, once the vote has closed; empty before that. */
+  favouriteVoterIds: z.array(z.string()),
 });
 
 export type SketchHostView = z.infer<typeof sketchHostViewSchema>;
@@ -240,6 +249,10 @@ export type SketchPlayerOption = z.infer<typeof sketchPlayerOptionSchema>;
 export const sketchPlayerViewSchema = z.object({
   phase: sketchPhaseSchema,
   playerCount: z.number(),
+  /** The table, and who has handed in or voted: what a shared screen shows everyone anyway. */
+  playerIds: z.array(z.string()),
+  doneIds: z.array(z.string()),
+  votedIds: z.array(z.string()),
   /**
    * When this game began: identifies it, so a phone files its drawing mirror under it. Not
    * re-anchored when a phase is pulled in (the left-player grace).
@@ -258,6 +271,10 @@ export const sketchPlayerViewSchema = z.object({
   /** What this player handed in for that link: their words, or "" for a drawing. */
   myWords: z.string().nullable(),
   myDone: z.boolean(),
+  /** This player's own drawing for that link, once they have handed it in. */
+  myDoodle: doodleSchema.nullable(),
+  /** Who works on that link next; null in the last round, or when that player has left. */
+  sentToId: z.string().nullable(),
   /** The link they were handed, and what they must draw or describe. Null for the seed. */
   input: sketchInputSchema.nullable(),
   /** How many strokes of their own drawing the room holds, for a reconnecting pad. */
@@ -274,6 +291,8 @@ export const sketchPlayerViewSchema = z.object({
   votedCount: z.number(),
   voteCounts: z.record(z.string(), z.number()).nullable(),
   favouriteId: z.string().nullable(),
+  /** Who voted for the favourite, once the vote has closed; empty before that. */
+  favouriteVoterIds: z.array(z.string()),
   /** Votes on this player's own link in the chain on stage. */
   myLinkVotes: z.number(),
   /** Points this player earned on the chain on stage. */

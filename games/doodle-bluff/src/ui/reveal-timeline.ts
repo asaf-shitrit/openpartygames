@@ -6,6 +6,7 @@ import type { Beat, CueId, Moment } from "@opg/ui";
 import { spacedBeats } from "@opg/ui";
 import { format, pickPluralByCount } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
+import { REVEAL_LANDED_MS } from "../state";
 
 export const REVEAL_TIMING = {
   replayMs: 0,
@@ -13,7 +14,7 @@ export const REVEAL_TIMING = {
   titlesSpanMs: 3800,
   titleMaxStepMs: 900,
   truthMs: 7200,
-  pointsMs: 8600,
+  pointsMs: REVEAL_LANDED_MS,
   nextMs: 10500,
 } as const;
 

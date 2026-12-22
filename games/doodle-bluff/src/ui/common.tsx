@@ -22,6 +22,21 @@ export function ControlsMarker(props: Omit<MarkerProps, "level">) {
   return <Marker {...props} level={level} />;
 }
 
+/** The same heading in the body face, for one that is content: a prompt to draw. */
+export function ControlsHeading({ children }: { children: string }) {
+  const Tag = `h${useContext(ControlsLevel)}` as const;
+  return (
+    <Tag dir="auto" style={{ margin: 0, fontSize: 20, fontWeight: 700, lineHeight: 1.15, overflowWrap: "anywhere" }}>
+      {children}
+    </Tag>
+  );
+}
+
+/** True on a no-TV phone, where the room's stage sits above the controls and takes height. */
+export function useStaged(): boolean {
+  return useContext(ControlsLevel) === 2;
+}
+
 /** Looks a player up in the room roster; null for a kicked or unknown id. */
 export function findPlayer(
   players: readonly PlayerSummary[],

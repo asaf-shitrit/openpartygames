@@ -19,10 +19,11 @@ import {
   useBuzz,
   usePinnedBarScrollPadding,
 } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { MltAction, MltHostView, MltPhase, MltPlayerView } from "../state";
-import { avatarOf, controlsHeadingLevel, findPlayer, nameOf, PromptLine } from "./common";
+import { avatarOf, controlsHeadingLevel, findPlayer, isCompactRow, nameOf, PromptTitle } from "./common";
 import { PhoneReveal } from "./PhoneReveal";
 import { StageVote } from "./stage/Vote";
 
@@ -38,14 +39,19 @@ interface SectionProps {
   stage: MltHostView | null;
 }
 
-function Strip({ progress, t }: { progress: string; t: Dictionary }) {
-  return <PhoneStrip gameName={t.mostLikelyTo.title} progress={progress} />;
-}
-
-function progressFor(t: Dictionary, view: MltPlayerView): string {
-  return view.phase === "vote"
-    ? t.mostLikelyTo.voteProgress
-    : t.mostLikelyTo.verdictProgress;
+/** Game name, which prompt this is, and the time left: the timer never takes a row of its own. */
+function Strip({ view, deadline, clock }: Pick<SectionProps, "view" | "deadline" | "clock">) {
+  const { t } = useLocale();
+  return (
+    <PhoneStrip
+      gameName={t.mostLikelyTo.title}
+      progress={format(t.mostLikelyTo.promptOf, {
+        round: view.roundNumber,
+        count: view.roundCount,
+      })}
+      right={<Timer deadline={deadline} clock={clock} />}
+    />
+  );
 }
 
 /**
@@ -62,7 +68,7 @@ function voteListStyle(fits: boolean): CSSProperties {
   return {
     display: "flex",
     flexDirection: "column",
-    gap: 10,
+    gap: 8,
     padding: "4px 2px",
     ...(fits
       ? { flex: "1 1 0", minHeight: 0, overflowY: "auto" }
@@ -70,18 +76,34 @@ function voteListStyle(fits: boolean): CSSProperties {
   };
 }
 
-function voteRowStyle(index: number, selected: boolean): CSSProperties {
+const BALLOT_LABEL: CSSProperties = {
+  marginBottom: -8,
+  fontSize: 16,
+  fontWeight: 700,
+  letterSpacing: "0.08em",
+  textTransform: "uppercase",
+  color: "var(--opg-ink-secondary)",
+};
+
+/** Beside a TV the ballot has the phone to itself, so up to six rows can be taller. */
+function voteRowHeight(alone: boolean, rows: number): number {
+  return alone && !isCompactRow(rows) ? 62 : 52;
+}
+
+function voteRowStyle(index: number, selected: boolean, minHeight: number): CSSProperties {
   return {
-    minHeight: 66,
+    minHeight,
+    // The list may shrink and scroll; its rows may not shrink with it.
+    flexShrink: 0,
     // Logical: the two ends differ because the pick mark sits at the trailing edge, and in
     // Hebrew that edge is the physical left. Written physically, the row read left-aligned
     // with its mark gutter on the wrong side.
     paddingBlock: 0,
-    paddingInlineStart: 12,
-    paddingInlineEnd: selected ? 14 : 16,
+    paddingInlineStart: 10,
+    paddingInlineEnd: 14,
     display: "flex",
     alignItems: "center",
-    gap: 14,
+    gap: 12,
     width: "100%",
     textAlign: "start",
     color: "var(--opg-ink)",
@@ -96,12 +118,11 @@ function voteRowStyle(index: number, selected: boolean): CSSProperties {
 }
 
 function VotePickMark({ selected, t }: { selected: boolean; t: Dictionary }) {
-  if (!selected)
-    return <Icon name="pencil" size={30} color="var(--opg-muted)" />;
+  if (!selected) return null;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-      <Icon name="check" size={28} color="var(--opg-marker)" />
-      <div style={{ fontSize: 17, fontWeight: 700 }}>{t.mostLikelyTo.yourPick}</div>
+      <Icon name="check" size={24} color="var(--opg-marker)" />
+      <div style={{ fontSize: 16, fontWeight: 700 }}>{t.mostLikelyTo.yourPick}</div>
     </div>
   );
 }
@@ -111,10 +132,12 @@ function VoteRow({
   index,
   selected,
   isMe,
+  minHeight,
   players,
   onPick,
   t,
 }: {
+  minHeight: number;
   id: PlayerId;
   index: number;
   selected: boolean;
@@ -130,14 +153,14 @@ function VoteRow({
       type="button"
       className={`opg-reset ${PRESSABLE_CLASS}`}
       onClick={onPick}
-      style={voteRowStyle(index, selected)}
+      style={voteRowStyle(index, selected, minHeight)}
     >
       <Avatar
         id={avatarOf(players, id)}
-        size={48}
+        size={38}
         alt={format(t.mostLikelyTo.avatarAlt, { name })}
       />
-      <div style={{ flexGrow: 1, minWidth: 0, fontSize: 21, fontWeight: 700 }}>
+      <div style={{ flexGrow: 1, minWidth: 0, fontSize: 19, fontWeight: 700 }}>
         {label}
       </div>
       <VotePickMark selected={selected} t={t} />
@@ -198,7 +221,7 @@ function VoteLocked(
   const { isSelf, label: pickLabel } = pickLabelFor(t, view.myVote, me?.id, votedFor);
   return (
     <>
-      <Strip progress={progressFor(t, view)} t={t} />
+      <Strip view={view} deadline={deadline} clock={clock} />
       {stage !== null ? <StageVote view={stage} players={players} /> : null}
       <div ref={pulseRef}>
         <Card
@@ -226,7 +249,7 @@ function VoteLocked(
             {isSelf ? null : (
               <Avatar
                 id={avatarOf(players, view.myVote)}
-                size={56}
+                size={stage === null ? 120 : 72}
                 alt={format(t.mostLikelyTo.avatarAlt, { name: pickLabel })}
                 style={{ alignSelf: "center" }}
               />
@@ -243,11 +266,6 @@ function VoteLocked(
           </div>
         </Card>
       </div>
-      <Timer
-        deadline={deadline}
-        clock={clock}
-        style={{ alignSelf: "center" }}
-      />
     </>
   );
 }
@@ -267,14 +285,15 @@ function VoteForm(props: SectionProps) {
 
   return (
     <>
-      <Strip progress={progressFor(t, view)} t={t} />
+      <Strip view={view} deadline={deadline} clock={clock} />
       {stage !== null ? <StageVote view={stage} players={players} /> : null}
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {/* The stage above already carries the prompt in a no-TV room — repeating it here
-            would be the same sentence twice on the screen with the least room to spare. */}
-        {stage === null ? <PromptLine prompt={view.prompt} size={22} level={1} /> : null}
-        <Timer deadline={deadline} clock={clock} style={{ marginTop: 4 }} />
-      </div>
+      {/* The stage above already carries the prompt in a no-TV room — repeating it here
+          would be the same sentence twice on the screen with the least room to spare. */}
+      {stage === null ? (
+        <PromptTitle prompt={view.prompt} size={26} level={1} />
+      ) : (
+        <div style={BALLOT_LABEL}>{t.mostLikelyTo.yourBallot}</div>
+      )}
       <div style={voteListStyle(stage === null)}>
         {view.voteCandidates.map((id, index) => (
           <VoteRow
@@ -283,6 +302,7 @@ function VoteForm(props: SectionProps) {
             index={index}
             selected={pick === id}
             isMe={id === me?.id}
+            minHeight={voteRowHeight(stage === null, view.voteCandidates.length)}
             players={players}
             onPick={() => setPick(id)}
             t={t}
@@ -363,8 +383,11 @@ export interface PhoneProps {
  * lock-in bar then stays pinned to the bottom edge (see PINNED_BAR_STYLE).
  */
 function lockBarStyle(scrolls: boolean): CSSProperties {
-  return scrolls ? PINNED_BAR_STYLE : {};
+  return scrolls ? { ...PINNED_BAR_STYLE, marginTop: "auto" } : {};
 }
+
+/** Stage and controls share one phone here, so the gaps between them are tighter. */
+const NO_TV_SCREEN: CSSProperties = { gap: 12 };
 
 export function Phone({
   view,
@@ -379,7 +402,12 @@ export function Phone({
     // A shared-screen room fits: header, prompt and list, action. A no-TV room adds the
     // staged prompt/roll-call above that, which makes this screen genuinely long content —
     // let it scroll instead of squeezing the candidate list into a sliver of leftover space.
-    <PhoneScreen fit={view.phase === "vote" && stage === null} roomCode={phoneRoomCode(room)}>
+    <PhoneScreen
+      fit={view.phase === "vote" && stage === null}
+      roomCode={phoneRoomCode(room)}
+      style={stage === null ? undefined : NO_TV_SCREEN}
+      finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.roundNumber, count: view.roundCount })}
+    >
       <PhaseEnter phaseKey={`${view.roundNumber}:${view.phase}`}>
         {renderPhase({
           view,

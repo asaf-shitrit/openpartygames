@@ -8,6 +8,7 @@ import type {
   HostRoomView,
   PlayerRoomView,
   RoomView,
+  ServerMessage,
 } from "../../packages/protocol/src/index";
 import {
   imposterHostViewSchema,
@@ -35,6 +36,7 @@ import {
   type DoodlePlayerView,
   type Stroke,
 } from "../../games/doodle-bluff/src/state";
+import { BURST, REFILL_PER_SECOND } from "../../apps/worker/src/message-budget";
 import {
   BASE_URL,
   createRoom,
@@ -324,6 +326,9 @@ function actImposter(view: ImposterHostView, lobby: Lobby): void {
       return;
     case "clues":
       sendImposterDone(view, lobby);
+      return;
+    case "discuss":
+      vipOf(lobby).send({ t: "game-action", action: { type: "open-vote" } });
       return;
     case "vote":
       sendImposterVote(view, lobby);
@@ -851,6 +856,10 @@ async function playMostLikelyToNoTv(
   await playMostLikelyToNoTv(lobby, step + 1);
 }
 
+function isReaction(message: ServerMessage): boolean {
+  return message.t === "reaction";
+}
+
 async function closeAllPlayers(lobby: NoTvLobby): Promise<void> {
   await Promise.all(lobby.players.map((client) => client.close()));
 }
@@ -982,6 +991,9 @@ describe("api e2e", () => {
     await playImposter(lobby);
     const first = finishedRound(hostViewOf(lobby.host), "imposter");
 
+    // The games play at machine speed here, so two in a row would spend the VIP's whole frame
+    // budget in a fraction of a second and be throttled. Let it refill, as any real pause would.
+    await sleep((BURST / REFILL_PER_SECOND) * 1000);
     await pickAgain(lobby, "real-or-nah");
     await playRealOrNah(lobby);
     const after = hostViewOf(lobby.host);
@@ -1166,6 +1178,40 @@ describe("api e2e", () => {
     await closeAllPlayers(lobby);
   });
 
+  it("sends a joiner the TV's reveal and passes their reaction to the TV alone", async () => {
+    const lobby = await makeLobby(3);
+    await startGame(lobby, "most-likely-to");
+    await lobby.host.waitFor(
+      safe((client) => hostViewOf(client).game !== null),
+      WAIT_MS,
+      "most-likely-to started (shared screen)",
+    );
+    const joiner = await playerClient(lobby.code, "Late");
+    await joiner.waitFor(safe((client) => playerViewOf(client).game !== null), WAIT_MS, "joiner's first view");
+    expect(playerViewOf(joiner).game).toMatchObject({ view: null, stage: null, canReact: false });
+
+    vipOf(lobby).send({ t: "skip-phase" });
+    await joiner.waitFor(safe((client) => playerViewOf(client).game?.canReact === true), WAIT_MS, "the reveal");
+    await lobby.host.waitFor(safe((client) => hostViewOf(client).game?.canReact === true), WAIT_MS, "the TV's reveal");
+    expect(playerViewOf(joiner).game?.view).toBeNull();
+    expect(playerViewOf(joiner).game?.stage).toEqual(hostViewOf(lobby.host).game?.view);
+    expect(playerViewOf(lobby.players[0] ?? joiner).game?.stage).toBeNull();
+
+    const viewsBefore = lobby.host.received.filter((message) => message.t === "state").length;
+    joiner.send({ t: "react", reaction: "clap" });
+    joiner.send({ t: "react", reaction: "haha" });
+    lobby.players[0]?.send({ t: "react", reaction: "whoa" });
+    await lobby.host.waitFor((client) => client.received.filter(isReaction).length >= 2, WAIT_MS, "two reactions");
+    const reactions = lobby.host.received.filter(isReaction);
+    expect(reactions).toHaveLength(2);
+    expect(reactions).toContainEqual({ t: "reaction", playerId: joiner.playerId, reaction: "clap" });
+    expect(lobby.host.received.filter((message) => message.t === "state")).toHaveLength(viewsBefore);
+    for (const phone of [joiner, ...lobby.players]) expect(phone.received.some(isReaction)).toBe(false);
+
+    await joiner.close();
+    await closeAll(lobby);
+  });
+
   it("keeps a player's stage null when the room has a shared screen", async () => {
     const lobby = await makeLobby(3);
     await startGame(lobby, "most-likely-to");
@@ -1231,6 +1277,40 @@ describe("api e2e", () => {
     const refusal = vip.errors.find((error) => error.code === "invalid-action");
     expect(refusal?.message).toBe("Open the shared screen first.");
     expect(playerViewOf(vip).phase).toBe("lobby");
+    await closeAllPlayers(lobby);
+  });
+
+  it("plays a quick, relaxed game, and moves a reveal on once for two taps of Next", async () => {
+    const lobby = await makeNoTvLobby(3);
+    const vip = noTvVipOf(lobby);
+    vip.send({ t: "set-room-options", length: "quick" });
+    vip.send({ t: "set-room-options", pace: "relaxed" });
+    await vip.waitFor(
+      safe((client) => playerViewOf(client).options.pace === "relaxed"),
+      WAIT_MS,
+      "options set",
+    );
+    expect(playerViewOf(vip).options).toEqual({ length: "quick", pace: "relaxed" });
+    await startMostLikelyToNoTv(lobby);
+
+    const vote = playerViewOf(vip).game;
+    expect(mltStageOf(vip).roundCount).toBe(6);
+    expect((vote?.deadline ?? 0) - (vote?.timerStartedAt ?? 0)).toBe(45_000);
+    expect(vote?.nextAt).toBeNull();
+
+    vip.send({ t: "skip-phase" });
+    await vip.waitFor(safe((client) => mltStageOf(client).phase === "reveal"), WAIT_MS, "reveal");
+    const reveal = playerViewOf(vip).game;
+    const phaseStartedAt = reveal?.timerStartedAt ?? 0;
+    expect(reveal?.nextAt).toBe(phaseStartedAt + 9000);
+
+    vip.send({ t: "skip-phase", phaseStartedAt });
+    vip.send({ t: "skip-phase", phaseStartedAt });
+    // A refused message answers after both taps, so by then the second has had its chance.
+    vip.send({ t: "set-room-options", length: "standard" });
+    await vip.waitFor((client) => client.errors.length > 0, WAIT_MS, "options refused mid-game");
+    expect(vip.errors.map((error) => error.code)).toEqual(["invalid-action"]);
+    expect(mltStageOf(vip)).toMatchObject({ phase: "vote", roundNumber: 2 });
     await closeAllPlayers(lobby);
   });
 

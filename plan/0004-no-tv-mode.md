@@ -75,7 +75,8 @@ For the two games that opt in:
 | Most Likely To | vote | prompt, who has voted | your ballot |
 | | reveal | tally, outcome, standings | your result line |
 | Imposter | word-check | **nothing** (see §4) | your face-down card |
-| | clues | the clue order, whose turn, who has spoken | "I'm done" on your turn |
+| | clues | the clue order, whose turn, who has spoken, which lap | "I'm done" on your turn |
+| | discuss | who is at the table | your covered word; the VIP's "Open vote" |
 | | vote | who has voted (never whom) | your ballot |
 | | reveal | tally marks, verdict, 12s | your personal line |
 | | last-chance | blank tiles from `guessLength`, timer | imposter: keyboard. crew: nothing |
@@ -154,6 +155,8 @@ The kit's sound chip stays on TV routes only (`packages/ui/src/chrome.tsx:103-12
 ### The rule
 
 > **In a no-TV room, a player's view carries exactly two things: that player's own view, and the host view unchanged. Nothing is composed in between.**
+
+The rule covers one more phone since reactions (#220): someone who joined mid-game gets `view: null` and, only in a phase whose game says `canReact`, the host view unchanged. That holds with or without a shared screen. `apps/worker/src/live-stage.test.ts` checks their whole frame against the TV's, on every view of a full game of all five.
 
 The host view is already, by definition, what everyone in the room may see — that is what a TV is. So sending it to every phone is not a new disclosure; it is the same disclosure to the same people through a different pane of glass. The invariant is mechanical rather than a judgement call, because `stage` is literally `def.hostView(state, ctx)` (`room.ts:1169-1170`). A game that wants something on the stage must put it on the host view, where the existing review rule already applies (`packages/sdk/src/types.ts:144-146`, `CLAUDE.md:35`, `CONTRIBUTING.md:26`).
 

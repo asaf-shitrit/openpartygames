@@ -301,6 +301,48 @@ describe("secrets", () => {
   });
 });
 
+describe("what the waiting screens are told", () => {
+  it("names who has a sent link now, and shows a player only their own finished drawing", () => {
+    const ctx = makeCtx(3);
+    let state = fillRound(setup(ctx), ctx);
+    expect(state.phase).toBe("draw");
+    const link = myLinkOf(state, "p1");
+    if (link === null) throw new Error("expected p1 to have a link");
+    state = onAction(state, "p1", { type: "strokes", linkId: link.id, from: 0, strokes: [STROKE] }, ctx);
+    // Still drawing: the pad has the strokes, so the room does not send them back on every one.
+    expect(buildPlayerView(state, "p1").myDoodle).toBeNull();
+    state = onAction(state, "p1", { type: "done", linkId: link.id }, ctx);
+    const mine = buildPlayerView(state, "p1");
+    expect(mine.myDoodle?.s).toEqual([STROKE]);
+    expect(mine.doneIds).toEqual(["p1"]);
+    expect(mine.playerIds).toEqual(state.playerIds);
+    expect(buildPlayerView(state, "p2").myDoodle).toBeNull();
+    // Whoever the view names really is dealt the next link of the same chain.
+    const next = Object.values(state.links).find((each) => each.chain === link.chain && each.step === link.step + 1);
+    expect(mine.sentToId).toBe(next?.authorId);
+  });
+
+  it("names nobody after the last round, where the link goes to the replay", () => {
+    const ctx = makeCtx(3);
+    const state = fillRound(fillRound(setup(ctx), ctx), ctx);
+    expect(state.phase).toBe("describe");
+    expect(buildPlayerView(state, "p1").sentToId).toBeNull();
+  });
+
+  it("says who voted for the favourite, once there is one", () => {
+    const ctx = makeCtx(3);
+    const replay = fillRound(fillRound(fillRound(setup(ctx), ctx), ctx), ctx);
+    const vote = playOut(replay, ctx, (each) => each.phase === "vote");
+    expect(buildHostView(vote).favouriteVoterIds).toEqual([]);
+    const favourite = voteRound(vote, ctx);
+    const view = buildHostView(favourite);
+    const expected = favourite.playerIds.filter((id) => favourite.votes[id] === view.favouriteId);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(new Set(view.favouriteVoterIds)).toEqual(new Set(expected));
+    expect(buildPlayerView(favourite, "p1").favouriteVoterIds).toEqual(view.favouriteVoterIds);
+  });
+});
+
 describe("the next-link shortcut", () => {
   it("belongs to the chain's owner", () => {
     const ctx = makeCtx(3);

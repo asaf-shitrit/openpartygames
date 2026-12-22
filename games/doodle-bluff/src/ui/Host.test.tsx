@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { HostRoomView, PlayerSummary } from "@opg/protocol";
+import { DEFAULT_ROOM_OPTIONS } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
 import { LocaleProvider } from "@opg/i18n";
 import type { DoodleHostView } from "../state";
@@ -37,6 +38,7 @@ function room(): HostRoomView {
     sharedScreen: true,
     hostConnected: true,
     contentLanguage: "en",
+    options: DEFAULT_ROOM_OPTIONS,
   };
 }
 
@@ -83,10 +85,10 @@ describe("Host", () => {
     expect(screen.getByText("Drawing 1 of 2")).toBeTruthy();
   });
 
-  it("draw: a room dealt one drawing each counts to one and says Done, not Both done", () => {
+  it("draw: a room dealt one drawing each says still drawing and Done, not Drawing 1 of 1 or Both done", () => {
     renderHost(hostView({ drawnIds: ["maya"], drawnCounts: { maya: 1, dov: 0 }, dealtCounts: { maya: 1, dov: 1 } }));
     expect(screen.getByText("Done")).toBeTruthy();
-    expect(screen.getByText("Drawing 1 of 1")).toBeTruthy();
+    expect(screen.getByText("still drawing")).toBeTruthy();
     expect(screen.queryByText("Both done")).toBeNull();
   });
 

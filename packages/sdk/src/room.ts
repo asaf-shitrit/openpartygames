@@ -4,6 +4,7 @@
 
 import {
   AVATARS,
+  DEFAULT_ROOM_OPTIONS,
   MAX_AWARDS,
   MAX_PLAYERS,
   cleanPlayerName,
@@ -15,12 +16,14 @@ import {
   type ContentLanguage,
   type ErrorCode,
   type GameResultSummary,
+  type GameSummary,
   type HostRoomView,
   type LobbyScreen,
   type PackSummary,
   type PlayerId,
   type PlayerRoomView,
   type PlayerSummary,
+  type RoomOptions,
   type RoomPhase,
   type RoomViewBase,
   type ServerMessage,
@@ -35,12 +38,14 @@ import type {
   GamePlayer,
   HandleResult,
   PackMeta,
+  RoomCommand,
   RoomCore,
   RoomEffect,
   RoomSnapshot,
 } from "./types";
 import { dealPool, usedAfterDeal } from "./deal";
 import { createRng, restoreRng } from "./rng";
+import { isQuick } from "./room-options";
 
 export const VIP_GRACE_MS = 60_000;
 /**
@@ -197,6 +202,8 @@ interface InternalState {
    * others. Snapshots saved before this field existed lack it; blankState() defaults it to {} on restore.
    */
   usedItemIds: Partial<Record<ContentKind, string[]>>;
+  /** The VIP's length and pace. Snapshots saved before this field existed lack it; blankState() defaults it on restore. */
+  options: RoomOptions;
 }
 
 interface Out {
@@ -218,13 +225,14 @@ type VipMessage = Extract<
       | "set-pack"
       | "set-locked"
       | "set-shared-screen"
+      | "set-room-options"
       | "kick"
       | "start-game";
   }
 >;
-type RoomMessage = Exclude<ClientMessage, GameMessage | VipMessage>;
+type RoomMessage = Exclude<RoomCommand, GameMessage | VipMessage>;
 
-function isGameMessage(message: ClientMessage): message is GameMessage {
+function isGameMessage(message: RoomCommand): message is GameMessage {
   return (
     message.t === "skip-phase" ||
     message.t === "end-game" ||
@@ -232,12 +240,13 @@ function isGameMessage(message: ClientMessage): message is GameMessage {
   );
 }
 
-function isVipMessage(message: ClientMessage): message is VipMessage {
+function isVipMessage(message: RoomCommand): message is VipMessage {
   return (
     message.t === "pick-game" ||
     message.t === "set-pack" ||
     message.t === "set-locked" ||
     message.t === "set-shared-screen" ||
+    message.t === "set-room-options" ||
     message.t === "kick" ||
     message.t === "start-game"
   );
@@ -276,6 +285,7 @@ class RoomImpl implements RoomCore {
   private sharedScreen: boolean;
   private contentLanguage: ContentLanguage;
   private usedItemIds: InternalState["usedItemIds"];
+  private options: RoomOptions;
 
   constructor(state: InternalState, games: AnyGame[], newToken: () => string) {
     this.code = state.code;
@@ -318,6 +328,7 @@ class RoomImpl implements RoomCore {
     this.sharedScreen = state.sharedScreen;
     this.contentLanguage = state.contentLanguage;
     this.usedItemIds = { ...state.usedItemIds };
+    this.options = { ...state.options };
   }
 
   // ---------- lookups ----------
@@ -410,7 +421,15 @@ class RoomImpl implements RoomCore {
       players.push({ id: p.id, name: p.name, avatar: p.avatar });
       if (p.connected) connectedIds.push(p.id);
     }
-    return { players, connectedIds, rng: this.rng, now, content: game.content };
+    return {
+      players,
+      connectedIds,
+      vipId: this.vipId,
+      rng: this.rng,
+      now,
+      content: game.content,
+      options: { ...this.options },
+    };
   }
 
   /**
@@ -455,7 +474,24 @@ class RoomImpl implements RoomCore {
       : pack.rating !== "adult";
   }
 
-  handle(caller: Caller, message: ClientMessage, now: number): HandleResult {
+  canReact(playerId: PlayerId): boolean {
+    return this.getPlayer(playerId) !== undefined && this.takesReactions();
+  }
+
+  drawsStage(caller: Caller): boolean {
+    if (caller.kind === "host") return true;
+    if (caller.kind !== "player" || this.sharedScreen) return false;
+    return this.getPlayer(caller.playerId) !== undefined;
+  }
+
+  /** Whether the running game is on a phase it opened to reactions. */
+  private takesReactions(): boolean {
+    const game = this.game;
+    if (this.phase !== "in-game" || !game) return false;
+    return this.gameDef(game.gameId)?.canReact?.(game.state) === true;
+  }
+
+  handle(caller: Caller, message: RoomCommand, now: number): HandleResult {
     const out = newOut();
     if (isGameMessage(message)) {
       this.applyGameMessage(caller, message, now, out);
@@ -506,6 +542,9 @@ class RoomImpl implements RoomCore {
       case "set-shared-screen":
         this.onSetSharedScreen(caller, message.sharedScreen, out);
         break;
+      case "set-room-options":
+        this.onSetRoomOptions(caller, message, out);
+        break;
       case "kick":
         this.onKick(caller, message.playerId, now, out);
         break;
@@ -523,7 +562,7 @@ class RoomImpl implements RoomCore {
   ): void {
     switch (message.t) {
       case "skip-phase":
-        this.onSkipPhase(caller, now, out);
+        this.onSkipPhase(caller, message.phaseStartedAt, now, out);
         break;
       case "end-game":
         this.onEndGame(caller, now, out);
@@ -571,7 +610,7 @@ class RoomImpl implements RoomCore {
   /** Sets a game up on content the room has not played yet, and remembers what it dealt. */
   private deal(def: AnyGame, loaded: GameContent, playerIds: PlayerId[], now: number) {
     const used = this.usedItemIds[loaded.kind] ?? [];
-    const needed = def.itemsNeeded?.(playerIds.length) ?? 1;
+    const needed = def.itemsNeeded?.(playerIds.length, this.options) ?? 1;
     const { content, recycled } = dealPool(loaded, used, needed, this.rng);
     const state = def.setup(this.makeCtx({ playerIds, content }, now));
     const dealtIds = def.usedContentIds?.(state) ?? [];
@@ -821,6 +860,7 @@ class RoomImpl implements RoomCore {
       sharedScreen: this.sharedScreen,
       contentLanguage: this.contentLanguage,
       usedItemIds: this.usedItemIds,
+      options: this.options,
     };
     return { version: 1, data: JSON.stringify(state) };
   }
@@ -1117,6 +1157,29 @@ class RoomImpl implements RoomCore {
     }
   }
 
+  /** Only the lobby may change these, so a running game's length and timers never move under it. */
+  private onSetRoomOptions(
+    caller: Caller,
+    message: Extract<ClientMessage, { t: "set-room-options" }>,
+    out: Out,
+  ): void {
+    if (!this.requireVip(caller, out)) return;
+    if (this.phase !== "lobby") {
+      this.fail(out, "invalid-action", "That is not available right now.");
+      return;
+    }
+    const { length = this.options.length, pace = this.options.pace } = message;
+    if (length !== this.options.length || pace !== this.options.pace) {
+      this.options = { length, pace };
+      out.changed = true;
+    }
+    // The picker is where the shared screen shows what this changes, as for a game or a pack.
+    if (this.lobbyScreen !== "pick") {
+      this.lobbyScreen = "pick";
+      out.changed = true;
+    }
+  }
+
   private onKick(
     caller: Caller,
     targetId: PlayerId,
@@ -1274,7 +1337,16 @@ class RoomImpl implements RoomCore {
     return now - p.disconnectedAt >= STALE_SEAT_MS;
   }
 
-  private onSkipPhase(caller: Caller, now: number, out: Out): void {
+  /**
+   * `phaseStartedAt` names the phase the VIP meant. When it has already ended (they tapped twice,
+   * or as the timer ran out) the skip has nothing left to do, and it must not eat the next phase.
+   */
+  private onSkipPhase(
+    caller: Caller,
+    phaseStartedAt: number | undefined,
+    now: number,
+    out: Out,
+  ): void {
     if (!this.requireVip(caller, out)) return;
     const def =
       this.game && this.phase === "in-game"
@@ -1284,6 +1356,7 @@ class RoomImpl implements RoomCore {
       this.fail(out, "invalid-action", "That is not available right now.");
       return;
     }
+    if (hasEnded(phaseStartedAt, this.game)) return;
     this.game.state = def.onDeadline(
       this.game.state,
       this.makeCtx(this.game, now),
@@ -1462,7 +1535,7 @@ class RoomImpl implements RoomCore {
         blurb: g.blurb,
         minPlayers: g.minPlayers,
         maxPlayers: g.maxPlayers,
-        minutes: g.minutes,
+        ...this.lengthOf(g, now),
         noTv: g.noTv === true,
         hasContentInLanguage: this.packsInLanguage(g.contentKind).length > 0,
       })),
@@ -1473,6 +1546,17 @@ class RoomImpl implements RoomCore {
       sharedScreen: this.sharedScreen,
       hostConnected: this.hostConnected,
       contentLanguage: this.contentLanguage,
+      options: { ...this.options },
+    };
+  }
+
+  /** A game's length as the room would play it now: at the chosen length, with whoever is here. */
+  private lengthOf(def: AnyGame, now: number): Pick<GameSummary, "minutes" | "hasQuick"> {
+    const count = this.players.filter((p) => !p.waitingForNextGame && !this.isStale(p, now)).length;
+    const quick = def.quickMinutes?.(count) ?? null;
+    return {
+      minutes: isQuick(this.options) && quick !== null ? quick : def.minutes,
+      hasQuick: quick !== null,
     };
   }
 
@@ -1502,11 +1586,15 @@ class RoomImpl implements RoomCore {
   }
 
   /** The shared envelope every active-game view carries. */
-  private gameViewBase(game: GameRuntime) {
+  private gameViewBase(game: GameRuntime, def: AnyGame) {
+    const timerStartedAt = game.timerStartedAt ?? null;
+    const nextAfterMs = def.nextAfterMs?.(game.state) ?? null;
     return {
       id: game.gameId,
       deadline: game.deadline,
-      timerStartedAt: game.timerStartedAt ?? null,
+      timerStartedAt,
+      nextAt: timerStartedAt === null || nextAfterMs === null ? null : timerStartedAt + nextAfterMs,
+      canReact: this.takesReactions(),
     };
   }
 
@@ -1519,14 +1607,18 @@ class RoomImpl implements RoomCore {
     if (this.phase !== "in-game" || !game) return null;
     const def = this.gameDef(game.gameId);
     if (!def) return null;
-    const base = this.gameViewBase(game);
+    const base = this.gameViewBase(game, def);
     // The host already has the host view in `view`, so the stage would be redundant.
     if (role === "host")
       return { ...base, view: def.hostView(game.state, { now }), stage: null };
     return { ...base, ...this.playerGameView(game, def, now, playerId) };
   }
 
-  /** A player's own view, plus the stage they share with the room when there is no TV. */
+  /**
+   * A player's own view, plus the stage they share with the room when there is no TV. Someone
+   * who joined mid-game has no view of their own; while the game is on a reveal they get the
+   * stage, which is what the TV shows everyone, and nothing in any other phase.
+   */
   private playerGameView(
     game: GameRuntime,
     def: AnyGame,
@@ -1534,7 +1626,8 @@ class RoomImpl implements RoomCore {
     playerId?: PlayerId,
   ): Pick<ActiveGameView, "view" | "stage"> {
     if (playerId === undefined || !game.playerIds.includes(playerId)) {
-      return { view: null, stage: null };
+      const stage = this.takesReactions() ? def.hostView(game.state, { now }) : null;
+      return { view: null, stage };
     }
     // `stage` is literally the host view in a no-TV room: a game can never put
     // something on it that is not already on the TV.
@@ -1543,6 +1636,11 @@ class RoomImpl implements RoomCore {
       stage: this.sharedScreen ? null : def.hostView(game.state, { now }),
     };
   }
+}
+
+/** Whether the phase that began at `startedAt` is over. False when the sender did not name one. */
+function hasEnded(startedAt: number | undefined, game: GameRuntime): boolean {
+  return startedAt !== undefined && startedAt !== game.timerStartedAt;
 }
 
 /**
@@ -1579,6 +1677,7 @@ export function createRoom(options: CreateRoomOptions): RoomCore {
     sharedScreen: options.sharedScreen ?? true,
     contentLanguage: options.contentLanguage ?? "en",
     usedItemIds: {},
+    options: { ...DEFAULT_ROOM_OPTIONS },
   };
   return new RoomImpl(state, games, options.newToken);
 }
@@ -1605,6 +1704,7 @@ function blankState(): InternalState {
     sharedScreen: true,
     contentLanguage: "en",
     usedItemIds: {},
+    options: { ...DEFAULT_ROOM_OPTIONS },
   };
 }
 

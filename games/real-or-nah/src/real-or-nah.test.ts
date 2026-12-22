@@ -195,6 +195,11 @@ function expectCountedPointsMatchReveal(state: RonState): void {
   }
 }
 
+/** The same fact with another one still to come, so it pays normal points. */
+function beforeLast(state: RonState): RonState {
+  return { ...state, facts: [...state.facts, SCOTLAND] };
+}
+
 // ---------- Tests ----------
 
 describe("setup", () => {
@@ -535,7 +540,7 @@ describe("scoring", () => {
       p3: 0,
     });
 
-    // --- Fact 2: same pattern, scores accumulate, then the game ends ---
+    // --- Fact 2: same pattern at double points, scores accumulate, then the game ends ---
     state = onDeadline(state, ctx);
     expect(state.phase).toBe("write");
     expect(state.factIndex).toBe(1);
@@ -549,14 +554,57 @@ describe("scoring", () => {
     state = pick(state, "p2", p1Lie2, ctx);
     state = pick(state, "p3", p2Lie2, ctx);
     expect(state.phase).toBe("reveal");
-    expect(state.scores.p1).toBe(2 * (POINTS_TRUTH + POINTS_PER_FOOL));
-    expect(state.scores.p2).toBe(2 * POINTS_PER_FOOL);
+    expect(state.scores.p1).toBe(3 * (POINTS_TRUTH + POINTS_PER_FOOL));
+    expect(state.scores.p2).toBe(3 * POINTS_PER_FOOL);
 
     state = onDeadline(state, ctx);
     expect(state.finished).toBe(true);
     expect(isOver(state)).toBe(true);
     expect(nextDeadline(state)).toBeNull();
     expect(realOrNah.scores(state)).toEqual(state.scores);
+  });
+});
+
+describe("final round", () => {
+  /** p1 finds the truth and fools p2; p3 finds the truth. */
+  function lastReveal(): RonState {
+    const ctx = makeCtx({ n: 3 });
+    let state = lie(setup(ctx), "p1", "giraffe", ctx);
+    state = onDeadline(state, ctx);
+    const truthId = optionIdByText(state, "emus");
+    state = pick(state, "p1", truthId, ctx);
+    state = pick(state, "p2", optionIdByText(state, "giraffe"), ctx);
+    return pick(state, "p3", truthId, ctx);
+  }
+
+  it("doubles the truth and every fooled player on the last fact", () => {
+    const state = lastReveal();
+    expect(state.pointsThisFact).toEqual({
+      p1: 2 * (POINTS_TRUTH + POINTS_PER_FOOL),
+      p2: 0,
+      p3: 2 * POINTS_TRUTH,
+    });
+    expect(state.reveal?.lies[0]?.points).toBe(2 * POINTS_PER_FOOL);
+    expect(state.scores).toEqual(state.pointsThisFact);
+  });
+
+  it("tells every view from the write phase on, and only on the last fact", () => {
+    const ctx = makeCtx({ content: TWO_FACTS });
+    let state = setup(ctx);
+    const seen: Array<string> = [];
+    while (!state.finished) {
+      const [host, phone] = [buildHostView(state), buildPlayerView(state, "p1")];
+      expect(phone.pointsMultiplier).toBe(host.pointsMultiplier);
+      seen.push(`${host.factNumber} ${host.phase} ${host.pointsMultiplier}`);
+      state = onDeadline(state, ctx);
+    }
+    expect(seen).toEqual(["1 write 1", "1 vote 1", "1 reveal 1", "2 write 2", "2 vote 2", "2 reveal 2"]);
+  });
+
+  it("shows a reveal saved before final rounds existed at the points it paid", () => {
+    const { pointsMultiplier: _dropped, ...saved } = lastReveal();
+    expect(buildHostView(saved).pointsMultiplier).toBe(1);
+    expect(buildPlayerView(saved, "p1").pointsMultiplier).toBe(1);
   });
 });
 
@@ -595,7 +643,7 @@ describe("house decoys", () => {
 describe("view secrecy", () => {
   it("never serializes the truth flag or author ids before reveal", () => {
     const ctx = makeCtx({ n: 3 });
-    let state = lie(setup(ctx), "p1", "giraffe", ctx);
+    let state = lie(beforeLast(setup(ctx)), "p1", "giraffe", ctx);
 
     const writeHost = JSON.stringify(buildHostView(state));
     const writePlayer = JSON.stringify(buildPlayerView(state, "p2"));
@@ -677,7 +725,7 @@ describe("parseAction", () => {
 describe("onPlayerRemoved", () => {
   it("drops the lie and pick, anonymizes their option and scores nothing for it", () => {
     const ctx = makeCtx({ n: 4, connected: ["p1", "p3", "p4"] });
-    let state = lie(setup(ctx), "p1", "aaa", ctx);
+    let state = lie(beforeLast(setup(ctx)), "p1", "aaa", ctx);
     state = lie(state, "p2", "bbb", ctx);
     state = onDeadline(state, ctx);
     expect(state.phase).toBe("vote");
@@ -745,7 +793,7 @@ describe("onPlayerRemoved edges", () => {
 
   it("recomputes the reveal when a player leaves after the vote", () => {
     const ctx = makeCtx({ n: 4 });
-    let state = lie(setup(ctx), "p1", "aaa", ctx);
+    let state = lie(beforeLast(setup(ctx)), "p1", "aaa", ctx);
     state = onDeadline(state, ctx);
     const truthId = optionIdByText(state, "emus");
     state = pick(state, "p1", truthId, ctx);
@@ -782,7 +830,7 @@ describe("onPlayerRemoved edges", () => {
 
   it("freezes planLies (and so every beat time) when a player is kicked mid-reveal", () => {
     const ctx = makeCtx({ n: 4 });
-    let state = lie(setup(ctx), "p1", "aaa", ctx);
+    let state = lie(beforeLast(setup(ctx)), "p1", "aaa", ctx);
     state = onDeadline(state, ctx);
     const truthId = optionIdByText(state, "emus");
     const p1Lie = optionIdByText(state, "aaa");
@@ -810,7 +858,7 @@ describe("onPlayerRemoved edges", () => {
 
   it("keeps a lie's shown points matching the standings when a fooled player is kicked mid-reveal", () => {
     const ctx = makeCtx({ n: 4 });
-    let state = lie(setup(ctx), "p1", "aaa", ctx);
+    let state = lie(beforeLast(setup(ctx)), "p1", "aaa", ctx);
     state = onDeadline(state, ctx);
     const truthId = optionIdByText(state, "emus");
     const p1Lie = optionIdByText(state, "aaa");

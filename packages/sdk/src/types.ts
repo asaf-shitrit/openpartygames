@@ -12,6 +12,7 @@ import type {
   PlayerId,
   PlayerRoomView,
   Rating,
+  RoomOptions,
   ServerMessage,
 } from "@opg/protocol";
 import type { ZodType, z } from "zod";
@@ -132,10 +133,23 @@ export interface GameContext<C extends GameContent = GameContent> {
   players: readonly GamePlayer[];
   /** Players whose phone is connected right now (a subset of players). Use it to skip absent speakers or end a phase early. */
   connectedIds: readonly PlayerId[];
+  /**
+   * The room's current VIP, for an action only they may take. RoomCore always sets it, and hands
+   * the role on when a VIP stays away, so a phase that waits for them still needs a deadline.
+   * They may not be in `players`: a late joiner can be the VIP. Optional so a context built by
+   * hand (a test, a script) can leave it out; treat that as no VIP.
+   */
+  vipId?: PlayerId | null;
   rng: Rng;
   /** Epoch ms. */
   now: number;
   content: C;
+  /**
+   * The room's length and pace. They change only in the lobby, so they hold for a whole game.
+   * RoomCore always sets it; a context built by hand may leave it out, which means the defaults.
+   * Read it through `isQuick`, `inputMs` and `revealMs`.
+   */
+  options?: RoomOptions;
 }
 
 export interface ViewContext {
@@ -155,6 +169,11 @@ export interface GameDefinition<State, Action, HostView, PlayerView, C extends G
   maxPlayers: number;
   /** Approximate length of a standard game, shown in the game picker. */
   minutes: number;
+  /**
+   * The same for a "quick" game with this many players, or null when quick plays no differently.
+   * A game without it has no quick version.
+   */
+  quickMinutes?(playerCount: number): number | null;
   contentKind: C["kind"];
 
   /**
@@ -162,7 +181,7 @@ export interface GameDefinition<State, Action, HostView, PlayerView, C extends G
    * least this many when the enabled packs hold them, recycling already played items only when
    * too few unplayed ones are left. Defaults to 1.
    */
-  itemsNeeded?(playerCount: number): number;
+  itemsNeeded?(playerCount: number, options?: RoomOptions): number;
   /**
    * The `contentItemId` of every item `setup` dealt into this state, so the room's next games
    * can avoid them. RoomCore reads it once, right after `setup`. A game without it repeats freely.
@@ -175,6 +194,11 @@ export interface GameDefinition<State, Action, HostView, PlayerView, C extends G
   onAction(state: State, playerId: PlayerId, action: Action, ctx: GameContext<C>): State;
   /** Epoch ms when the current phase times out, or null. */
   nextDeadline(state: State): number | null;
+  /**
+   * How far into the current phase, in ms, its main beat has landed, so the VIP can be offered
+   * "Next". Null (or no hook) in any phase that is not a reveal or a result.
+   */
+  nextAfterMs?(state: State): number | null;
   /** Called when now >= nextDeadline(state), or when the VIP skips the phase. */
   onDeadline(state: State, ctx: GameContext<C>): State;
   /** A player was kicked mid-game. ctx.players no longer contains them. */
@@ -196,6 +220,12 @@ export interface GameDefinition<State, Action, HostView, PlayerView, C extends G
   awards?(state: State): Award[];
   /** True when the game plays with no shared screen. Default false: no-TV support is opt-in. */
   noTv?: boolean;
+  /**
+   * True while players may react and someone who joined mid-game may watch the stage: reveals,
+   * replays, galleries. Leave a phase out when anyone still has a secret to type or a vote to
+   * cast. A game without it takes no reactions.
+   */
+  canReact?(state: State): boolean;
 }
 
 /**
@@ -209,6 +239,12 @@ export type AnyGame = GameDefinition<unknown, z.core.util.JSONType, unknown, unk
 
 /** Who sent a message to the room. "anonymous" is a socket that has not joined yet. */
 export type Caller = { kind: "host" } | { kind: "player"; playerId: PlayerId } | { kind: "anonymous" };
+
+/**
+ * A message that may change the room. A reaction is not one: it never touches room state, so
+ * the adapter relays it without going through `handle`, a snapshot or an alarm.
+ */
+export type RoomCommand = Exclude<ClientMessage, { t: "react" }>;
 
 export type RoomEffect =
   /** Adapter must load content, then call room.beginGame(content, now). */
@@ -244,7 +280,11 @@ export interface RoomCore {
   readonly code: string;
   /** Replace the pack catalog (loaded by the adapter at startup). Packs default on for family/teen, off for adult. */
   setPackCatalog(packs: PackMeta[], now: number): HandleResult;
-  handle(caller: Caller, message: ClientMessage, now: number): HandleResult;
+  handle(caller: Caller, message: RoomCommand, now: number): HandleResult;
+  /** Whether this player may react right now. Reads only: reacting changes nothing in the room. */
+  canReact(playerId: PlayerId): boolean;
+  /** Whether this caller's screen draws the shared stage, and so shows everyone's reactions. */
+  drawsStage(caller: Caller): boolean;
   /** Continue a "load-content" effect. */
   beginGame(content: GameContent, now: number): HandleResult;
   /** Content failed to load: return to lobby. */
@@ -299,6 +339,8 @@ export interface PlaythroughOptions {
   maxSteps?: number;
   /** False for a no-TV room. Defaults to true, same as CreateRoomOptions. */
   sharedScreen?: boolean;
+  /** What the VIP picks in the lobby before starting. Omitted, they touch nothing. */
+  options?: Partial<RoomOptions>;
 }
 
 export interface PlaythroughResult {
