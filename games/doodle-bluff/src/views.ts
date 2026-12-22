@@ -127,7 +127,8 @@ function myPointsFor(state: DoodleState, playerId: PlayerId): number | null {
   return state.phase === "reveal" ? (state.pointsThisRound[playerId] ?? 0) : null;
 }
 
-export function buildPlayerView(state: DoodleState, playerId: PlayerId): DoodlePlayerView {
+/** `sharedScreen` false leaves the gallery out: a no-TV phone already has it on its stage. */
+export function buildPlayerView(state: DoodleState, playerId: PlayerId, sharedScreen = true): DoodlePlayerView {
   const drawing = currentDrawing(state);
   return {
     phase: state.phase,
@@ -151,5 +152,6 @@ export function buildPlayerView(state: DoodleState, playerId: PlayerId): DoodleP
     reveal: revealFor(state),
     myPoints: myPointsFor(state, playerId),
     totals: { ...state.scores },
+    gallery: sharedScreen ? galleryFor(state) : null,
   };
 }

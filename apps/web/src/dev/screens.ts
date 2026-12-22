@@ -269,6 +269,7 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
   { appId: "tv-privacy", label: "TV: privacy", surface: "host" },
   { appId: "privacy", label: "Phone: privacy", surface: "phone" },
   { appId: "tv-reconnecting", label: "TV: reconnecting overlay", surface: "host" },
+  { appId: "keepsake-states", label: "Phone: every state of a save button", surface: "phone" },
 ];
 
 function appCases(specs: readonly AppScreenSpec[]): AppCase[] {

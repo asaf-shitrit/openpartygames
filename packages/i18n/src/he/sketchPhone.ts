@@ -62,6 +62,7 @@ export const sketchPhone = {
   yourDrawingVotes: "הציור שלכם קיבל {votes} · ⁦+{points}⁩",
   wordsOf: "המילים של {name}",
   drawingOf: "הציור של {name}",
+  saveChain: "שמירת השרשרת",
   waitingOnLink: "מחכים לחוליה שלפניכם…",
   noFavourite: "הפעם אין מועדף",
   lookUp: "הסתכלו למעלה",

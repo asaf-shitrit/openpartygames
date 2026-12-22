@@ -103,12 +103,23 @@ describe("Phone", () => {
     expect(screen.getByText("Waiting for something to draw…")).toBeTruthy();
   });
 
-  it("shows Look up on the gallery phase with a shared screen", () => {
+  it("points at the TV when the room sends a phone no gallery", () => {
     renderPhone(playerView({ phase: "gallery" }));
     expect(screen.getByText("Look up")).toBeTruthy();
   });
 
-  it("mirrors the gallery grid on a phone in a no-TV room", () => {
+  it("shows the gallery to save from on a phone beside a TV", () => {
+    renderPhone(
+      playerView({
+        phase: "gallery",
+        gallery: [{ drawingId: "maya:0", artistId: "maya", doodle: { v: 1, s: [] }, title: "a duck", shown: true, foundByCount: 1 }],
+      }),
+    );
+    expect(screen.getByRole("button", { name: /a duck/ })).toBeTruthy();
+    expect(screen.queryByText("Look up")).toBeNull();
+  });
+
+  it("shows the gallery on a phone in a no-TV room, from its stage", () => {
     const stage: DoodleHostView = {
       phase: "gallery",
       playerIds: ["maya"],
@@ -141,13 +152,13 @@ describe("Phone", () => {
 
   // Without this the phone has no clock at all, and a no-TV room has none anywhere: an
   // unsubmitted title is simply thrown away when the deadline lands.
-  it.each(["draw", "title", "vote"] as const)("shows the countdown in the %s phase", (phase) => {
+  it.each(["draw", "title", "vote", "gallery"] as const)("shows the countdown in the %s phase", (phase) => {
     renderPhone(playerView({ phase }), null, 31000);
     expect(screen.getByLabelText("Time left 0:30")).toBeTruthy();
   });
 
-  it.each(["reveal", "gallery"] as const)("leaves the strip's timer slot empty in the %s phase", (phase) => {
-    renderPhone(playerView({ phase }), null, 31000);
+  it("leaves the strip's timer slot empty in the reveal", () => {
+    renderPhone(playerView({ phase: "reveal" }), null, 31000);
     expect(screen.queryByLabelText("Time left 0:30")).toBeNull();
   });
 

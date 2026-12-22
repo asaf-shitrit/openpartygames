@@ -17,7 +17,8 @@ export type IconName =
   | "expand"
   | "kick"
   | "point"
-  | "link";
+  | "link"
+  | "save";
 
 interface IconSpec {
   viewBox: string;
@@ -187,6 +188,11 @@ const ICONS = {
         <path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6" />
       </>
     ),
+  },
+  save: {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2.6,
+    nodes: <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />,
   },
 } satisfies Record<IconName, IconSpec>;
 

@@ -184,5 +184,12 @@ export type { DoodlePadProps } from "./doodle/DoodlePad";
 export { DoodleView } from "./doodle/DoodleView";
 export type { DoodleReplay, DoodleViewProps } from "./doodle/DoodleView";
 
+export { KEEPSAKE_BODY_WIDTH } from "./doodle/keepsake-layout";
+export type { Keepsake, KeepsakeBlock, KeepsakeDirection } from "./doodle/keepsake-layout";
+export { useKeepsake } from "./doodle/useKeepsake";
+export type { KeepsakeSaver, KeepsakeStatus } from "./doodle/useKeepsake";
+export { KeepsakeLabel } from "./doodle/KeepsakeLabel";
+export type { KeepsakeLabelProps } from "./doodle/KeepsakeLabel";
+
 export { fitTextSize, longestWordLength, MARKER_ADVANCE } from "./text-fit";
 export type { FitOptions } from "./text-fit";

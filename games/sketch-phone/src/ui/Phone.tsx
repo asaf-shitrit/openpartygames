@@ -10,6 +10,7 @@ import {
   Button,
   Card,
   DoodleView,
+  KeepsakeLabel,
   Marker,
   PhoneScreen,
   PhoneStrip,
@@ -18,12 +19,14 @@ import {
   msUntilNextSecond,
   secondsLeft,
   phoneRoomCode,
+  useKeepsake,
 } from "@opg/ui";
 import { format, pickPluralByCount, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { SketchAction, SketchLinkView, SketchPlayerOption, SketchPlayerView } from "../state";
 import { POINTS_PER_VOTE, TEXT_MAX_LENGTH } from "../state";
 import { avatarOf, describeHintOf, linkLabel, nameOf, nextUpOf } from "./common";
+import { chainKeepsake } from "./keepsake";
 import { PhoneDraw } from "./PhoneDraw";
 
 interface BodyProps {
@@ -557,6 +560,25 @@ function FavouriteCard({ view, players, t, yourLine }: {
   );
 }
 
+/** Saves the whole chain as one picture. Only here, where every link of it has been shown. */
+function SaveChainButton({ view, players }: { view: SketchPlayerView; players: PlayerSummary[] }) {
+  const { t, dir } = useLocale();
+  const saver = useKeepsake();
+  const links = view.links ?? [];
+  const chain = `chain-${view.chainNumber}`;
+  return (
+    <Button
+      fullWidth
+      variant="secondary"
+      onClick={() =>
+        saver.save(chain, chainKeepsake({ links, ownerId: view.ownerId, players, t, dir }), `sketch-phone-${chain}.png`)
+      }
+    >
+      <KeepsakeLabel status={saver.statusOf(chain)} idle={t.sketchPhone.saveChain} />
+    </Button>
+  );
+}
+
 function FavouriteStage({ view, room, players, clock }: BodyProps) {
   const { t } = useLocale();
   const links = view.links ?? [];
@@ -566,6 +588,7 @@ function FavouriteStage({ view, room, players, clock }: BodyProps) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <FavouriteCard view={view} players={players} t={t} yourLine={yourLineOf(t, mine, myVotes)} />
+      <SaveChainButton view={view} players={players} />
       <ChainLinks
         links={links.filter((link) => link.id !== view.favouriteId).slice(0, 3)}
         players={players}

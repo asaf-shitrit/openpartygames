@@ -33,6 +33,7 @@ export const doodleBluff: Dictionary["doodleBluff"] = {
   drawnBy: "צויר על ידי {name}",
   lookUp: "תסתכלו למעלה",
   galleryOnTv: "הגלריה על הטלוויזיה.",
+  tapToSave: "הקשה על ציור לשמירה",
   waitingOnPrompts: "מחכים למשהו לצייר…",
   nextDrawing: "הציור הבא",
   drawThisNoWords: "ציירו את זה — בלי מילים: {prompt}",

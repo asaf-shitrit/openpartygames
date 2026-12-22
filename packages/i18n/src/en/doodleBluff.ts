@@ -31,6 +31,7 @@ export const doodleBluff = {
   drawnBy: "Drawn by {name}",
   lookUp: "Look up",
   galleryOnTv: "The gallery is on the TV.",
+  tapToSave: "Tap a drawing to save it",
   waitingOnPrompts: "Waiting for something to draw…",
   nextDrawing: "Next drawing",
   drawThisNoWords: "Draw this — no words: {prompt}",

@@ -51,7 +51,7 @@ thin on top of it.
 | `describe` | everyone | describe the drawing they were handed (`PhoneSketchPhoneDescribe`) | who is done (`TVSketchPhoneRound`) |
 | `replay` | the chain's owner | Next link, or wait (`PhoneSketchPhonePresent`, `…Sent`, `…TimesUp`) | the chain, one link at a time (`TVSketchPhoneReplay`) |
 | `vote` | everyone but nobody's own link | pick a favourite link (`PhoneSketchPhoneVote`) | every link of the chain, and the vote count (`TVSketchPhoneVote`) |
-| `favourite` | nobody | the winner and what you earned (`PhoneNoTvSketchPhoneFavourite`) | the winner and the points (`TVSketchPhoneFavourite`) |
+| `favourite` | nobody | the winner, what you earned, and "Save chain" (`PhoneSketchPhoneFavourite`, `PhoneNoTvSketchPhoneFavourite`) | the winner and the points (`TVSketchPhoneFavourite`) |
 
 Rounds: the room deals 3 rounds to 3 or 4 players, 5 to 5 or 6, and 7 to 7 or 8, and the deal is
 what the rules count. Round 1 is `write`, then the transfer rounds alternate `draw` and `describe`
@@ -102,6 +102,14 @@ a words link, a doodle for a drawing link. Nothing else is derived at send time.
   so a player who missed three chains cannot read the fourth early.
 - A drawing is data every phone already renders with the shared `paintDoodle`, so the phone-only
   mode costs no new payload.
+
+## Keepsakes
+
+"Save chain" (#218) makes one tall picture of the chain on stage, every link under its author's name
+with red arrows between (`design/KeepsakeSketchPhone.dc.html`). It is offered only during `favourite`,
+when every link of that chain has been shown, and it uses the links already in the view: no state,
+no action and no extra payload. A chain nobody voted on has no `favourite` and so cannot be saved.
+The picture is made and shared exactly as in `plan/0003-doodle-bluff.md`, "Keepsakes".
 
 ## Content
 

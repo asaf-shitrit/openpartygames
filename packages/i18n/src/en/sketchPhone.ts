@@ -62,6 +62,7 @@ export const sketchPhone = {
   yourDrawingVotes: "Your drawing got {votes} · +{points}",
   wordsOf: "{name}'s words",
   drawingOf: "{name}'s drawing",
+  saveChain: "Save chain",
   waitingOnLink: "Waiting on the link before yours…",
   noFavourite: "No favourite this time",
   lookUp: "Look up",

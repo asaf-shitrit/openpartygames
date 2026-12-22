@@ -10,7 +10,8 @@ import type {
 } from "@opg/protocol";
 import { NAME_MAX_LENGTH } from "@opg/protocol";
 import { useLocale } from "@opg/i18n";
-import type { ServerClock } from "@opg/ui";
+import { Button, KeepsakeLabel, Marker, PhoneScreen } from "@opg/ui";
+import type { KeepsakeStatus, ServerClock } from "@opg/ui";
 import { LANDING_GAMES } from "../games";
 import { withLocalizedGames } from "../screens/localize-games";
 import {
@@ -776,6 +777,28 @@ function TvReconnectingScreen() {
   );
 }
 
+// ---------- phone: saving a drawing as a picture ----------
+
+const KEEPSAKE_STATES: readonly KeepsakeStatus[] = ["save", "saving", "done", "failed"];
+
+/**
+ * A save button only leaves "Save" after a tap, and a game's preview is never tapped, so its other
+ * words are measured here: the same label, in each state it can reach.
+ */
+function KeepsakeStatesScreen() {
+  const { t } = useLocale();
+  return (
+    <PhoneScreen>
+      <Marker size={26} level={1}>{t.doodleBluff.tapToSave}</Marker>
+      {KEEPSAKE_STATES.map((status) => (
+        <Button key={status} fullWidth variant="secondary" onClick={ignore}>
+          <KeepsakeLabel status={status} />
+        </Button>
+      ))}
+    </PhoneScreen>
+  );
+}
+
 /** Every AppCase's `appId`, mapped to the component and fixture props it renders. */
 const APP_SCREEN_COMPONENTS = {
   join: JoinScreen,
@@ -821,6 +844,7 @@ const APP_SCREEN_COMPONENTS = {
   "tv-privacy": TvPrivacyScreen,
   privacy: PhonePrivacyScreen,
   "tv-reconnecting": TvReconnectingScreen,
+  "keepsake-states": KeepsakeStatesScreen,
 } satisfies Record<string, () => JSX.Element>;
 
 /** A `Map` rather than the object itself, so a lookup by an arbitrary string needs no cast. */

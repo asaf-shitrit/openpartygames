@@ -250,6 +250,23 @@ describe("the phone screens", () => {
     expect(screen.getByText(/\+0/)).toBeTruthy();
   });
 
+  it.each(["Phone: Priya favourite", "Phone (no-TV): Priya favourite"])("offers to save the chain: %s", async (label) => {
+    // happy-dom has no 2D canvas, so the picture cannot be made: the button says so.
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    renderPhone(label);
+    fireEvent.click(screen.getByRole("button", { name: en.sketchPhone.saveChain }));
+    expect(await screen.findByRole("button", { name: en.kit.keepsake.failed })).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+
+  it.each(["Phone: Priya presenting", "Phone: Sam watching", "Phone: Sam voting"])(
+    "does not offer it before the chain's favourite: %s",
+    (label) => {
+      renderPhone(label);
+      expect(screen.queryByRole("button", { name: en.sketchPhone.saveChain })).toBeNull();
+    },
+  );
+
   it("says so plainly when nobody voted for a favourite", () => {
     const preview = previewOf("Phone: Priya favourite");
     render(

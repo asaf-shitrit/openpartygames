@@ -140,6 +140,11 @@ export interface GameContext<C extends GameContent = GameContent> {
 
 export interface ViewContext {
   now: number;
+  /**
+   * False in a room with no shared screen, where every phone also gets the host view as its
+   * `stage`: a player view need not repeat what is on it. Absent means nobody said.
+   */
+  sharedScreen?: boolean;
 }
 
 export interface GameDefinition<State, Action, HostView, PlayerView, C extends GameContent = GameContent> {
