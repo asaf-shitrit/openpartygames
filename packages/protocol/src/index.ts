@@ -49,6 +49,17 @@ export interface RoomOptions {
 /** What a room plays by until its VIP says otherwise, and what one saved before options had. */
 export const DEFAULT_ROOM_OPTIONS: Readonly<RoomOptions> = { length: "standard", pace: "normal" };
 
+/**
+ * The four things a phone can throw at the shared stage during a reveal. Ephemeral: a reaction
+ * is relayed to the screens that draw a stage and forgotten. It is not room state, so it is in
+ * no view and no snapshot.
+ */
+export const REACTIONS = ["haha", "whoa", "clap", "sus"] as const;
+export type ReactionId = (typeof REACTIONS)[number];
+
+/** One reaction per player in this long. The server enforces it; the phone's buttons mirror it. */
+export const REACTION_COOLDOWN_MS = 1500;
+
 // Consonants only (no vowels, no Y) so codes can't spell words.
 export const ROOM_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ";
 export const ROOM_CODE_LENGTH = 4;
@@ -140,8 +151,14 @@ export interface ActiveGameView {
   id: string;
   /** Game-specific host or player view. Each game package exports its own view types. */
   view: unknown;
-  /** The host view, in a no-TV room only; null in a room with a shared screen. Everything in it is already public. */
+  /**
+   * The host view, for a phone that has to draw the stage itself: every player's in a no-TV room,
+   * and, while `canReact` is true, that of someone who joined mid-game (whose own `view` is
+   * null). Null otherwise. Everything in it is already public.
+   */
   stage: unknown;
+  /** True while the game is on a phase players may react to; the server refuses reactions otherwise. */
+  canReact: boolean;
   /** Epoch ms of the current phase deadline, or null when nothing is timed. */
   deadline: number | null;
   /** Epoch ms when `deadline` was last set to its current value; null when nothing is timed. */
@@ -221,6 +238,7 @@ export const clientMessageSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("end-game") }),
   // The payload is JSON here; the game's own actionSchema parses it inside the room.
   z.object({ t: z.literal("game-action"), action: z.json() }),
+  z.object({ t: z.literal("react"), reaction: z.enum(REACTIONS) }),
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
@@ -269,6 +287,11 @@ export type ServerMessage =
   | { t: "welcome"; role: "player"; playerId: PlayerId; token: string }
   | { t: "state"; view: RoomView }
   | { t: "error"; code: ErrorCode; message: string }
+  /**
+   * Someone reacted. Sent on its own, never as part of a view broadcast, and only to sockets
+   * that draw a stage: the host screen, and phones in a no-TV room.
+   */
+  | { t: "reaction"; playerId: PlayerId; reaction: ReactionId }
   | { t: "kicked" };
 
 // ---------- HTTP API ----------

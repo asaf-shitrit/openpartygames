@@ -20,10 +20,12 @@ import { gameUiFor } from "../games";
 import { useRoomGamePreload } from "../useGamePreload";
 import { ApiError, getRoomInfo } from "../api";
 import { Link } from "../router";
+import type { LiveReaction } from "../useLiveReactions";
 import { useRoomSocket } from "../useRoomSocket";
 import type { RoomSocketError, RoomSocketStatus } from "../useRoomSocket";
 import { screenKey } from "./screen-key";
 import { screenMusic } from "./screen-music";
+import { StageReactions } from "./StageReactions";
 import { TvFinalScores } from "./TvFinalScores";
 import { TvGamePicker } from "./TvGamePicker";
 import { TvLobby } from "./TvLobby";
@@ -191,6 +193,18 @@ function useScreenTransitionCue(key: string): void {
   }, [key, cue]);
 }
 
+/** Quiet under the reveal's own cues: eight people can react inside one second. */
+const REACTION_GAIN = 0.4;
+
+/** Pops once for each reaction as it lands. */
+function useReactionCue(reactions: readonly LiveReaction[]): void {
+  const cue = useCue();
+  const newest = reactions.at(-1)?.key ?? null;
+  useEffect(() => {
+    if (newest !== null) cue("pop", { gain: REACTION_GAIN });
+  }, [newest, cue]);
+}
+
 function HostScreen({
   view,
   clock,
@@ -219,12 +233,15 @@ function HostScreen({
 function HostStage({
   view,
   clock,
+  reactions,
   t,
 }: {
   view: HostRoomView;
   clock: ServerClock;
+  reactions: readonly LiveReaction[];
   t: Dictionary;
 }) {
+  useReactionCue(reactions);
   useMusic(screenMusic(view));
   useRoomGamePreload(view);
   useStartStinger(view.phase);
@@ -235,7 +252,9 @@ function HostStage({
     // block child of the 1080 stage, so without it that resolves to auto and a game whose body
     // fills the leftover space (Doodle Bluff) collapses to its header.
     <PhaseEnter phaseKey={key} style={{ height: "100%" }}>
-      <HostScreen view={view} clock={clock} t={t} />
+      <StageReactions reactions={reactions} players={view.players}>
+        <HostScreen view={view} clock={clock} t={t} />
+      </StageReactions>
     </PhaseEnter>
   );
 }
@@ -397,7 +416,7 @@ export function HostApp({ code }: { code: string }) {
 
   return (
     <Stage>
-      <HostStage view={view} clock={clock} t={t} />
+      <HostStage view={view} clock={clock} reactions={socket.reactions} t={t} />
       {isReconnecting(socket.status, view) ? <TvReconnecting /> : null}
     </Stage>
   );

@@ -89,13 +89,13 @@ describe("galleryFit", () => {
   // gallery is visible at all: 16 drawings are three rows, and three rows of the roomy tile
   // ran more than 1000px past the bottom edge.
   it("gives a small room big drawings and the full card", () => {
-    expect(galleryFit(6)).toEqual({ doodleSize: 220, withStatus: true });
+    expect(galleryFit(6)).toEqual({ columns: 3, doodleSize: 208, withStatus: true });
   });
 
-  it("shrinks the drawing when the gallery needs a second row", () => {
+  it("shrinks the drawing when the gallery needs the narrow columns", () => {
     const fit = galleryFit(12);
     expect(fit.withStatus).toBe(true);
-    expect(fit.doodleSize).toBeLessThan(220);
+    expect(fit.doodleSize).toBeLessThan(galleryFit(6).doodleSize);
   });
 
   it("drops the found-by line and shrinks further for a full room's three rows", () => {
@@ -110,14 +110,20 @@ describe("galleryFit", () => {
     expect(3 * (fit.doodleSize + 177) + 2 * 20).toBeLessThanOrEqual(808);
   });
 
-  it("keeps two rows inside the stage when the found-by line wraps, as it does for eight players", () => {
+  it("keeps two rows of narrow tiles inside the stage when the found-by line wraps", () => {
     // A tile's chrome, then a 6px gap and two 28px lines at 1.2.
-    const fit = galleryFit(8);
+    const fit = galleryFit(12);
     expect(fit.withStatus).toBe(true);
     expect(2 * (fit.doodleSize + 177 + 6 + 2 * 28 * 1.2) + 20).toBeLessThanOrEqual(808);
   });
 
+  it("fills the stage with two rows for a normal game of six to eight drawings", () => {
+    expect(galleryFit(8).columns).toBe(4);
+    // Two lines of title and one of status in a wide tile.
+    expect(2 * (galleryFit(8).doodleSize + 144 + 42) + 20).toBeLessThanOrEqual(808);
+  });
+
   it("treats an empty gallery as one row", () => {
-    expect(galleryFit(0).doodleSize).toBe(220);
+    expect(galleryFit(0).doodleSize).toBe(320);
   });
 });

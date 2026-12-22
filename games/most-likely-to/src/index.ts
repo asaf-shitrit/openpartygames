@@ -14,6 +14,7 @@ import {
   REVEAL_MS,
   ROUNDS_PER_GAME,
   VOTE_MS,
+  isReactPhase,
   type MltAction,
   type MltHostView,
   type MltPhase,
@@ -297,4 +298,5 @@ export const mostLikelyTo: GameDefinition<
   scores,
   bot,
   awards: mostLikelyToAwards,
+  canReact: (state) => isReactPhase(state.phase),
 };

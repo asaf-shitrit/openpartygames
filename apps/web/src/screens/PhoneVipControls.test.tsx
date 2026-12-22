@@ -154,6 +154,29 @@ describe("PhoneVipControls", () => {
     expect(handlers.onSetLocked).toHaveBeenCalledWith(true);
   });
 
+  it("lays the room code out left to right, so a Hebrew room does not read it backwards", () => {
+    window.localStorage.setItem("opg:locale", "he");
+    try {
+      setup({ sharedScreen: false });
+    } finally {
+      window.localStorage.removeItem("opg:locale");
+    }
+    expect(screen.getByText("B").closest("[dir]")?.getAttribute("dir")).toBe("ltr");
+  });
+
+  it("gives an odd game out the whole row and its player range", () => {
+    setup({
+      games: [
+        makeGame(),
+        makeGame({ id: "real-or-nah", name: "Real or Nah" }),
+        makeGame({ id: "doodle-bluff", name: "Doodle Bluff" }),
+      ],
+    });
+    const last = screen.getByRole("button", { name: /Doodle Bluff/ });
+    expect(last.style.gridColumn).toBe("1 / -1");
+    expect(last.textContent).toContain("3–8 players · about 15 min");
+  });
+
   it("asks for confirmation before kicking, and can be cancelled", async () => {
     const { handlers, user } = setup();
     await user.click(screen.getByRole("button", { name: "Kick Sam" }));

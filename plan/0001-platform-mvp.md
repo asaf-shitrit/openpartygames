@@ -68,7 +68,8 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
 - **`game-action`** from a player in the game: `parseAction` null → `invalid-action`; else `onAction`.
 - **`tick(now)`:** repeatedly apply `onDeadline` while `nextDeadline <= now` (cap at 50 iterations), and handle the VIP disconnect timeout.
 - **Game over** (checked after every game change): `scores`; winners = everyone with the top score if it is > 0; winners get `crowns + 1`; set `lastResult`, `lobbyScreen: "results"`; clear `waitingForNextGame`; emit `game-finished{completed:true}`.
-- **Views:** `game` is `{id, view, deadline}` in-game. Waiting players get `view: null`. Game context `players` are the game's players (with current names/avatars); `connectedIds` are those of them connected now.
+- **Reactions** (`react`, one of `haha`, `whoa`, `clap`, `sus`): never reach `handle`, because they change nothing in the room. `canReact(playerId)` says whether one is welcome: the player holds a seat (waiting for the next game counts) and the running game's optional `canReact(state)` is true. `drawsStage(caller)` says who sees it: the host, and every phone in a room with no shared screen. Games open them only on phases where everyone is watching: Imposter's reveal and result, the reveals of Most Likely To and Real or Nah, Doodle Bluff's reveal and gallery, Sketch Phone's replay and favourite. Nothing in the lobby takes them, the finale included.
+- **Views:** `game` is `{id, view, stage, canReact, deadline, timerStartedAt}` in-game. Waiting players get `view: null`, and the public stage while `canReact` is true (plan 0004 §4). Game context `players` are the game's players (with current names/avatars); `connectedIds` are those of them connected now.
 - **Snapshot:** everything, including rng state, tokens, host token, pack catalog and game state. `restoreRoom(snapshot, games, newToken)` resumes exactly.
 - `isIdleSince(now, idleMs)`: no socket connected and no game running for `idleMs`.
 
@@ -86,32 +87,34 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
 
 ## Imposter (games/imposter)
 
-Constants (export them; the UI uses them): `WORDS_PER_GAME = 6`, `WORD_CHECK_MS = 8000`, `CLUE_TURN_MS = 30000`, `VOTE_MS = 45000`, `REVEAL_MS = 7000`, `LAST_CHANCE_MS = 25000`, `RESULT_MS = 8000`, `POINTS_PER_WORD = 1000`, `POINTS_PER_CORRECT_VOTE = 500`, `POINTS_LAST_CHANCE_STEAL = 500`, `POINTS_CAUGHT_BEFORE_STEAL = 250`. Content kind `word-pairs`. min 3, max 8 players, `minutes: 15`.
+Constants (export them; the UI uses them): `WORDS_PER_GAME = 6`, `WORD_CHECK_MS = 8000`, `TWO_LAP_MAX_PLAYERS = 5`, `DISCUSS_MS = 90000`, `VOTE_MS = 45000`, `REVEAL_MS = 7000`, `LAST_CHANCE_MS = 25000`, `RESULT_MS = 8000`, `POINTS_PER_WORD = 1000`, `POINTS_PER_CORRECT_VOTE = 500`, `POINTS_LAST_CHANCE_STEAL = 500`, `POINTS_CAUGHT_BEFORE_STEAL = 250`. Content kind `word-pairs`. min 3, max 8 players, `minutes: 20`.
 
 - **Setup:** pick `min(6, items.length)` pairs without repeats (rng shuffle). Per word, swap crew/decoy with 50% chance. The imposter is picked with rng, avoiding the previous word's imposter when possible.
 - **Phases per word:**
   1. `word-check` (8s): everyone reads their phone.
-  2. `clues`: turn order starts at player index `wordIndex % n` and wraps. The imposter can go first: a seat they never took would prove its player innocent. Each turn is 30s. The speaker ends it early with `{type:"done"}`. Speakers not in `connectedIds` are skipped immediately.
-  3. `vote` (45s): `{type:"vote", target}` once, for anyone but yourself. Ends early when every connected game player has voted.
-  4. `reveal` (7s): count votes. **Caught** = one unique top vote-getter, and it is the imposter.
-  5. If caught, `last-chance` (25s): the imposter sends `{type:"guess", text}` once. It ends on the guess or the deadline.
-  6. `result` (8s), then the next word or game over.
+  2. `clues`: turn order starts at player index `wordIndex % n` and wraps. The imposter can go first: a seat they never took would prove its player innocent. The table sets the pace: the speaker ends a turn with `{type:"done"}`, and `CLUE_STALL_MS` (120s) only rescues a turn whose tap never lands. Speakers not in `connectedIds` are skipped immediately.
+     - **Laps:** 2 when `playerIds.length <= 5`, else 1, frozen when the word's clues start. Three to five clues are too few to tell a careful crew member from a lucky imposter. Lap 2 is lap 1's circle started one seat later (A B C D, then B C D A). A straight reverse would give D two clues in a row; this doesn't, and it gives A, who opened with nothing to go on, the last word. If the seats in between are empty and it would still repeat the last speaker, lap 2 keeps lap 1's order.
+  3. `discuss` (90s backstop): the table argues out loud. The room's VIP (`ctx.vipId`) opens the vote with `{type:"open-vote"}`, ignored from anyone else. Nothing pulls the deadline in when the VIP drops: the room hands the crown on after 60s, and at 90s the vote opens by itself. Each phone keeps its own word, covered until tapped.
+  4. `vote` (45s): `{type:"vote", target}` once, for anyone but yourself. Ends early when every connected game player has voted.
+  5. `reveal` (7s): count votes. **Caught** = one unique top vote-getter, and it is the imposter.
+  6. If caught, `last-chance` (25s): the imposter sends `{type:"guess", text}` once. It ends on the guess or the deadline.
+  7. `result` (8s), then the next word or game over.
 - **Scoring per word:**
   - Caught, wrong or missing guess: every player who voted for the imposter gets +500.
   - Caught, right guess (`isStealingGuess`: `answersMatch` with the crew word is right, else `answersMatch` with the decoy is wrong, else `isCloseGuess` with the crew word decides: an English singular or plural, or one typo when both words have 5+ letters): imposter +500, every player who voted for the imposter gets +250.
   - Not caught: imposter +1000.
   - The last word pays double for every award above, the steal and the caught-before-steal points included ("Final rounds" below). A cancelled word pays nobody, so it is never marked as doubled.
 - **HostView:**
-  - Always: `phase`, `wordNumber`, `wordCount`, `playerIds`, `clueOrder`, `currentSpeakerId`, `doneSpeakerIds`, `votedIds`, `totals`.
+  - Always: `phase`, `wordNumber`, `wordCount`, `playerIds`, `clueOrder`, `clueLap` (`{number, count}`, null outside `clues` and on a one-lap table), `currentSpeakerId`, `doneSpeakerIds` (this lap), `votedIds`, `totals`.
   - From `reveal` on: `tally: Record<PlayerId, PlayerId[]>`, `imposterId`, `caught`, `decoyWord`.
   - In `result` only: `crewWord`, `guess`, `guessCorrect`, `pointsThisWord`.
 - **PlayerView:**
-  - Always: `phase`, `wordNumber`, `wordCount`, `role: "crew" | "imposter"`, `word` (their own word only), `clueOrder`, `currentSpeakerId`, `isMyTurn`, `nextSpeakerId`, `myVote`, `voteCandidates`, `votedCount`, `totals`.
+  - Always: `phase`, `wordNumber`, `wordCount`, `role: "crew" | "imposter"`, `word` (their own word only), `clueOrder`, `clueLap`, `currentSpeakerId`, `isMyTurn`, `nextSpeakerId`, `myVote`, `voteCandidates`, `votedCount`, `totals`.
   - From `reveal` on: `imposterId`, `caught`.
   - `last-chance`: `isMyLastChance`, `decoyWord` (imposter only), `myGuess`.
   - `result`: `crewWord`, `guess`, `guessCorrect`, `myPoints`.
   - A crew member's view never has the decoy word or `imposterId` before reveal.
-- **Bot:** done on my turn; vote for a random candidate; as a caught imposter, guess its own decoy word.
+- **Bot:** done on my turn; waits out the table talk; vote for a random candidate; as a caught imposter, guess its own decoy word.
 
 ## Real or Nah (games/real-or-nah)
 
@@ -121,23 +124,34 @@ Constants: `FACTS_PER_GAME = 6`, `WRITE_MS = 60000`, `VOTE_MS = 30000`, `REVEAL_
 - **Phases per fact:**
   1. `write` (60s): `{type:"lie", text}`. Clean the text (trim, collapse spaces); it must be 1–40 characters.
      - If it matches the answer or an alternate (`answersMatch`), reject with `lieError: "truth"`.
-     - If it matches another player's accepted lie, reject with `lieError: "duplicate"`.
+     - If it matches another player's accepted lie (`answersMatch`), reject with `lieError: "duplicate"`.
      - Any other invalid text gets `lieError: "invalid"`.
+     - `{type:"auto-lie"}` is "Lie for me" ("Lie for me" below).
      - One accepted lie per player. The phase ends early when every connected game player has one.
-  2. **Build options:** the truth, plus every accepted lie, plus house decoys (skip any equal to an existing option) until there are at least 4. Shuffle, and give ids `o1…`.
+  2. **Build options:** the truth, plus every accepted lie, plus house decoys (skip any that match an existing option) until there are at least 4. Shuffle, and give ids `o1…`.
   3. `vote` (30s): `{type:"pick", optionId}` once; you can't pick your own lie. Ends early when every connected game player who can pick has picked.
   4. `reveal` (12s), then the next fact or game over.
-- **Scoring per fact:** +1000 for picking the truth. A lie's author gets +500 per player it fooled. House decoys have no author. The last fact pays double ("Final rounds" below).
+- **Scoring per fact:** +1000 for picking the truth. A lie's author gets +500 per player it fooled, or +250 if it came from "Lie for me". House decoys have no author and pay nobody. The last fact pays double ("Final rounds" below).
 - **HostView:**
   - Always: `phase`, `factNumber`, `factCount`, `prompt`, `playerIds`, `submittedIds`, `votedIds`, `totals`.
   - From `vote` on: `options: {id, text}[]`.
   - In `reveal`: `reveal: { truthOptionId, answer, source, foundByIds, lies: {optionId, text, authorId | null, fooledIds, points}[] }`, `pointsThisFact`.
 - **PlayerView:**
-  - Always: `phase`, `factNumber`, `factCount`, `prompt`, `myLie`, `lieError`, `submittedCount`, `playerCount`, `myPick`, `totals`.
+  - Always: `phase`, `factNumber`, `factCount`, `prompt`, `myLie`, `lieError`, `canAutoLie`, `submittedCount`, `playerCount`, `myPick`, `totals`.
   - From `vote` on: `options: {id, text, mine}[]`.
   - In `reveal`: `reveal` (same shape as the host's), `myPoints`.
   - No view reveals which option is the truth before `reveal`.
 - **Bot:** submit `"bot lie <id> <factNumber>"`; pick a random option that isn't mine.
+
+### Lie for me (issue #215)
+
+A player with no idea taps "Lie for me" under the submit button. One tap picks an unused house decoy with `ctx.rng` and locks it in as that player's lie.
+
+- **A real lie, at half price.** It is on the ballot, its author can't vote for it, the reveal names its author, and it counts for the awards. It pays `POINTS_PER_AUTO_FOOL = 250` per fooled player, doubled on the last fact.
+- **Never the same answer twice.** The decoy matches neither the truth, nor a lie already in, nor another "Lie for me" lie. A lie typed later that matches it gets the ordinary `duplicate` message. All of these use `answersMatch`, for typed lies too, so a rejection never tells which kind of lie it met.
+- **Nothing leaks before the reveal.** A player view carries only the boolean `canAutoLie`; it is false once that player has a lie or no decoy is left, and the button goes away. State keeps `autoLieIds`, which no view carries. The "Lie locked in" card shows every player their own lie, typed or not.
+- **The reveal has no special mark.** The smaller points are the only difference.
+- **Someone is removed.** While writing, their decoy is free again. During the vote it stays on the ballot and pays nobody. In the reveal it leaves the table like any other lie.
 
 ## Final rounds (issue #214)
 
@@ -206,6 +220,7 @@ Routes (`src/index.ts`):
 - Restore from `ctx.storage.get("room")` inside `blockConcurrencyWhile`. Use `setWebSocketAutoResponse` for `"ping"` → `"pong"`.
 - Accept sockets with `ctx.acceptWebSocket` (hibernation). Keep the caller in `serializeAttachment`.
 - `webSocketMessage`:
+  0. A `react` leaves here: if `canReact` holds and the player's last one is at least 1.5s old, send `reaction {playerId, reaction}` to every socket that draws the stage. Anything else is dropped in silence. No snapshot, no storage, no alarm, no view broadcast, and it runs before the wake-up work that would write one. The cooldown is in memory, per player and not per socket.
   1. `parseClientMessage`; null → `error bad-message`.
   2. `room.handle`. When a `welcome` goes to a player, update that socket's attachment.
   3. Apply the result: persist, send the replies, broadcast views to every socket, run the effects, re-arm the alarm.

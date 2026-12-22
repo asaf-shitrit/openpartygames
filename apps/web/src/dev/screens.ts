@@ -7,11 +7,13 @@
 // a preview whose room disagrees with its surface is dropped here, where it can be tested,
 // rather than guarded against in a component where it can never happen.
 import type { HostRoomView, PlayerRoomView } from "@opg/protocol";
+import type { PreviewStep } from "@opg/ui";
 import { doodleBluffPreviews } from "@opg/game-doodle-bluff/preview";
 import { imposterPreviews } from "@opg/game-imposter/preview";
 import { mostLikelyToPreviews } from "@opg/game-most-likely-to/preview";
 import { realOrNahPreviews } from "@opg/game-real-or-nah/preview";
 import { sketchPhonePreviews } from "@opg/game-sketch-phone/preview";
+import { LIVE_SCREENS } from "./live-screens";
 
 export type Surface = "host" | "phone";
 
@@ -21,6 +23,8 @@ export interface PreviewEntry {
   surface: Surface;
   view: unknown;
   room: HostRoomView | PlayerRoomView;
+  /** What the player does before the screen is shown, for state the view does not carry. */
+  steps?: readonly PreviewStep[];
 }
 
 interface CaseBase {
@@ -29,6 +33,7 @@ interface CaseBase {
   gameId: string;
   label: string;
   view: unknown;
+  steps: readonly PreviewStep[];
 }
 
 export interface HostCase extends CaseBase {
@@ -57,6 +62,7 @@ export interface AppCase {
   surface: Surface;
   /** Looked up in `dev/app-screens.tsx`'s registry. */
   appId: string;
+  steps?: readonly PreviewStep[];
 }
 
 export type ScreenCase = HostCase | PhoneCase | AppCase;
@@ -86,7 +92,13 @@ export function timingOf(room: HostRoomView | PlayerRoomView): ScreenTiming {
 }
 
 function caseOf(gameId: string, preview: PreviewEntry, index: number): ScreenCase | null {
-  const base = { id: `${gameId}/${index}`, gameId, label: preview.label, view: preview.view };
+  const base = {
+    id: `${gameId}/${index}`,
+    gameId,
+    label: preview.label,
+    view: preview.view,
+    steps: preview.steps ?? [],
+  };
   if (preview.surface === "host" && preview.room.role === "host") {
     return { ...base, kind: "game", surface: "host", room: preview.room };
   }
@@ -119,6 +131,8 @@ interface AppScreenSpec {
   appId: string;
   label: string;
   surface: Surface;
+  /** As on a game's `PreviewEntry`. */
+  steps?: readonly PreviewStep[];
 }
 
 /**
@@ -280,6 +294,48 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     label: "Phone (no-TV): the VIP's Next, worst case (8 long names, longest prompt)",
     surface: "phone",
   },
+  {
+    appId: "tv-final-scores-doodle-bluff",
+    label: "TV: final scores, Doodle Bluff awards",
+    surface: "host",
+  },
+  { appId: "join-typed", label: "Phone: join, code and name typed", surface: "phone" },
+  {
+    appId: "avatar-picker-taken",
+    label: "Phone: avatar picker, two doodles taken",
+    surface: "phone",
+  },
+  {
+    appId: "lobby-no-tv",
+    label: "Phone: lobby, no shared screen and a TV game picked",
+    surface: "phone",
+  },
+  {
+    appId: "vip-controls-no-tv",
+    label: "Phone: VIP controls, no shared screen",
+    surface: "phone",
+  },
+  {
+    appId: "vip-controls-no-tv-blocked",
+    label: "Phone: VIP controls, no shared screen and a TV game picked",
+    surface: "phone",
+  },
+  {
+    appId: "tv-game-picker-no-content",
+    label: "TV: game picker, games with nothing in this language",
+    surface: "host",
+  },
+  {
+    appId: "tv-final-scores-long-winner",
+    label: "TV: final scores, the longest name wins (8 long names, shared awards)",
+    surface: "host",
+  },
+  {
+    appId: "tv-final-scores-early-end",
+    label: "TV: final scores, ended early (8 long names)",
+    surface: "host",
+  },
+  ...LIVE_SCREENS,
 ];
 
 function appCases(specs: readonly AppScreenSpec[]): AppCase[] {
@@ -290,6 +346,7 @@ function appCases(specs: readonly AppScreenSpec[]): AppCase[] {
     label: spec.label,
     surface: spec.surface,
     appId: spec.appId,
+    steps: spec.steps,
   }));
 }
 

@@ -136,6 +136,17 @@ This produces a clean symmetry worth preserving: **every vote pays exactly 500 t
 
 The last artist gains from this in a big room. If a share `p` of `n - 1` voters find the truth, the artist averages `500 × ((n - 2) × p - 1)` more than a voter in a normal round, and twice that in the last. With half the room right, that extra is about 0 at four players and about 1000 at eight. The order is shuffled, so it is luck, not a choice.
 
+### Artist's Pick
+
+While the others vote, the artist picks their favourite of the fake titles (issue #216). Until then the artist had nothing to do for the whole vote.
+
+- **It is optional and nobody waits for it.** `settleRound` still looks only at the non-artists. A pick with voters missing does not close the vote, and a vote with no pick closes as before.
+- **It pays nothing.** The picked title gets an "Artist's Pick" stamp in the reveal, and its author counts towards the `muse` award.
+- **It locks in**, like a vote: tap a title, then "Lock in".
+- **The list is the ballot without the truth**, in ballot order, with no authors. House titles are in it and not marked, because leaving them out would tell the artist which titles the players wrote. A picked house title is stamped but credits nobody. It is shown in the reveal even if it fooled nobody.
+- **Only the artist's own view carries the pick before the reveal**, or says that one was made. Anyone else would learn that the title is a fake. The host view matters most here: in a no-TV room every phone gets it.
+- With no fakes on the ballot, the artist gets the old waiting card.
+
 ### TV versus phones
 
 Following `intent/0001-platform-mvp.md:63` — phones mirror the essentials, reveals live on the TV.
@@ -144,16 +155,17 @@ Following `intent/0001-platform-mvp.md:63` — phones mirror the essentials, rev
 |---|---|---|
 | `draw` | "Everyone is drawing", a timer, and who has finished. **No drawings.** | The pad, the player's own secret prompts (two, or one at 6–8 players), the palette, undo, clear, done |
 | `title` | The drawing, replaying stroke by stroke over ~2.2 s then held finished, plus who has written | The drawing (finished immediately), the title box; the artist sees "Your drawing — sit tight" |
-| `vote` | The drawing and the ballot, plus who has voted | The drawing and tappable options; the artist is a spectator |
+| `vote` | The drawing and the ballot, plus who has voted | The drawing and tappable options; the artist picks a favourite from the fakes (below) |
 | `reveal` | The full storyboard: fakes, who they fooled, the truth, the artist, standings | Personal result card, held back behind the TV beat (`plan/0002-game-feel.md:44`) |
 | `gallery` | Every drawing in a grid, each with its artist and the title that won, inking in as a staggered cascade | "Look up" |
 
 ### Awards
 
-Four, following the `games/most-likely-to/src/awards.ts` pattern — deterministic, derived from `state.history`, with `MAX_AWARDS = 3` published (`packages/protocol/src/index.ts:89`):
+Five, following the `games/most-likely-to/src/awards.ts` pattern — deterministic, derived from `state.history`, with `MAX_AWARDS = 3` published (`packages/protocol/src/index.ts:89`):
 
 - `pen-of-the-people` — the most people found your drawings' real titles.
 - `master-forger` — fooled the most people with fake titles.
+- `muse` — wrote the most Artist's Picks (at least two; ties share it). It is third in the order, ahead of `sharp-eye`: the first three awards are usually all won, so any lower and it would hardly ever show.
 - `sharp-eye` — found the most real titles.
 - `abstract-artist` — drew the one nobody guessed. Warm copy, not a punishment.
 
@@ -340,7 +352,7 @@ The palette control is a row of six swatches under the canvas, each a ≥44 px t
 
 **Undo and clear.** Undo pops the last stroke and repaints from the model — no pixel-level undo buffer, so it is exact and costs nothing. Clear empties the stroke list behind a confirm, since it is destructive and the phase is timed. Both ≥44 px.
 
-**Two prompts in one phase, at 3–5 players.** The pad shows prompt 1, and a "Next drawing" control switches to prompt 2 with its own canvas and its own undo stack. A progress marker ("Drawing 1 of 2") and the shared phase timer sit in the header. Switching back and forth is free — both models live in phone state. A player who only finishes one still has a valid drawing; see Edge cases. At 6–8 players there is one prompt, the marker reads "Drawing 1 of 1", and the control is not there.
+**Two prompts in one phase, at 3–5 players.** Two tabs, "Drawing 1" and "Drawing 2", switch between the prompts, each with its own canvas and its own undo stack; a finished one gets a tick. The prompt sits on a sticky note over the pad, and the shared phase timer is in the header. Switching back and forth is free — both models live in phone state. A player who only finishes one still has a valid drawing; see Edge cases. At 6–8 players there is one prompt and no tabs.
 
 **Rotate, resize, reconnect.**
 - The model is grid coordinates, independent of pixels, so a rotation or a keyboard opening is a `ResizeObserver` repaint from the model. Nothing is lost. This is the main reason not to keep pixels.
@@ -364,7 +376,7 @@ The gallery lays out up to 10 drawings in a grid (and still fits the 16 of a gam
 - `botDoodle(rng, drawingId)` returns a deterministic little scribble — 3 strokes of 8 points each, well under every cap, with `c` from the palette and plausible `d` / `g` values, all from `rng`, so the colour and replay-timing paths are exercised.
 - The bot submits it **through the real chunk action**, one chunk per `bot()` call, using `myStrokeCounts` from its own view to know what the server already has. So the chunk path, the `from` check and `doodle-done` are all covered by `runBotPlaythrough` (`packages/sdk/src/testing.ts:343`) — for **every** drawing it was dealt.
 - Titles: `"bot title <id> <n>"`, mirroring Real or Nah's `"bot lie <id> <factNumber>"` (`plan/0001-platform-mvp.md:131`) so titles never collide as duplicates.
-- Vote: a random option that is not the bot's own.
+- Vote: a random option that is not the bot's own. A bot artist picks a random fake, once.
 - **The bot must make progress on every call or return `null`** — never a repeatable no-op — because the harness only advances the fake clock when no bot acted (`packages/sdk/src/testing.ts:293`–`:308`), and `plan/0002-game-feel.md:57` records this exact trap.
 
 3-, 5-, 6- and 8-player playthroughs with `disconnectRejoin` (`packages/sdk/src/testing.ts:225`–`:246`) then cover: a bot dropping mid-draw with one finished drawing and a partial second one on the server and rejoining to finish it, and a bot dropping mid-title.
@@ -477,6 +489,8 @@ The gallery is an in-game `gallery` phase before `isOver`, not part of the platf
 | Artist kicked during their round | The round finishes. Finders and forgers still score; the artist's points are dropped, as `onPlayerRemoved` drops their score entry. Follow MLT's frozen-reveal rule so the ceremony keeps its tiles (`games/most-likely-to/src/state.ts:43`–`:46`) |
 | Player kicked during `title` | Their accepted title is removed before the ballot is built |
 | Player kicked during `vote` | The option stays (it is already on screen) but is **anonymized**, as Real or Nah does (`games/real-or-nah/src/index.ts:219`–`:237`). Their vote is dropped, as MLT's `survivingVotes` does (`games/most-likely-to/src/index.ts:177`–`:187`) |
+| Artist kicked during `vote`, after picking | The pick goes with them, as a kicked voter's vote does |
+| Author of the picked title kicked during `vote` | The pick stays, and the artist is not told: it would give away who wrote the title. The reveal stamps it "Written by Someone", and it credits nobody |
 | Player kicked during `reveal` | **The reveal is frozen**, like MLT's and Imposter's ceremonies: it is a staged storyboard the room is already watching, so it is not recomputed and keeps the tiles it had. The kicked player's score entry is dropped (they never score from it), and a name that no longer resolves on screen reads as "someone". Decided with the first build (`rules.test.ts` and `doodle-bluff.test.ts` encode it) and kept: the artist-kicked row above already says to follow MLT's frozen-reveal rule, and a recomputed reveal would move beats under the audience. Real or Nah recomputes only because its beat timing is held by a frozen `planLies` |
 | A title equal to the real prompt | `titleError: "truth"`, rejected, retry allowed, normalized comparison (`games/real-or-nah/src/index.ts:102`) |
 | A title duplicating another player's | `titleError: "duplicate"` (`games/real-or-nah/src/index.ts:422`) |

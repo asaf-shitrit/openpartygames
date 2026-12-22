@@ -18,6 +18,7 @@ export const imposter = {
   meFallback: "You",
   progress: {
     wordOf: "Word {number} of {count}",
+    discuss: "Table talk",
     vote: "Vote",
     votesAreIn: "The votes are in",
     lastChance: "Last chance",
@@ -32,6 +33,7 @@ export const imposter = {
   clues: {
     orderLabel: "Clue order",
     orderLabelStage: "CLUE ORDER",
+    lapOf: "Lap {number} of {count}",
     turnOf: "of {count}",
     turnLabel: "Turn",
     speakerTurn: "{name}'s turn",
@@ -68,6 +70,17 @@ export const imposter = {
     hideShort: "Hide",
     showShort: "Show",
     covered: "Covered",
+    faceDown: "Your word is face down",
+    peekHint: "Press and hold to turn the card over. Hide it again when you're done.",
+  },
+  discuss: {
+    heading: "Talk it out!",
+    question: "Whose clue sounded off?",
+    voteOpensIn: "Vote opens in",
+    vipOpens: "{name} opens the vote when everyone's ready.",
+    openVote: "Open vote",
+    openVoteNote: "Open it when everyone's had their say.",
+    atTheTable: "AT THE TABLE",
   },
   vote: {
     heading: "Vote on your phones!",

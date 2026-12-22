@@ -7,6 +7,7 @@ import {
   normalizeRoomCode,
   parseClientMessage,
   parseCreateRoomRequest,
+  REACTIONS,
   ROOM_CODE_RE,
 } from "./index";
 
@@ -132,6 +133,16 @@ describe("parseCreateRoomRequest", () => {
     expect(
       parseCreateRoomRequest(JSON.stringify({ contentLanguage: "fr" })),
     ).toEqual({});
+  });
+});
+
+describe("react", () => {
+  it("accepts each reaction and nothing else", () => {
+    for (const reaction of REACTIONS) {
+      expect(parseClientMessage(JSON.stringify({ t: "react", reaction }))).toEqual({ t: "react", reaction });
+    }
+    expect(parseClientMessage(JSON.stringify({ t: "react", reaction: "boo" }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ t: "react" }))).toBeNull();
   });
 });
 

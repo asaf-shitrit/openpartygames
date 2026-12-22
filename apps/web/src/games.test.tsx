@@ -1,5 +1,5 @@
 import { en, he, LocaleProvider } from "@opg/i18n";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { imposter } from "@opg/game-imposter";
@@ -11,11 +11,13 @@ import type { GameUi } from "@opg/ui";
 import {
   awardCopyFor,
   describableAwards,
+  GameIcon,
   gameIconFor,
   gameUiFor,
   LANDING_GAMES,
   preloadGameUi,
   registerGame,
+  takesWholeRow,
 } from "./games";
 import { finaleBeats } from "./screens/finale-timeline";
 import { makePlayerView } from "./screens/fixtures/room";
@@ -37,6 +39,31 @@ describe("gameIconFor", () => {
 
   it("falls back to cards for an unknown id", () => {
     expect(gameIconFor("some-future-game")).toBe("cards");
+  });
+});
+
+describe("GameIcon", () => {
+  it("draws the two pencil games in different colours", () => {
+    const sketch = render(<GameIcon id="sketch-phone" size={40} />).container.innerHTML;
+    const doodle = render(<GameIcon id="doodle-bluff" size={40} />).container.innerHTML;
+    expect(sketch).not.toBe(doodle);
+  });
+
+  it("falls back to the plain cards for an unknown game", () => {
+    const { container } = render(<GameIcon id="some-future-game" size={40} />);
+    expect(container.querySelector("svg")?.dataset.icon).toBe("cards");
+  });
+});
+
+function wideTiles(count: number): number[] {
+  return Array.from({ length: count }, (_, index) => index).filter((index) =>
+    takesWholeRow(index, count),
+  );
+}
+
+describe("takesWholeRow", () => {
+  it("is only the last of an odd list of three or more", () => {
+    expect([1, 2, 3, 4, 5].map(wideTiles)).toEqual([[], [], [2], [], [4]]);
   });
 });
 
@@ -104,7 +131,7 @@ const stubUi: GameUi<
   ),
 };
 
-type StubScreens = Pick<typeof stubUi, "Host" | "Phone">;
+type StubScreens = Pick<typeof stubUi, "Host" | "Phone" | "Watch">;
 type StubStage = null | { secretWord: string } | { mismatchedFields: boolean };
 
 const PHONE_PROPS = {
@@ -154,6 +181,35 @@ describe("registerGame's stage parsing", () => {
   it("falls back to null instead of crashing on an unparseable stage", async () => {
     renderStubPhone({ mismatchedFields: true });
     expect((await screen.findByTestId("stage")).textContent).toBe("null");
+  });
+});
+
+describe("registerGame's Watch", () => {
+  function renderWatch(screens: StubScreens, view: { secretWord: string } | { wrong: number }) {
+    const { Watch } = registerGame(stubEntry(() => Promise.resolve(screens))).ui;
+    if (Watch === undefined) throw new Error("the registry gave no Watch");
+    const { room, deadline, timerStartedAt, clock } = PHONE_PROPS;
+    return render(
+      <LocaleProvider>
+        <Watch view={view} room={room} deadline={deadline} timerStartedAt={timerStartedAt} clock={clock} />
+      </LocaleProvider>,
+    );
+  }
+  const watching: StubScreens = { ...stubUi, Watch: ({ view }) => <div data-testid="watch">{view.secretWord}</div> };
+
+  it("hands the game its own parsed host view", async () => {
+    renderWatch(watching, { secretWord: "otter" });
+    expect((await screen.findByTestId("watch")).textContent).toBe("otter");
+  });
+
+  it("says the game is updating when the view does not parse", () => {
+    renderWatch(watching, { wrong: 1 });
+    expect(screen.getByText(/Updating the game/)).toBeTruthy();
+  });
+
+  it("shows nothing for a game that has none", async () => {
+    const { container } = renderWatch(stubUi, { secretWord: "otter" });
+    await waitFor(() => expect(container.textContent).toBe(""));
   });
 });
 

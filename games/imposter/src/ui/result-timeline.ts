@@ -290,3 +290,13 @@ export function previousTotals(
     ]),
   );
 }
+
+/** A player's place, shared by everyone on the same score: 1, 1, 3. */
+export function rankOf(
+  order: readonly string[],
+  totals: Readonly<Record<string, number>>,
+  id: string,
+): number {
+  const score = totals[id] ?? 0;
+  return 1 + order.filter((other) => (totals[other] ?? 0) > score).length;
+}

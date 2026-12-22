@@ -64,6 +64,12 @@ A drawing or description is sent when the player taps done, or when the phase ti
 room keeps whatever the player had (a half-drawn page is still a link; an empty one is dropped
 from the replay). One player's link is never on the wire to anyone else until the replay.
 
+A phone whose link was not in at 0:00 shows "Time's up!" (`PhoneSketchPhoneTimesUp`). The room keeps
+no record of a timeout: the phone works it out from its own clock (`useTimesUp.ts`), shows it from
+0:00, and holds it for 2 seconds over the start of the next round. No timer changes. It only says a
+link was sent when the room had something: words leave the phone on Send, so an unsent phrase is
+reported as not sent.
+
 ## Timing
 
 | Constant | Value | Why |

@@ -2,8 +2,9 @@
 // view never carries another player's prompt, title or vote. Each field is its own small helper
 // so buildHostView/buildPlayerView stay a flat object literal with no branching of their own.
 import type { PlayerId } from "@opg/protocol";
-import { currentMultiplier, doneDrawingCount, doneDrawingIds, drawingIdsOf, galleryEntries } from "./rules";
+import { currentMultiplier, doneDrawingCount, doneDrawingIds, drawingIdsOf, fakeOptions, galleryEntries } from "./rules";
 import {
+  type DoodleArtistPick,
   type DoodleHostOption,
   type DoodleHostView,
   type DoodlePlayerOption,
@@ -133,6 +134,17 @@ function myVoteFor(state: DoodleState, playerId: PlayerId): string | null {
   return state.votes[playerId] ?? null;
 }
 
+/**
+ * The artist's list of fakes: no authors, and nothing to tell a house title from a player's. The
+ * pick goes to nobody else, not even as "a pick was made": it would mark that title as a fake.
+ * Null when there is nothing to choose from.
+ */
+function artistPickFor(state: DoodleState, playerId: PlayerId): DoodleArtistPick | null {
+  if (state.phase !== "vote" || currentDrawing(state)?.artistId !== playerId) return null;
+  const options = fakeOptions(state.options).map((o) => ({ id: o.id, text: o.text }));
+  return options.length === 0 ? null : { options, pickedId: state.artistPickOptionId ?? null };
+}
+
 function myPointsFor(state: DoodleState, playerId: PlayerId): number | null {
   return state.phase === "reveal" ? (state.pointsThisRound[playerId] ?? 0) : null;
 }
@@ -159,6 +171,7 @@ export function buildPlayerView(state: DoodleState, playerId: PlayerId): DoodleP
     options: playerOptions(state, playerId),
     myVote: myVoteFor(state, playerId),
     votedCount: Object.keys(state.votes).length,
+    artistPick: artistPickFor(state, playerId),
     reveal: revealFor(state),
     myPoints: myPointsFor(state, playerId),
     totals: { ...state.scores },

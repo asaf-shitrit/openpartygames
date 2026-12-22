@@ -12,6 +12,7 @@ import {
   Confetti,
   CountUp,
   EyesOnTv,
+  formatPoints,
   Highlight,
   Marker,
   PhoneStrip,
@@ -32,6 +33,7 @@ import {
 } from "./result-timeline";
 import type { PersonalResult, ResultPath } from "./result-timeline";
 import type { SectionProps } from "./Phone";
+import { PersonalNote } from "./stage/PersonalNote";
 import { StageResult } from "./stage/Result";
 
 function findPlayer(
@@ -174,6 +176,34 @@ function ResultCard({ personal, level, crewWord, live, cardRef }: ResultCardProp
   );
 }
 
+interface PersonalProps extends ResultCardProps {
+  noTv: boolean;
+  me: PlayerSummary | null;
+  points: number;
+}
+
+/**
+ * This phone's own news: a card of its own, or a note under the stage in a no-TV room. The note
+ * leaves out the word and the sentence about points, because the stage says one and the note's
+ * own number says the other.
+ */
+function Personal({ noTv, me, points, ...card }: PersonalProps) {
+  const { t } = useLocale();
+  if (!noTv) return <ResultCard {...card} />;
+  const { personal, level, live, cardRef } = card;
+  return (
+    <PersonalNote
+      sticky
+      me={me}
+      headline={personal.headline}
+      points={format(t.imposter.result.pointsSingle, { points: formatPoints(points) })}
+      level={level}
+      celebration={personal.celebrate ? <Confetti live={live} surface="phone" /> : undefined}
+      noteRef={cardRef}
+    />
+  );
+}
+
 function TotalCard({ from, to, live }: { from: number; to: number; live: boolean }) {
   const { t } = useLocale();
   return (
@@ -304,7 +334,10 @@ export function PhoneResult(props: PhoneResultProps) {
         clock={clock}
       />
       {personalReached ? (
-        <ResultCard
+        <Personal
+          noTv={stage !== null}
+          me={me}
+          points={myPoints}
           personal={personal}
           // A cancelled word's stage card is itself an h1; every other stage has no title.
           level={resultHeadingLevel(stage !== null, path)}
@@ -320,7 +353,8 @@ export function PhoneResult(props: PhoneResultProps) {
           noTv={stage !== null}
         />
       )}
-      {countReached ? (
+      {/* A no-TV stage's standings already carry this player's total, on their own row. */}
+      {countReached && stage === null ? (
         <TotalCard
           from={total - myPoints}
           to={total}

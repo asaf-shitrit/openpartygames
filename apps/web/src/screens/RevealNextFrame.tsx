@@ -10,8 +10,9 @@ const LANDED = [{ id: "landed", atMs: 0 }];
 const BAR_STYLE: CSSProperties = {
   // Its frame gives this height up (`.opg-next-frame` in styles.css), so on a game that fits the
   // screen the bar sits under it. A longer one scrolls behind it, as behind the Start button.
+  // The reaction buttons, when the reveal has them, are pinned below it.
   position: "sticky",
-  bottom: 0,
+  bottom: "var(--opg-reactions-h, 0px)",
   zIndex: 2,
   boxSizing: "border-box",
   minHeight: "var(--opg-next-bar-h)",

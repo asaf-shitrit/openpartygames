@@ -9,7 +9,7 @@ import type {
 } from "@opg/protocol";
 import { NAME_MAX_LENGTH } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
-import { PhaseEnter, useScreenWakeLock } from "@opg/ui";
+import { PhaseEnter, ReactionBar, useScreenWakeLock } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { z } from "zod";
@@ -32,6 +32,7 @@ import { PhoneStarting } from "./PhoneStarting";
 import { PhoneVipControls } from "./PhoneVipControls";
 import { PhoneWaiting } from "./PhoneWaiting";
 import { RevealNextFrame } from "./RevealNextFrame";
+import { StageReactions } from "./StageReactions";
 import { withLocalizedGames } from "./localize-games";
 
 function playerToken(code: string): string | null {
@@ -387,6 +388,16 @@ function nextAtFor(me: PlayerSummary | null, game: ActiveGameView): number | nul
   return me?.isVip ? (game.nextAt ?? null) : null;
 }
 
+/** The reaction buttons, on every phone in the room while the game says it is time for them. */
+function Reactions({ view, socket }: { view: PlayerRoomView; socket: RoomSocket }) {
+  if (view.game?.canReact !== true) return null;
+  return (
+    <StageReactions reactions={socket.reactions} players={view.players}>
+      <ReactionBar onReact={(reaction) => socket.send({ t: "react", reaction })} />
+    </StageReactions>
+  );
+}
+
 interface RunningGameProps {
   view: PlayerRoomView;
   game: ActiveGameView;
@@ -397,7 +408,7 @@ interface RunningGameProps {
 
 function RunningGame({ view, game, me, socket, clock }: RunningGameProps) {
   const Ui = gameUiFor(game.id);
-  if (!Ui) return <PhoneWaiting view={view} />;
+  if (!Ui) return <PhoneWaiting view={view} clock={clock} />;
   return (
     <>
       <RevealNextFrame
@@ -419,6 +430,7 @@ function RunningGame({ view, game, me, socket, clock }: RunningGameProps) {
           stage={game.stage}
         />
       </RevealNextFrame>
+      <Reactions view={view} socket={socket} />
       {vipBar(me, socket, view)}
     </>
   );
@@ -433,13 +445,20 @@ interface GameStageProps {
 function GameStage({ view, socket, clock }: GameStageProps) {
   const me = findMe(view);
   // The one phone that really is sitting this one out: it joined after the deal.
-  if (waitingForNextGame(me)) return <PhoneWaiting view={view} />;
+  if (waitingForNextGame(me)) {
+    return (
+      <>
+        <PhoneWaiting view={view} clock={clock} />
+        <Reactions view={view} socket={socket} />
+      </>
+    );
+  }
   // `starting` carries no game payload for anyone, so every phone used to fall through to
   // "A game is already running. You'll join when the next one starts." — at the exact moment
   // their own game was starting, and with nothing on a TV to contradict it in a no-TV room.
   if (view.phase === "starting") return <PhoneStarting view={view} />;
   const game = activeGame(view);
-  if (!game) return <PhoneWaiting view={view} />;
+  if (!game) return <PhoneWaiting view={view} clock={clock} />;
   return (
     <RunningGame
       view={view}

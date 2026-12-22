@@ -6,10 +6,12 @@ export interface CrownProps {
     /** Width in px; height scales proportionally (40 x 34 doodle). */
     size?: number;
     strokeWidth?: number;
+    /** A ball on each point, for a crown drawn big. */
+    tips?: boolean;
     style?: CSSProperties;
 }
 
-export function Crown({ size = 40, strokeWidth = 3, style }: CrownProps) {
+export function Crown({ size = 40, strokeWidth = 3, tips = false, style }: CrownProps) {
     return (
         <svg
             width={size}
@@ -24,6 +26,13 @@ export function Crown({ size = 40, strokeWidth = 3, style }: CrownProps) {
             style={{ flexShrink: 0, ...style }}
         >
             <path d="M5 28l-2-20 10 9 7-13 7 13 10-9-2 20z" />
+            {tips ? (
+                <>
+                    <circle cx="3" cy="7" r="1.8" />
+                    <circle cx="20" cy="3.5" r="1.8" />
+                    <circle cx="37" cy="7" r="1.8" />
+                </>
+            ) : null}
         </svg>
     );
 }

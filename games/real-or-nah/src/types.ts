@@ -19,10 +19,17 @@ export const RON_QUICK_MINUTES = 8;
 
 export const POINTS_TRUTH = 1000;
 export const POINTS_PER_FOOL = 500;
+/** What a "Lie for me" lie pays per fooled player: half, so writing one stays the better deal. */
+export const POINTS_PER_AUTO_FOOL = 250;
 
 export const ronPhaseSchema = z.enum(["write", "vote", "reveal"]);
 
 export type RonPhase = z.infer<typeof ronPhaseSchema>;
+
+/** The phases the room may react to: the reveal. */
+export function isReactPhase(phase: RonPhase): boolean {
+  return phase === "reveal";
+}
 
 const ronLieErrorSchema = z.enum(["invalid", "truth", "duplicate"]);
 
@@ -96,6 +103,11 @@ export interface RonState {
  playerIds: PlayerId[];
  /** authorId -> cleaned lie text for the current fact. */
  lies: Record<PlayerId, string>;
+ /**
+  * Whose lie for the current fact came from "Lie for me", so it pays half. Never in a view:
+  * before the reveal it would mark that option as fake. Absent on saves from before it existed.
+  */
+ autoLieIds?: PlayerId[];
  /** authorId -> last rejection, cleared when a lie is accepted. */
  lieErrors: Record<PlayerId, RonLieError>;
  /** Built when voting starts; null during write. */
@@ -137,6 +149,7 @@ export interface RonFactRecord {
 
 export type RonAction =
  | { type: "lie"; text: string }
+ | { type: "auto-lie" }
  | { type: "pick"; optionId: string };
 
 /** Host-facing option; never carries `isTruth` or `authorId`. */
@@ -188,6 +201,8 @@ export const ronPlayerViewSchema = z.object({
  /** The player's own accepted lie for this fact, or null. */
  myLie: z.string().nullable(),
  lieError: ronLieErrorSchema.nullable(),
+ /** "Lie for me" would work right now. Absent in views from before it existed. */
+ canAutoLie: z.boolean().optional(),
  submittedCount: z.number(),
  playerCount: z.number(),
  /** The player's own option pick for this fact, or null. */

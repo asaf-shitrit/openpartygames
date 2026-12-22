@@ -23,6 +23,8 @@ import {
   Icon,
   PINNED_BAR_STYLE,
   PRESSABLE_CLASS,
+  SR_ONLY,
+  StickyNote,
   useFitSquare,
   usePinnedBarScrollPadding,
 } from "@opg/ui";
@@ -36,11 +38,11 @@ import {
   type DoodlePlayerPrompt,
   type DoodlePlayerView,
 } from "../state";
-import { ControlsMarker } from "./common";
+import { ControlsHeading, ControlsMarker } from "./common";
 
 const TAP_TARGET = 44;
-/** The pad's usual side. A taller phone gets no bigger canvas than before. */
-const PAD_MAX = 320;
+/** The pad's usual side: the full column of a 390px phone (design/PhoneDoodleBluffDraw.dc.html). */
+const PAD_MAX = 354;
 /** Smallest the canvas shrinks to before the page scrolls instead. */
 const PAD_MIN = 140;
 const PAD_GAP = 8;
@@ -221,10 +223,6 @@ export interface PhoneDrawProps {
   send: (action: DoodleAction) => void;
 }
 
-function progressLabel(t: Dictionary, index: number, total: number): string {
-  return format(t.doodleBluff.drawingOfTotal, { current: index + 1, total });
-}
-
 interface OneDrawingProps {
   prompt: DoodlePlayerPrompt;
   active: boolean;
@@ -375,15 +373,77 @@ function SquiggleButton({ done, onSquiggle }: { done: boolean; onSquiggle: () =>
       }}
       style={{
         minHeight: TAP_TARGET,
-        padding: "0 16px",
+        padding: "4px 16px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        background: "rgba(255, 255, 255, 0.6)",
+        border: "3px dashed var(--opg-muted)",
+        borderRadius: "var(--opg-radius-button)",
         fontSize: 16,
         fontWeight: 700,
         color: "var(--opg-ink-secondary)",
-        textDecoration: "underline",
       }}
     >
+      <Icon name="squiggle" size={20} />
       {t.doodleBluff.cantDrawSendSquiggle}
     </button>
+  );
+}
+
+function tabStyle(active: boolean, index: number): CSSProperties {
+  return {
+    flex: "1 1 120px",
+    minHeight: TAP_TARGET,
+    boxSizing: "border-box",
+    padding: "0 12px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    background: active ? "var(--opg-ink)" : "var(--opg-card)",
+    color: active ? "var(--opg-paper)" : "var(--opg-ink)",
+    border: "4px solid var(--opg-ink)",
+    borderRadius: index % 2 === 0 ? "var(--opg-radius-button)" : "var(--opg-radius-m-alt)",
+    fontSize: 17,
+    fontWeight: 700,
+  };
+}
+
+function DrawingTab({ index, active, done, onPick }: { index: number; active: boolean; done: boolean; onPick: () => void }) {
+  const { t } = useLocale();
+  return (
+    <button type="button" className={`opg-reset ${PRESSABLE_CLASS}`} aria-pressed={active} onClick={onPick} style={tabStyle(active, index)}>
+      {done ? <Icon name="check" size={20} title={t.doodleBluff.doneShort} /> : null}
+      {format(t.doodleBluff.drawingNumber, { number: index + 1 })}
+    </button>
+  );
+}
+
+/** One tab per drawing. A player dealt a single drawing has nothing to switch between. */
+function DrawingTabs({ view, activeIndex, onPick }: { view: DoodlePlayerView; activeIndex: number; onPick: (index: number) => void }) {
+  const { t } = useLocale();
+  if (view.myPrompts.length < 2) return null;
+  return (
+    <fieldset style={{ minWidth: 0, margin: 0, padding: 0, border: "none" }}>
+      <legend style={SR_ONLY}>{t.doodleBluff.whichDrawing}</legend>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+        {view.myPrompts.map(({ drawingId }, index) => (
+          <DrawingTab key={drawingId} index={index} active={index === activeIndex} done={view.myDone[drawingId] === true} onPick={() => onPick(index)} />
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** The secret prompt on a sticky note. The prompt is the screen's title. */
+function PromptNote({ prompt, t }: { prompt: string; t: Dictionary }) {
+  return (
+    <StickyNote tilt={-1} style={{ padding: "8px 14px 9px", display: "flex", flexDirection: "column", gap: 2 }}>
+      <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.15, letterSpacing: "0.04em", textTransform: "uppercase" }}>{t.doodleBluff.drawThisNoWords}</div>
+      <ControlsHeading>{prompt}</ControlsHeading>
+    </StickyNote>
   );
 }
 
@@ -396,9 +456,9 @@ export function PhoneDraw({ view, roomCode, startedAt, clock, send }: PhoneDrawP
   // Seeded from the room's own accepted counts, once, at mount. Held in state rather than a ref
   // only because a ref's initial value is recomputed on every render.
   const [sentRef] = useState<MutableRefObject<SentCursors>>(() => ({ current: { ...view.myStrokeCounts } }));
-  const active = prompts[Math.min(activeIndex, Math.max(0, prompts.length - 1))];
+  const active = prompts[activeIndex];
 
-  if (prompts.length === 0 || active === undefined) {
+  if (active === undefined) {
     return (
       <Card style={{ padding: 20, textAlign: "center" }}>
         <ControlsMarker size={26}>{t.doodleBluff.waitingOnPrompts}</ControlsMarker>
@@ -407,48 +467,9 @@ export function PhoneDraw({ view, roomCode, startedAt, clock, send }: PhoneDrawP
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      {/* One card for the whole header so the canvas gets the height. Label at one end, button
-          at the other — until the two together are wider than the phone, which is what zooming
-          to 200% does to them. Wrapping drops the button to its own line rather than off the
-          edge; at normal size they still share one. */}
-      <Card style={{ padding: "6px 14px 10px" }}>
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
-          }}
-        >
-          <ControlsMarker size={20} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-            {progressLabel(t, activeIndex, prompts.length)}
-          </ControlsMarker>
-          {prompts.length > 1 ? (
-            <button
-              type="button"
-              className={`opg-reset ${PRESSABLE_CLASS}`}
-              onClick={() => setActiveIndex((i) => (i + 1) % prompts.length)}
-              style={{
-                minHeight: TAP_TARGET,
-                padding: "0 12px",
-                fontWeight: 700,
-                fontSize: 16,
-                background: "var(--opg-card)",
-                color: "var(--opg-ink)",
-                border: "3px solid var(--opg-ink)",
-                borderRadius: "var(--opg-radius-button)",
-              }}
-            >
-              {t.doodleBluff.nextDrawing}
-            </button>
-          ) : null}
-        </div>
-        <div style={{ fontSize: 18, fontWeight: 700 }}>
-          {format(t.doodleBluff.drawThisNoWords, { prompt: active.prompt })}
-        </div>
-      </Card>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <DrawingTabs view={view} activeIndex={activeIndex} onPick={setActiveIndex} />
+      <PromptNote prompt={active.prompt} t={t} />
       {prompts.map((prompt, index) => (
         <OneDrawing
           key={prompt.drawingId}
