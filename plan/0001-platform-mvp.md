@@ -116,23 +116,34 @@ Constants: `FACTS_PER_GAME = 6`, `WRITE_MS = 60000`, `VOTE_MS = 30000`, `REVEAL_
 - **Phases per fact:**
   1. `write` (60s): `{type:"lie", text}`. Clean the text (trim, collapse spaces); it must be 1–40 characters.
      - If it matches the answer or an alternate (`answersMatch`), reject with `lieError: "truth"`.
-     - If it matches another player's accepted lie, reject with `lieError: "duplicate"`.
+     - If it matches another player's accepted lie (`answersMatch`), reject with `lieError: "duplicate"`.
      - Any other invalid text gets `lieError: "invalid"`.
+     - `{type:"auto-lie"}` is "Lie for me" ("Lie for me" below).
      - One accepted lie per player. The phase ends early when every connected game player has one.
-  2. **Build options:** the truth, plus every accepted lie, plus house decoys (skip any equal to an existing option) until there are at least 4. Shuffle, and give ids `o1…`.
+  2. **Build options:** the truth, plus every accepted lie, plus house decoys (skip any that match an existing option) until there are at least 4. Shuffle, and give ids `o1…`.
   3. `vote` (30s): `{type:"pick", optionId}` once; you can't pick your own lie. Ends early when every connected game player who can pick has picked.
   4. `reveal` (12s), then the next fact or game over.
-- **Scoring per fact:** +1000 for picking the truth. A lie's author gets +500 per player it fooled. House decoys have no author. The last fact pays double ("Final rounds" below).
+- **Scoring per fact:** +1000 for picking the truth. A lie's author gets +500 per player it fooled, or +250 if it came from "Lie for me". House decoys have no author and pay nobody. The last fact pays double ("Final rounds" below).
 - **HostView:**
   - Always: `phase`, `factNumber`, `factCount`, `prompt`, `playerIds`, `submittedIds`, `votedIds`, `totals`.
   - From `vote` on: `options: {id, text}[]`.
   - In `reveal`: `reveal: { truthOptionId, answer, source, foundByIds, lies: {optionId, text, authorId | null, fooledIds, points}[] }`, `pointsThisFact`.
 - **PlayerView:**
-  - Always: `phase`, `factNumber`, `factCount`, `prompt`, `myLie`, `lieError`, `submittedCount`, `playerCount`, `myPick`, `totals`.
+  - Always: `phase`, `factNumber`, `factCount`, `prompt`, `myLie`, `lieError`, `canAutoLie`, `submittedCount`, `playerCount`, `myPick`, `totals`.
   - From `vote` on: `options: {id, text, mine}[]`.
   - In `reveal`: `reveal` (same shape as the host's), `myPoints`.
   - No view reveals which option is the truth before `reveal`.
 - **Bot:** submit `"bot lie <id> <factNumber>"`; pick a random option that isn't mine.
+
+### Lie for me (issue #215)
+
+A player with no idea taps "Lie for me" under the submit button. One tap picks an unused house decoy with `ctx.rng` and locks it in as that player's lie.
+
+- **A real lie, at half price.** It is on the ballot, its author can't vote for it, the reveal names its author, and it counts for the awards. It pays `POINTS_PER_AUTO_FOOL = 250` per fooled player, doubled on the last fact.
+- **Never the same answer twice.** The decoy matches neither the truth, nor a lie already in, nor another "Lie for me" lie. A lie typed later that matches it gets the ordinary `duplicate` message. All of these use `answersMatch`, for typed lies too, so a rejection never tells which kind of lie it met.
+- **Nothing leaks before the reveal.** A player view carries only the boolean `canAutoLie`; it is false once that player has a lie or no decoy is left, and the button goes away. State keeps `autoLieIds`, which no view carries. The "Lie locked in" card shows every player their own lie, typed or not.
+- **The reveal has no special mark.** The smaller points are the only difference.
+- **Someone is removed.** While writing, their decoy is free again. During the vote it stays on the ballot and pays nobody. In the reveal it leaves the table like any other lie.
 
 ## Final rounds (issue #214)
 

@@ -17,6 +17,8 @@ export const realOrNah: Dictionary["realOrNah"] = {
   votedOfTotalTv: "{voted} מתוך {total} הצביעו",
   yourLie: "השקר שלכם",
   submitLie: "שליחת השקר",
+  lieForMe: "שקר מוכן",
+  lieForMeHint: "אין רעיון? בחירה שלנו, בחצי מהנקודות.",
   lieHint: "משהו משכנע, בלי לכתוב את התשובה האמיתית.",
   liePlaceholder: "חתולים מעופפים",
   lieLockedIn: "השקר ננעל",

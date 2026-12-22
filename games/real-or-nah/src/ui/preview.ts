@@ -341,6 +341,7 @@ const phoneWrite: RonPlayerView = {
   phase: "write",
   myLie: null,
   lieError: null,
+  canAutoLie: true,
   submittedCount: 4,
   myPick: null,
   options: null,
@@ -366,6 +367,7 @@ const phoneWriteInvalid: RonPlayerView = {
 const phoneWriteLocked: RonPlayerView = {
   ...phoneWrite,
   myLie: "cane toads",
+  canAutoLie: false,
 };
 
 const phoneVote: RonPlayerView = {
@@ -865,6 +867,7 @@ const stressPhoneWrite: RonPlayerView = {
   phase: "write",
   myLie: null,
   lieError: null,
+  canAutoLie: true,
   submittedCount: 5,
   myPick: null,
   options: null,
@@ -875,6 +878,7 @@ const stressPhoneWrite: RonPlayerView = {
 const stressPhoneWriteLocked: RonPlayerView = {
   ...stressPhoneWrite,
   myLie: STRESS_LIE,
+  canAutoLie: false,
 };
 
 const STRESS_PLAYER_OPTIONS: RonPlayerOption[] = STRESS_HOST_OPTIONS.map((option) => ({

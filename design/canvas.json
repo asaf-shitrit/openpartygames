@@ -347,6 +347,32 @@
       }
     },
     {
+      "file": "PhoneRealOrNahWriteHe.dc.html",
+      "title": "Phone \u00b7 Real or Nah \u00b7 Write a lie (Hebrew)",
+      "page": "real-or-nah",
+      "x": 490,
+      "y": 1280,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "real-or-nah",
+        "label": "Phone: Dov writing"
+      }
+    },
+    {
+      "file": "PhoneRealOrNahLieLocked.dc.html",
+      "title": "Phone \u00b7 Real or Nah \u00b7 Lie locked in",
+      "page": "real-or-nah",
+      "x": 980,
+      "y": 1280,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "real-or-nah",
+        "label": "Phone: lie locked in"
+      }
+    },
+    {
       "file": "PhoneRealOrNahVote.dc.html",
       "title": "Phone \u00b7 Real or Nah \u00b7 Vote",
       "page": "real-or-nah",
