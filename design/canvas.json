@@ -324,7 +324,7 @@
       "title": "Phone \u00b7 Imposter \u00b7 Clue turns, two laps",
       "page": "imposter",
       "x": 2040,
-      "y": 3680,
+      "y": 3760,
       "w": 390,
       "h": 844,
       "screen": { "game": "imposter", "label": "Phone: Priya watching Dov's clue, lap 1 of 2" }
@@ -334,7 +334,7 @@
       "title": "Phone \u00b7 Imposter \u00b7 Clue turns, two laps (Hebrew)",
       "page": "imposter",
       "x": 2530,
-      "y": 3680,
+      "y": 3760,
       "w": 390,
       "h": 844,
       "screen": { "game": "imposter", "label": "Phone: Priya watching Dov's clue, lap 1 of 2" }
@@ -344,7 +344,7 @@
       "title": "Phone \u00b7 Imposter \u00b7 Table talk, VIP",
       "page": "imposter",
       "x": 4080,
-      "y": 3680,
+      "y": 3760,
       "w": 390,
       "h": 844,
       "screen": { "game": "imposter", "label": "Phone: Maya discuss, VIP" }
@@ -354,7 +354,7 @@
       "title": "Phone \u00b7 Imposter \u00b7 Table talk",
       "page": "imposter",
       "x": 4570,
-      "y": 3680,
+      "y": 3760,
       "w": 390,
       "h": 844,
       "screen": { "game": "imposter", "label": "Phone: Dov discuss" }
@@ -364,7 +364,7 @@
       "title": "Phone \u00b7 Imposter \u00b7 Table talk, VIP (Hebrew)",
       "page": "imposter",
       "x": 5060,
-      "y": 3680,
+      "y": 3760,
       "w": 390,
       "h": 844,
       "screen": { "game": "imposter", "label": "Phone: Maya discuss, VIP" }
@@ -660,7 +660,7 @@
       "title": "Phone \u00b7 Waiting for next game",
       "page": "end-system",
       "x": 0,
-      "y": 1280,
+      "y": 1340,
       "w": 390,
       "h": 844,
       "screen": {
@@ -673,7 +673,7 @@
       "title": "Phone \u00b7 Reconnecting",
       "page": "end-system",
       "x": 490,
-      "y": 1280,
+      "y": 1340,
       "w": 390,
       "h": 844,
       "screen": {
@@ -699,7 +699,7 @@
       "title": "Phone \u00b7 Waiting, live stage and reactions",
       "page": "end-system",
       "x": 980,
-      "y": 1280,
+      "y": 1340,
       "w": 390,
       "h": 844,
       "screen": {
@@ -712,7 +712,7 @@
       "title": "Phone \u00b7 Waiting, live stage and reactions \u00b7 Hebrew",
       "page": "end-system",
       "x": 1470,
-      "y": 1280,
+      "y": 1340,
       "w": 390,
       "h": 844,
       "screen": {
@@ -725,7 +725,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Reactions on a reveal",
       "page": "end-system",
       "x": 1960,
-      "y": 1280,
+      "y": 1340,
       "w": 390,
       "h": 844,
       "screen": {
@@ -878,7 +878,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Word check",
       "page": "no-tv",
       "x": 0,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -891,7 +891,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Clue turns",
       "page": "no-tv",
       "x": 450,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -904,7 +904,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Vote",
       "page": "no-tv",
       "x": 900,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -917,7 +917,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Reveal",
       "page": "no-tv",
       "x": 1350,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -930,7 +930,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Last chance",
       "page": "no-tv",
       "x": 1800,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -943,7 +943,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Round result",
       "page": "no-tv",
       "x": 2250,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1103,7 +1103,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist picks a favourite",
       "page": "doodle-bluff",
       "x": 0,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1116,7 +1116,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist picks a favourite (Hebrew)",
       "page": "doodle-bluff",
       "x": 490,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1129,7 +1129,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist's favourite locked in",
       "page": "doodle-bluff",
       "x": 980,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1142,7 +1142,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist's favourite locked in (Hebrew)",
       "page": "doodle-bluff",
       "x": 1470,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1155,7 +1155,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist picks a favourite",
       "page": "doodle-bluff",
       "x": 1960,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1168,7 +1168,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist picks a favourite (Hebrew)",
       "page": "doodle-bluff",
       "x": 2450,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1181,7 +1181,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist's favourite locked in",
       "page": "doodle-bluff",
       "x": 2940,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1194,7 +1194,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist's favourite locked in (Hebrew)",
       "page": "doodle-bluff",
       "x": 3430,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1207,7 +1207,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Result, your title is the Artist's Pick",
       "page": "doodle-bluff",
       "x": 3920,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1220,7 +1220,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Result, your title is the Artist's Pick (Hebrew)",
       "page": "doodle-bluff",
       "x": 4410,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1233,7 +1233,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, reveal with the Artist's Pick",
       "page": "doodle-bluff",
       "x": 4900,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1246,7 +1246,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, reveal with the Artist's Pick (Hebrew)",
       "page": "doodle-bluff",
       "x": 5390,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1259,7 +1259,7 @@
       "title": "TV \u00b7 Doodle Bluff \u00b7 Reveal with the Artist's Pick",
       "page": "doodle-bluff",
       "x": 6120,
-      "y": 2700,
+      "y": 2860,
       "w": 1920,
       "h": 1080,
       "screen": {
@@ -1272,7 +1272,7 @@
       "title": "TV \u00b7 Doodle Bluff \u00b7 Reveal with the Artist's Pick (Hebrew)",
       "page": "doodle-bluff",
       "x": 8160,
-      "y": 2700,
+      "y": 2860,
       "w": 1920,
       "h": 1080,
       "screen": {
@@ -1297,7 +1297,7 @@
       "file": "PhoneDoodleBluffGallery.dc.html",
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Gallery, tap to save",
       "page": "doodle-bluff",
-      "x": 1470,
+      "x": 1960,
       "y": 0,
       "w": 390,
       "h": 844,
@@ -1307,7 +1307,7 @@
       "file": "PhoneDoodleBluffGalleryHe.dc.html",
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Gallery (Hebrew)",
       "page": "doodle-bluff",
-      "x": 1960,
+      "x": 2450,
       "y": 0,
       "w": 390,
       "h": 844,
@@ -1317,7 +1317,7 @@
       "file": "KeepsakeDoodleBluff.dc.html",
       "title": "Saved picture \u00b7 Doodle Bluff \u00b7 A drawing",
       "page": "doodle-bluff",
-      "x": 10200,
+      "x": 12240,
       "y": 1500,
       "w": 1080,
       "h": 1442,
@@ -1327,7 +1327,7 @@
       "file": "KeepsakeDoodleBluffHe.dc.html",
       "title": "Saved picture \u00b7 Doodle Bluff \u00b7 A drawing (Hebrew)",
       "page": "doodle-bluff",
-      "x": 11400,
+      "x": 13440,
       "y": 1500,
       "w": 1080,
       "h": 1442,
