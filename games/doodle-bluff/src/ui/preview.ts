@@ -564,6 +564,37 @@ const fullRoomHostGallery: DoodleHostView = {
   })),
 };
 
+// ---------- Final round ----------
+//
+// The last drawing pays double, and the badge that says so takes room in every header. The
+// tightest screens again, so the layout suite measures the badge there. Ten rounds, the most a
+// room plays, for the widest "Drawing 10 of 10".
+
+const FINAL = { roundNumber: 10, roundCount: 10, pointsMultiplier: 2 };
+
+/** A reveal as the rules freeze it in the final round: every award doubled. */
+function doubledReveal(reveal: DoodleReveal): DoodleReveal {
+  return {
+    ...reveal,
+    artistPoints: reveal.artistPoints * 2,
+    titles: reveal.titles.map((title) => ({ ...title, points: title.points * 2 })),
+  };
+}
+
+const finalHostReveal: DoodleHostView = { ...hostReveal(doubledReveal(FOUND_REVEAL)), ...FINAL };
+const finalPhoneReveal: DoodlePlayerView = {
+  ...phoneReveal(doubledReveal(FOUND_REVEAL), false, "o1", 2000),
+  ...FINAL,
+};
+const finalPhoneTitle: DoodlePlayerView = { ...phoneTitle({}), ...FINAL };
+const finalStressHostTitle: DoodleHostView = { ...stressHostTitle, ...FINAL };
+const finalStressHostReveal: DoodleHostView = {
+  ...stressHostReveal(),
+  ...FINAL,
+  reveal: doubledReveal(STRESS_REVEAL),
+};
+const finalStressPhoneVote: DoodlePlayerView = { ...stressPhoneVote, ...FINAL };
+
 export const doodleBluffPreviews: DoodleBluffPreview[] = [
   { label: "Host: draw", surface: "host", view: hostDraw, room: hostRoom(hostDraw, DRAW_DEADLINE) },
   { label: "Host: title", surface: "host", view: hostTitle, room: hostRoom(hostTitle, TITLE_DEADLINE) },
@@ -757,6 +788,46 @@ export const doodleBluffPreviews: DoodleBluffPreview[] = [
       players: STRESS_PLAYERS,
     }),
     stage: fullRoomHostGallery,
+  },
+  {
+    label: "Host: final round, reveal",
+    surface: "host",
+    view: finalHostReveal,
+    room: hostRoom(finalHostReveal, REVEAL_DEADLINE),
+  },
+  {
+    label: "Phone: final round, Maya writing a title",
+    surface: "phone",
+    view: finalPhoneTitle,
+    room: playerRoom(finalPhoneTitle, MAYA, { deadline: TITLE_DEADLINE }),
+  },
+  {
+    label: "Phone (no-TV): final round, Maya reveal settled",
+    surface: "phone",
+    view: finalPhoneReveal,
+    room: playerRoom(finalPhoneReveal, MAYA, { deadline: REVEAL_DEADLINE, stage: finalHostReveal }),
+    stage: finalHostReveal,
+  },
+  {
+    label: "Host: worst case, final round, title (long prompt, 8 long names)",
+    surface: "host",
+    view: finalStressHostTitle,
+    room: hostRoom(finalStressHostTitle, TITLE_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, final round, reveal (7 long titles, house title)",
+    surface: "host",
+    view: finalStressHostReveal,
+    room: hostRoom(finalStressHostReveal, REVEAL_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Phone: worst case, final round, voting (8 long options)",
+    surface: "phone",
+    view: finalStressPhoneVote,
+    room: playerRoom(finalStressPhoneVote, STRESS_NON_ARTISTS[0] ?? MAYA, {
+      deadline: VOTE_DEADLINE,
+      players: STRESS_PLAYERS,
+    }),
   },
 ];
 

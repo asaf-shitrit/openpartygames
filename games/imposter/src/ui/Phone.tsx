@@ -21,6 +21,7 @@ import {
   Timer,
   useBuzz,
 } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type {
@@ -956,7 +957,11 @@ export function Phone({
   stage,
 }: PhoneProps) {
   return (
-    <PhoneScreen fit={view.phase === "clues"} roomCode={phoneRoomCode(room)}>
+    <PhoneScreen
+      fit={view.phase === "clues"}
+      roomCode={phoneRoomCode(room)}
+      finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.wordNumber, count: view.wordCount })}
+    >
       <PhaseEnter phaseKey={`${view.wordNumber}:${view.phase}`}>
         {renderPhase({
           view,

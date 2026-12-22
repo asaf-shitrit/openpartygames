@@ -6,10 +6,11 @@ import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
 import { Marker, PRESSABLE_CLASS } from "./primitives";
-import { useSound } from "./audio/SoundProvider";
+import { useCue, useSound } from "./audio/SoundProvider";
 import type { SoundStatus } from "./audio/types";
 import { useFullscreen } from "./screen";
 import { useRoomCode } from "./room-code";
+import { FinalRoundBadge, useFinalRoundStart, usePhoneFinalRound } from "./final-round";
 
 function RoomChip({
   code,
@@ -176,6 +177,22 @@ export interface TvHeaderProps {
   progress?: string;
   /** Extra controls shown before the header chips, e.g. an app-level help chip. */
   actions?: ReactNode;
+  /**
+   * Doubled rounds left, this one included; null or omitted in a normal round. Shows the
+   * "2× Final Round!" badge, with a slam as the round starts.
+   */
+  finalRoundsLeft?: number | null;
+}
+
+function GameTitle({ gameName, progress }: Pick<TvHeaderProps, "gameName" | "progress">) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      <Marker size={52}>{gameName ?? ""}</Marker>
+      {progress ? (
+        <div style={{ fontSize: 30, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>{progress}</div>
+      ) : null}
+    </div>
+  );
 }
 
 export function TvHeader({
@@ -184,7 +201,10 @@ export function TvHeader({
   gameName,
   progress,
   actions,
+  finalRoundsLeft = null,
 }: TvHeaderProps) {
+  const play = useCue();
+  useFinalRoundStart(finalRoundsLeft, () => play("slam"));
   if (variant === "brand") {
     return (
       <div
@@ -228,19 +248,9 @@ export function TvHeader({
         justifyContent: "space-between",
       }}
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        <Marker size={52}>{gameName ?? ""}</Marker>
-        {progress ? (
-          <div
-            style={{
-              fontSize: 30,
-              fontWeight: 700,
-              color: "var(--opg-ink-secondary)",
-            }}
-          >
-            {progress}
-          </div>
-        ) : null}
+      <div style={{ display: "flex", alignItems: "center", gap: 36 }}>
+        <GameTitle gameName={gameName} progress={progress} />
+        {finalRoundsLeft === null ? null : <FinalRoundBadge roundsLeft={finalRoundsLeft} size="tv" />}
       </div>
       <HeaderChips roomCode={roomCode} actions={actions} />
     </div>
@@ -258,6 +268,19 @@ export interface PhoneStripProps {
    * Falls back to the code the surrounding PhoneScreen was given.
    */
   roomCode?: string;
+}
+
+/** The round line under the game name, with the final-round badge beside it (or under it, once the text is large). */
+function StripProgress({ progress }: { progress?: string }) {
+  const finalRound = usePhoneFinalRound();
+  const { roundsLeft, badgeRef } = finalRound ?? { roundsLeft: null, badgeRef: undefined };
+  if (!progress && roundsLeft === null) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 10px" }}>
+      {progress ? <div style={{ fontSize: 17, fontWeight: 700, color: "#4A4A4A" }}>{progress}</div> : null}
+      {roundsLeft === null ? null : <FinalRoundBadge roundsLeft={roundsLeft} size="phone" ref={badgeRef} />}
+    </div>
+  );
 }
 
 /** Phone in-game top strip: game name, progress, an optional room code, and the timer. */
@@ -285,11 +308,7 @@ export function PhoneStrip({ gameName, progress, right, roomCode: ownCode }: Pho
         <div className="opg-marker" style={{ fontSize: 30, lineHeight: 1.1 }}>
           {gameName}
         </div>
-        {progress ? (
-          <div style={{ fontSize: 17, fontWeight: 700, color: "#4A4A4A" }}>
-            {progress}
-          </div>
-        ) : null}
+        <StripProgress progress={progress} />
         {roomCode ? (
           <div style={{ fontSize: 16, fontWeight: 700, color: "#8A8A8A" }}>
             {format(t.kit.roomCode, { code: roomCode })}

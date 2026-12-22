@@ -166,7 +166,7 @@ export function PhoneReveal(props: PhoneRevealProps) {
   const caught = view.caught === true;
   const role = revealRole(view.imposterId, me?.id ?? "", view.myVote);
   const imposter = nameOf(players, view.imposterId, t.common.someone);
-  const personal = personalReveal(t, caught, role, imposter);
+  const personal = personalReveal(t, { caught, multiplier: view.pointsMultiplier }, role, imposter);
   // No TV to follow in a no-TV room: the stage's verdict and this line land together.
   const beats = phoneRevealBeats(caught, personal.haptic, stage === null ? undefined : 0);
   const startedAt = anchorAt(props.timerStartedAt, props.deadline, REVEAL_MS);

@@ -172,7 +172,7 @@ export function HostLastChance({
         >
           {format(t.imposter.lastChance.countdown, {
             seconds,
-            points: money(POINTS_LAST_CHANCE_STEAL),
+            points: money(POINTS_LAST_CHANCE_STEAL * (view.pointsMultiplier ?? 1)),
           })}
         </div>
       </div>

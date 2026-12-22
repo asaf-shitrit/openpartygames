@@ -271,6 +271,7 @@ export function PhoneResult(props: PhoneResultProps) {
     votedImposter: votedImposter(view),
     guessCorrect: view.guessCorrect,
     myPoints,
+    multiplier: view.pointsMultiplier,
     crewWord: view.crewWord,
   });
   // No TV to follow in a no-TV room: the stage's verdict and this line land together.

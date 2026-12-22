@@ -24,6 +24,14 @@ export const kit = {
     screen: "Eyes on the TV",
     room: "Eyes on the room",
   },
+  /** The badge beside the round number while every award is doubled; "2×" is drawn in front. */
+  finalRound: {
+    last: "Final Round!",
+    /** More than one doubled round left. */
+    several: "Final Rounds!",
+    /** Read aloud after the badge, where "2×" alone says little. */
+    pointsDoubled: "All points are doubled.",
+  },
   playerAvatarAlt: "{name}'s avatar",
   /**
    * Tally renders "×N" for sighted players; this is the same count read aloud. `two` is here
