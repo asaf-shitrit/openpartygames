@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { ContentLanguage, RoomInfoResponse, ServerMessage } from "@opg/protocol";
-import type { Caller, RoomSnapshot } from "@opg/sdk";
+import type { Caller } from "@opg/sdk";
 import { createContentSource } from "./content";
 import { createD1PackReader } from "./d1-reader";
 import { GAMES } from "./games";
@@ -14,6 +14,7 @@ import {
   type HubSockets,
   type HubStorage,
   type OpenedSocket,
+  type SavedRoom,
   type StatsRecorder,
 } from "./room-hub";
 import { recordMatch } from "./stats";
@@ -36,7 +37,7 @@ export class Room extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.hub = ctx
-      .blockConcurrencyWhile(() => ctx.storage.get<RoomSnapshot>(ROOM_KEY))
+      .blockConcurrencyWhile(() => ctx.storage.get<SavedRoom>(ROOM_KEY))
       .then((snapshot) => new RoomHub(this.options(ctx, env), snapshot));
     ctx.setWebSocketAutoResponse(
       new WebSocketRequestResponsePair("ping", "pong"),
@@ -148,7 +149,7 @@ class CloudflareSocket implements HubSocket {
 
 function hubStorage(ctx: DurableObjectState): HubStorage {
   return {
-    get: () => ctx.storage.get<RoomSnapshot>(ROOM_KEY),
+    get: () => ctx.storage.get<SavedRoom>(ROOM_KEY),
     put: (snapshot) => ctx.storage.put(ROOM_KEY, snapshot),
     deleteAll: () => ctx.storage.deleteAll(),
     getGraceUntil: () => ctx.storage.get<number>(GRACE_KEY),

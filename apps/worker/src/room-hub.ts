@@ -19,6 +19,7 @@ import {
   type RoomEffect,
   type RoomSnapshot,
 } from "@opg/sdk";
+import { AwakeMeter, type AwakeTally } from "./awake-meter";
 import { newBudget, spend, type Budget } from "./message-budget";
 import type { MatchStats } from "./stats";
 
@@ -72,10 +73,16 @@ export interface HubSockets {
   add(socket: HubSocket): void;
 }
 
+/** The room as saved, with the running game's awake count riding along in the same write. */
+export interface SavedRoom extends RoomSnapshot {
+  /** Missing before a room's first game, and in rooms saved before games were metered. */
+  awake?: AwakeTally;
+}
+
 /** The slice of Durable Object storage the hub uses. */
 export interface HubStorage {
-  get(): Promise<RoomSnapshot | undefined>;
-  put(snapshot: RoomSnapshot): Promise<void>;
+  get(): Promise<SavedRoom | undefined>;
+  put(snapshot: SavedRoom): Promise<void>;
   deleteAll(): Promise<void>;
   /** When a restored room stops waiting for phones; undefined when no wait is outstanding. */
   getGraceUntil(): Promise<number | undefined>;
@@ -151,9 +158,15 @@ export class RoomHub {
    * wait that restarted with every process would be pushed back forever.
    */
   private reconcileAt: number | null;
+  private readonly meter: AwakeMeter;
 
-  constructor(options: HubOptions, snapshot?: RoomSnapshot) {
+  constructor(options: HubOptions, snapshot?: SavedRoom) {
     this.options = options;
+    this.meter = new AwakeMeter(
+      options.now,
+      snapshot?.awake,
+      !this.hasLiveSeat(),
+    );
     this.room = snapshot
       ? restoreRoom(snapshot, options.games, options.newToken)
       : null;
@@ -175,6 +188,7 @@ export class RoomHub {
 
   /** Answers the WebSocket upgrade for /ws/:code. */
   upgrade(url: string, open: () => OpenedSocket): Response {
+    this.meter.countEvent();
     const code = roomCodeFromUrl(url);
     if (code === null || !this.accepts(code))
       return new Response("room not found", { status: 404 });
@@ -224,6 +238,7 @@ export class RoomHub {
 
   /** Room metadata for GET /api/rooms/:code. Null when the room was never initialized. */
   info(): RoomInfoResponse | null {
+    this.meter.countEvent();
     const room = this.room;
     if (!room) return null;
     const view = room.hostView(this.options.now());
@@ -255,7 +270,26 @@ export class RoomHub {
   }
 
   /** Handles one raw socket frame. */
-  async message(socket: HubSocket, raw: string | ArrayBuffer): Promise<void> {
+  message(socket: HubSocket, raw: string | ArrayBuffer): Promise<void> {
+    return this.meter.during(() => this.handleFrame(socket, raw));
+  }
+
+  /** A socket closed or errored. */
+  close(socket: HubSocket): Promise<void> {
+    return this.meter.during(() => this.handleClose(socket));
+  }
+
+  /** Deadline tick: run the game clock, then delete an idle room. */
+  alarm(): Promise<void> {
+    return this.meter.during(() => this.handleAlarm());
+  }
+
+  // ---------- internals ----------
+
+  private async handleFrame(
+    socket: HubSocket,
+    raw: string | ArrayBuffer,
+  ): Promise<void> {
     await this.resumeIfNeeded();
     if (!this.affords(socket, this.options.now())) return;
     const parsed = parseClientMessage(raw);
@@ -277,8 +311,7 @@ export class RoomHub {
     await this.apply(result, socket);
   }
 
-  /** A socket closed or errored. */
-  async close(socket: HubSocket): Promise<void> {
+  private async handleClose(socket: HubSocket): Promise<void> {
     await this.resumeIfNeeded();
     // A closed socket can never spend again, and the map must not outlive the party.
     this.budgets.delete(socket);
@@ -296,8 +329,7 @@ export class RoomHub {
     await this.apply(result);
   }
 
-  /** Deadline tick: run the game clock, then delete an idle room. */
-  async alarm(): Promise<void> {
+  private async handleAlarm(): Promise<void> {
     await this.resumeIfNeeded();
     const room = this.room;
     if (!room) return;
@@ -312,8 +344,6 @@ export class RoomHub {
     await this.options.storage.deleteAll();
   }
 
-  // ---------- internals ----------
-
   /**
    * Picks up a start that a restart interrupted, on whatever wakes this instance first.
    * The flag flips before the await so two concurrent entry points cannot both re-issue
@@ -327,9 +357,25 @@ export class RoomHub {
     const now = this.options.now();
     await this.beginGrace(now);
     await this.armAlarm();
+    await this.savePartialCount(room);
     const result = room.resumeStart(now);
     if (!result.changed && result.effects.length === 0) return;
+    this.meter.startInterrupted();
     await this.apply(result);
+  }
+
+  /**
+   * Phones that come back to a restarted room may change nothing in it, so no snapshot would
+   * be written, and after its next sleep the room would take the broken count for a whole one.
+   * One write per restart settles it. The count is only a stat, so a failure stops here.
+   */
+  private async savePartialCount(room: RoomCore): Promise<void> {
+    if (!this.meter.newlyPartial) return;
+    try {
+      await this.save(room);
+    } catch (error) {
+      console.error("failed to mark the awake count as partial", error);
+    }
   }
 
   /**
@@ -371,6 +417,11 @@ export class RoomHub {
       .map((id) => room.setConnected(id, live.players.has(id), now));
     results.push(room.setHostConnected(live.host, now));
     return mergeResults(results);
+  }
+
+  private hasLiveSeat(): boolean {
+    const live = this.liveCallers();
+    return live.host || live.players.size > 0;
   }
 
   private liveCallers(): LiveCallers {
@@ -486,6 +537,7 @@ export class RoomHub {
       case "load-content": {
         const room = this.room;
         if (!room) return;
+        this.meter.begin();
         const content = await this.options.content.loadContent(
           effect.kind,
           effect.packIds,
@@ -512,6 +564,7 @@ export class RoomHub {
           durationMs: effect.durationMs,
           completed: effect.completed,
           finishedAt: this.options.now(),
+          ...this.meter.finish(),
         });
         return;
       }
@@ -540,7 +593,14 @@ export class RoomHub {
   /** Saves the room when the change touched it: the snapshot is what a restart reads back. */
   private async store(result: HandleResult): Promise<void> {
     const room = this.room;
-    if (room && result.changed) await this.options.storage.put(room.snapshot());
+    if (room && result.changed) await this.save(room);
+  }
+
+  private save(room: RoomCore): Promise<void> {
+    return this.options.storage.put({
+      ...room.snapshot(),
+      awake: this.meter.saved(),
+    });
   }
 
   /**
