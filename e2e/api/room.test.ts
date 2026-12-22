@@ -325,6 +325,9 @@ function actImposter(view: ImposterHostView, lobby: Lobby): void {
     case "clues":
       sendImposterDone(view, lobby);
       return;
+    case "discuss":
+      vipOf(lobby).send({ t: "game-action", action: { type: "open-vote" } });
+      return;
     case "vote":
       sendImposterVote(view, lobby);
       return;

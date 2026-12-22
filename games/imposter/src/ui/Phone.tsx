@@ -33,6 +33,7 @@ import { GuessView, GuessWaiting } from "./PhoneLastChance";
 import { PhoneReveal } from "./PhoneReveal";
 import { PhoneResult } from "./PhoneResult";
 import { StageClues } from "./stage/Clues";
+import { StageDiscuss } from "./stage/Discuss";
 import { StageVote } from "./stage/Vote";
 import { StageWordCheck } from "./stage/WordCheck";
 
@@ -74,12 +75,29 @@ function progressFor(t: Dictionary, view: ImposterPlayerView): string {
   const byPhase = {
     "word-check": wordOf,
     clues: wordOf,
+    discuss: t.imposter.progress.discuss,
     vote: t.imposter.progress.vote,
     reveal: t.imposter.progress.votesAreIn,
     "last-chance": t.imposter.progress.lastChance,
     result: resultProgress(t, view),
   } satisfies Record<ImposterPhase, string>;
   return byPhase[view.phase];
+}
+
+/**
+ * The clue screens' label: the word, and the lap when there are two. A no-TV phone's stage says
+ * the lap itself, beside the avatars it is about, so there the strip leaves it out.
+ */
+function cluesProgress(
+  t: Dictionary,
+  view: ImposterPlayerView,
+  stage: ImposterHostView | null,
+): string {
+  const word = progressFor(t, view);
+  if (view.clueLap === null || stage !== null) return word;
+  // No-break spaces: on a narrow phone the lap moves to its own line whole, never "Lap 2 of / 2".
+  const lap = format(t.imposter.clues.lapOf, view.clueLap).replaceAll(" ", "\u00a0");
+  return `${word} · ${lap}`;
 }
 
 interface SectionProps {
@@ -122,6 +140,7 @@ function TurnPill({ view }: { view: ImposterPlayerView }) {
         border: "3px solid var(--opg-ink)",
         borderRadius: 999,
         background: "var(--opg-card)",
+        whiteSpace: "nowrap",
       }}
     >
       {speakerTurnNumber(view)} {format(t.imposter.clues.turnOf, { count: view.clueOrder.length })}
@@ -507,7 +526,7 @@ function WordCard(props: SectionProps) {
   return (
     <>
       <Strip
-        progress={progressFor(t, view)}
+        progress={cluesProgress(t, view, stage)}
         right={
           <WordCardTimerSlot view={view} deadline={deadline} clock={clock} />
         }
@@ -644,7 +663,7 @@ function YourTurn(props: SectionProps) {
 
   return (
     <>
-      <Strip progress={progressFor(t, view)} right={<MeTag me={me} />} />
+      <Strip progress={cluesProgress(t, view, stage)} right={<MeTag me={me} />} />
       {stage === null ? null : <StageClues view={stage} players={players} />}
       <div ref={noteRef}>
         <StickyNote
@@ -685,6 +704,53 @@ function YourTurn(props: SectionProps) {
           {passNote}
         </div>
       </div>
+    </>
+  );
+}
+
+/** The VIP's button to end the talk; for everyone else, whose phone it is on. */
+function DiscussFooter({ me, players, send }: SectionProps) {
+  const { t } = useLocale();
+  if (me?.isVip === true) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <Button size="xl" fullWidth onClick={() => send({ type: "open-vote" })}>
+          {t.imposter.discuss.openVote}
+        </Button>
+        <div style={{ fontSize: 17, color: "var(--opg-ink-secondary)", textAlign: "center" }}>
+          {t.imposter.discuss.openVoteNote}
+        </div>
+      </div>
+    );
+  }
+  const vip = players.find((player) => player.isVip)?.name ?? t.common.someone;
+  return (
+    <div style={{ fontSize: 17, fontWeight: 700, textAlign: "center" }}>
+      {format(t.imposter.discuss.vipOpens, { name: vip })}
+    </div>
+  );
+}
+
+/** Table talk: the word starts covered, since people lean in to argue, and one tap checks it. */
+function DiscussView(props: SectionProps) {
+  const { t } = useLocale();
+  const { view, players, deadline, clock, stage } = props;
+  const [hidden, setHidden] = useState(true);
+  return (
+    <>
+      <Strip
+        progress={progressFor(t, view)}
+        right={<Timer deadline={deadline} clock={clock} />}
+      />
+      {stage === null ? null : <StageDiscuss view={stage} players={players} />}
+      <StickyNote tilt={-1.5} style={{ margin: "6px 4px 0", padding: "14px 22px" }}>
+        <Marker size={34} level={1}>{t.imposter.discuss.heading}</Marker>
+        <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.3 }}>
+          {t.imposter.discuss.question}
+        </div>
+      </StickyNote>
+      <WordPeek view={view} hidden={hidden} onToggle={() => setHidden((value) => !value)} />
+      <DiscussFooter {...props} />
     </>
   );
 }
@@ -924,6 +990,7 @@ type PhaseComponent = (props: SectionProps) => ReactNode;
 const PHONE_PHASES = {
   "word-check": WordCard,
   clues: cluesPhase,
+  discuss: DiscussView,
   vote: VoteView,
   reveal: PhoneReveal,
   "last-chance": lastChancePhase,
@@ -934,6 +1001,9 @@ function renderPhase(props: SectionProps): ReactNode {
   const Phase = PHONE_PHASES[props.view.phase];
   return <Phase {...props} />;
 }
+
+/** Phases clamped to the screen, so the action under the word card never needs a scroll. */
+const FITTED_PHASES: ReadonlySet<ImposterPhase> = new Set(["clues", "discuss"]);
 
 export interface PhoneProps {
   view: ImposterPlayerView;
@@ -956,7 +1026,7 @@ export function Phone({
   stage,
 }: PhoneProps) {
   return (
-    <PhoneScreen fit={view.phase === "clues"} roomCode={phoneRoomCode(room)}>
+    <PhoneScreen fit={FITTED_PHASES.has(view.phase)} roomCode={phoneRoomCode(room)}>
       <PhaseEnter phaseKey={`${view.wordNumber}:${view.phase}`}>
         {renderPhase({
           view,

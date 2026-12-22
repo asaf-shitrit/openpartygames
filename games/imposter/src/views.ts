@@ -2,6 +2,7 @@
 // imposter's id before the reveal, and the imposter never sees the crew word
 // before the result.
 import type { PlayerId } from "@opg/protocol";
+import { buildClueOrder } from "./rules";
 import type {
   ImposterHostView,
   ImposterPlayerView,
@@ -24,6 +25,13 @@ function isRevealed(state: ImposterState): boolean {
 function currentSpeakerId(state: ImposterState): PlayerId | null {
   if (state.phase !== "clues") return null;
   return state.clueOrder[state.clueIndex] ?? null;
+}
+
+/** Null when the word has a single lap: "Lap 1 of 1" would tell the table nothing. */
+function clueLap(state: ImposterState): ImposterHostView["clueLap"] {
+  const count = state.lapCount ?? 1;
+  if (state.phase !== "clues" || count < 2) return null;
+  return { number: state.lap ?? 1, count };
 }
 
 /** The in-progress guess LENGTH only, during last-chance; never the letters. */
@@ -85,6 +93,7 @@ export function buildHostView(state: ImposterState): ImposterHostView {
     wordCount: state.words.length,
     playerIds: [...state.playerIds],
     clueOrder: [...state.clueOrder],
+    clueLap: clueLap(state),
     currentSpeakerId: currentSpeakerId(state),
     doneSpeakerIds: [...state.doneSpeakerIds],
     votedIds: Object.keys(state.votes),
@@ -113,7 +122,13 @@ function nextSpeakerId(
   speaker: PlayerId | null,
 ): PlayerId | null {
   if (state.phase !== "clues" || speaker === null) return null;
-  return state.clueOrder[state.clueIndex + 1] ?? null;
+  return state.clueOrder[state.clueIndex + 1] ?? nextLapOpenerId(state);
+}
+
+/** Who opens the next lap once this one's last speaker is done, or null on the last lap. */
+function nextLapOpenerId(state: ImposterState): PlayerId | null {
+  if ((state.lap ?? 1) >= (state.lapCount ?? 1)) return null;
+  return buildClueOrder(state.clueOrder, 1)[0] ?? null;
 }
 
 /** Who the imposter is, once everyone is allowed to know. */
@@ -169,6 +184,7 @@ export function buildPlayerView(
     role: ownRole(isImposter),
     word: ownWord(word, isImposter),
     clueOrder: [...state.clueOrder],
+    clueLap: clueLap(state),
     currentSpeakerId: speaker,
     isMyTurn: speaker === playerId,
     turnStartedAt: state.turnStartedAt,

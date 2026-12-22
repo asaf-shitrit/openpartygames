@@ -7,6 +7,7 @@ import {
   POINTS_LAST_CHANCE_STEAL,
   POINTS_PER_CORRECT_VOTE,
   POINTS_PER_WORD,
+  TWO_LAP_MAX_PLAYERS,
 } from "./state";
 
 export { normalizeAnswer } from "@opg/sdk";
@@ -190,4 +191,38 @@ export function scoreWord(
     award(points, voter, votePoints);
   }
   return points;
+}
+
+/**
+ * Rotates the speaking order by wordIndex. The imposter gets no special seat: if they were
+ * kept out of first place, the first speaker would be proven innocent every word.
+ */
+export function buildClueOrder(
+  playerIds: readonly PlayerId[],
+  wordIndex: number,
+): PlayerId[] {
+  if (playerIds.length === 0) return [];
+  const start = wordIndex % playerIds.length;
+  return [...playerIds.slice(start), ...playerIds.slice(0, start)];
+}
+
+/** How many laps of clues a table this size gets for each word. */
+export function lapsFor(playerCount: number): number {
+  return playerCount <= TWO_LAP_MAX_PLAYERS ? 2 : 1;
+}
+
+/**
+ * The order for the next lap: the same circle, started one seat later, so whoever opened the
+ * last lap with nothing to go on now closes this one. A straight reverse would hand the last
+ * speaker two clues in a row. The rotation can do that too when players between them are away
+ * or were kicked; the unrotated order then keeps the turns apart.
+ */
+export function nextLapOrder(
+  order: readonly PlayerId[],
+  spokenIds: readonly PlayerId[],
+  connectedIds: readonly PlayerId[],
+): PlayerId[] {
+  const rotated = buildClueOrder(order, 1);
+  const opener = rotated.find((id) => connectedIds.includes(id));
+  return opener === spokenIds[spokenIds.length - 1] ? [...order] : rotated;
 }
