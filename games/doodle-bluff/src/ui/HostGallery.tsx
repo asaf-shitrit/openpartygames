@@ -13,6 +13,7 @@ import { format, pickPluralByCount, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { DoodleGalleryEntry } from "../state";
 import { avatarOf, drawingLabel, nameOf } from "./common";
+import { lineWidthFor } from "./DrawingSheet";
 
 const CASCADE_STEP_MS = 70;
 const CASCADE_MAX_MS = 900;
@@ -22,27 +23,36 @@ export function cascadeDelayMs(index: number): number {
   return Math.min(index * CASCADE_STEP_MS, CASCADE_MAX_MS);
 }
 
-const COLUMN_WIDTH = 279;
 const GRID_GAP = 20;
-/** Columns the grid settles on at 1920 — six 279px tracks across the stage's 1776px body. */
-const TV_COLUMNS = 6;
+/** The stage's body width, which the columns share. */
+const TV_GRID_WIDTH = 1776;
 /** Stage height left for the grid under the TV header and the gallery's own heading, measured
  * on the 1080 stage. Everything below is sized to stay inside it. */
 const TV_GRID_HEIGHT = 808;
-/** A tile minus its drawing: card padding and border, two row gaps, the artist row and three
- * lines of title, as design/TVDoodleBluffGallery.dc.html draws it, plus a few px of slack. */
+/** A narrow tile minus its drawing: card padding and border, two row gaps, the artist row and
+ * three lines of title, as design/TVDoodleBluffGallery.dc.html draws it, plus a few px of slack. */
 const TILE_CHROME = 177;
-/** How a drawing did: found by N, or never shown. "Found by 2 players" is wider than the column
- * beside its check, so this is a row gap and two lines. */
+/** How a drawing did: found by N, or never shown. "Found by 2 players" is wider than a narrow
+ * column beside its check, so this is a row gap and two lines. */
 const STATUS_HEIGHT = 76;
+/** A wide tile (four columns or fewer) holds any title in two lines and its status in one. */
+const WIDE_TILE_CHROME = 144;
+const WIDE_STATUS_HEIGHT = 42;
 const STATUS_LINE_HEIGHT = 1.2;
 const TITLE_LINES = 3;
 const TITLE_LINE_HEIGHT = 1.18;
-const MAX_DOODLE = 220;
+const MAX_DOODLE = 320;
 /** Under this a drawing stops being a drawing, so the status line goes rather than the picture. */
 const MIN_USEFUL_DOODLE = 110;
 
+/** Two rows that fill the stage for a normal game (one drawing each), six narrow columns past that. */
+function columnsFor(count: number): number {
+  if (count <= 6) return 3;
+  return count <= 8 ? 4 : 6;
+}
+
 export interface GalleryFit {
+  columns: number;
   doodleSize: number;
   /** False past twelve drawings: three rows only fit once the found-by line gives up its row. */
   withStatus: boolean;
@@ -53,24 +63,38 @@ export interface GalleryFit {
  * full card. A game deals ten drawings at most now; sixteen is a room saved when eight players
  * drew two each, and it gets three rows of small ones. */
 export function galleryFit(count: number): GalleryFit {
-  const rows = Math.max(1, Math.ceil(count / TV_COLUMNS));
+  const columns = columnsFor(count);
+  const wide = columns < 6;
+  const chrome = wide ? WIDE_TILE_CHROME : TILE_CHROME;
+  const status = wide ? WIDE_STATUS_HEIGHT : STATUS_HEIGHT;
+  const rows = Math.max(1, Math.ceil(count / columns));
   const perRow = (TV_GRID_HEIGHT - (rows - 1) * GRID_GAP) / rows;
-  const withStatus = perRow - TILE_CHROME - STATUS_HEIGHT >= MIN_USEFUL_DOODLE;
-  const room = Math.floor(perRow - TILE_CHROME - (withStatus ? STATUS_HEIGHT : 0));
-  return { doodleSize: Math.max(1, Math.min(MAX_DOODLE, room)), withStatus };
+  const withStatus = perRow - chrome - status >= MIN_USEFUL_DOODLE;
+  const room = Math.floor(perRow - chrome - (withStatus ? status : 0));
+  return { columns, doodleSize: Math.max(1, Math.min(MAX_DOODLE, room)), withStatus };
 }
 
-const GRID: CSSProperties = {
-  display: "grid",
-  // min(279px, 100%) instead of a bare 279px: the column is still 279px whenever the grid has
-  // room for it (unchanged at 100%), but can shrink to the grid's own width instead of forcing
-  // a horizontal scroll once the viewport itself is narrower than that, which is what a phone
-  // at 200% zoom becomes -- the grid wraps into more, narrower rows rather than overflowing.
-  gridTemplateColumns: `repeat(auto-fill, minmax(min(${COLUMN_WIDTH}px, 100%), 1fr))`,
-  gap: GRID_GAP,
-  alignContent: "start",
-  overflowY: "auto",
-};
+function gridStyle(columns: number): CSSProperties {
+  const columnWidth = Math.floor((TV_GRID_WIDTH - (columns - 1) * GRID_GAP) / columns);
+  return {
+    display: "grid",
+    // min(…, 100%) instead of a bare width: on a phone, and at 200% zoom, a column shrinks to
+    // the grid's own width instead of forcing a sideways scroll.
+    gridTemplateColumns: `repeat(auto-fill, minmax(min(${columnWidth}px, 100%), 1fr))`,
+    gap: GRID_GAP,
+    alignContent: "start",
+  };
+}
+
+const TILTS = [-1, 0.8, -0.6, -0.9, 0.5, -0.7];
+
+const TILE: CSSProperties = { boxSizing: "border-box", padding: 10, display: "flex", flexDirection: "column", gap: 6 };
+
+/** A drawing the game never got to is dashed and see-through, and says so in words too. */
+function tileStyle(shown: boolean): CSSProperties {
+  if (shown) return TILE;
+  return { ...TILE, background: "rgba(255, 255, 255, 0.6)", border: "4px dashed var(--opg-muted)" };
+}
 
 /** Clamped, not free-flowing: one long title must not grow its whole row and take the row below
  * it off the bottom of the stage. Three lines hold every title the packs ship today. */
@@ -104,14 +128,16 @@ function GalleryTile({
     <FxIn live preset="tapeOn" delayMs={cascadeDelayMs(index)}>
       <Card
         variant={index % 2 === 0 ? "M" : "Malt"}
-        style={{ boxSizing: "border-box", padding: 10, display: "flex", flexDirection: "column", gap: 6 }}
+        tilt={TILTS[index % TILTS.length]}
+        style={tileStyle(entry.shown)}
       >
         <DoodleView
           doodle={entry.doodle}
           label={drawingLabel(t, name)}
           clock={clock}
           size={fit.doodleSize}
-          style={{ alignSelf: "center" }}
+          lineWidth={lineWidthFor(fit.doodleSize)}
+          style={{ alignSelf: "center", opacity: entry.shown ? 1 : 0.75 }}
         />
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Avatar id={avatarOf(players, entry.artistId)} size={30} alt={format(t.doodleBluff.avatarAlt, { name })} />
@@ -128,7 +154,12 @@ function GalleryTile({
 
 function ShownTag({ entry, t }: { entry: DoodleGalleryEntry; t: Dictionary }) {
   if (!entry.shown) {
-    return <div style={{ fontSize: 28, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>{t.doodleBluff.neverShown}</div>;
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 28, fontWeight: 700, lineHeight: STATUS_LINE_HEIGHT, color: "var(--opg-ink-secondary)" }}>
+        <Icon name="clock" size={26} />
+        {t.doodleBluff.neverShown}
+      </div>
+    );
   }
   const count = entry.foundByCount ?? 0;
   return (
@@ -149,9 +180,9 @@ export function HostGallery({ entries, players, clock }: HostGalleryProps) {
   const { t } = useLocale();
   const fit = galleryFit(entries.length);
   return (
-    <div style={{ flexGrow: 1, display: "flex", flexDirection: "column", gap: 20, minHeight: 0, overflow: "hidden" }}>
+    <div style={{ flexGrow: 1, display: "flex", flexDirection: "column", gap: 20, minHeight: 0 }}>
       <Marker size={40} level={1}>{t.doodleBluff.galleryHeading}</Marker>
-      <div style={GRID}>
+      <div style={gridStyle(fit.columns)}>
         {entries.map((entry, index) => (
           <GalleryTile key={entry.drawingId} entry={entry} index={index} players={players} clock={clock} fit={fit} t={t} />
         ))}

@@ -607,10 +607,23 @@
       "x": 490,
       "y": 0,
       "w": 390,
-      "h": 1340,
+      "h": 844,
       "screen": {
         "game": "doodle-bluff",
-        "label": "Phone: Maya writing a title"
+        "label": "Phone: Maya typed a title (6 players)"
+      }
+    },
+    {
+      "file": "PhoneDoodleBluffTitleArtist.dc.html",
+      "title": "Phone \u00b7 Doodle Bluff \u00b7 Your drawing is up",
+      "page": "doodle-bluff",
+      "x": 1470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Phone: Priya's drawing is being titled (6 players)"
       }
     },
     {
@@ -623,7 +636,7 @@
       "h": 844,
       "screen": {
         "game": "doodle-bluff",
-        "label": "Phone: Maya voting"
+        "label": "Phone: Maya picked a title (6 players)"
       }
     },
     {
@@ -636,7 +649,7 @@
       "h": 1080,
       "screen": {
         "game": "doodle-bluff",
-        "label": "Host: draw"
+        "label": "Host: draw, one drawing each (6 players)"
       }
     },
     {
@@ -649,7 +662,7 @@
       "h": 1080,
       "screen": {
         "game": "doodle-bluff",
-        "label": "Host: title"
+        "label": "Host: title, still inking (6 players)"
       }
     },
     {
@@ -662,7 +675,7 @@
       "h": 1080,
       "screen": {
         "game": "doodle-bluff",
-        "label": "Host: vote"
+        "label": "Host: vote (6 players)"
       }
     },
     {
@@ -675,7 +688,7 @@
       "h": 1080,
       "screen": {
         "game": "doodle-bluff",
-        "label": "Host: reveal found"
+        "label": "Host: reveal found (6 players)"
       }
     },
     {
@@ -688,7 +701,7 @@
       "h": 1080,
       "screen": {
         "game": "doodle-bluff",
-        "label": "Host: gallery"
+        "label": "Host: gallery (6 players, one drawing each)"
       }
     },
     {
@@ -1053,7 +1066,7 @@
       "x": 0,
       "y": 1240,
       "w": 1100,
-      "text": "Doodle Bluff. Everyone draws two secret prompts up front, then drawings are shown one at a time: everyone but the artist writes a fake title, then the room votes for the real one.\n\nThe six marker inks are settled here, contrast-checked against the paper. Colour is decoration only \u2014 no rule, score, title or vote ever reads a stroke's colour.\n\nThe gallery is the finale: every drawing made in the game, including the ones never titled, and then they die with the room.\nAll names, prompts and titles are sample content."
+      "text": "Doodle Bluff. Everyone draws their secret prompts up front (two each for a small room, one each from six players), then drawings are shown one at a time: everyone but the artist writes a fake title, then the room votes for the real one.\n\nThe six marker inks are settled here, contrast-checked against the paper. Colour is decoration only \u2014 no rule, score, title or vote ever reads a stroke's colour.\n\nThe gallery is the finale: every drawing made in the game, including any the game never got to (dashed), and then they die with the room.\nAll names, prompts and titles are sample content."
     },
     {
       "id": "sketch-phone-notes",

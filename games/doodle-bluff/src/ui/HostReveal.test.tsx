@@ -6,7 +6,7 @@ import { SoundProvider } from "@opg/ui";
 import type { PlayerSummary } from "@opg/protocol";
 import { LocaleProvider } from "@opg/i18n";
 import type { DoodleHostView, DoodleReveal } from "../state";
-import { HostReveal, revealLook } from "./HostReveal";
+import { HostReveal } from "./HostReveal";
 
 afterEach(() => {
   cleanup();
@@ -98,21 +98,6 @@ function setup(elapsedMs: number, view: DoodleHostView = hostView()) {
   return { engine, advanceTo, rendered };
 }
 
-describe("revealLook", () => {
-  it("holds a lie to one line on the TV, where the longest one still fits", () => {
-    const tv = revealLook(false);
-    expect(tv.oneLine).toBe(true);
-    expect(tv.text).toBeGreaterThanOrEqual(28);
-  });
-
-  it("lets a lie wrap on a phone, which scrolls, and drops to phone type sizes", () => {
-    const phone = revealLook(true);
-    expect(phone.oneLine).toBe(false);
-    expect(phone.text).toBeGreaterThanOrEqual(16);
-    expect(phone.doodle).toBeLessThan(revealLook(false).doodle);
-  });
-});
-
 describe("HostReveal, staged from the start", () => {
   it("holds the truth until its beat", () => {
     vi.useFakeTimers();
@@ -125,8 +110,30 @@ describe("HostReveal, staged from the start", () => {
     const { advanceTo } = setup(0);
     advanceTo(7300);
     expect(screen.getByText("a dog on a scooter")).toBeTruthy();
-    expect(screen.getByText("Maya")).toBeTruthy();
-    expect(screen.getByText(/Drawn by Priya/)).toBeTruthy();
+    expect(screen.getByText("REAL")).toBeTruthy();
+    expect(screen.getByText("Found by")).toBeTruthy();
+    expect(screen.getByText("+1,000 each")).toBeTruthy();
+    expect(screen.getByText("Drawn by Priya")).toBeTruthy();
+    expect(screen.getAllByText("+500")).toHaveLength(2);
+  });
+
+  it("keeps the drawing on stage while the lies land, before the truth", () => {
+    vi.useFakeTimers();
+    const { advanceTo } = setup(0);
+    expect(screen.getByText("Priya's drawing")).toBeTruthy();
+    expect(screen.queryByText("The lies")).toBeNull();
+    advanceTo(2700);
+    expect(screen.getByText("Priya's drawing")).toBeTruthy();
+    expect(screen.queryByText("REAL")).toBeNull();
+  });
+
+  it("adds the standings once the points are in", () => {
+    vi.useFakeTimers();
+    const { advanceTo } = setup(0);
+    advanceTo(7300);
+    expect(screen.queryByTestId("standings")).toBeNull();
+    advanceTo(8700);
+    expect(screen.getByTestId("standings").textContent).toBe("Standings1.Maya1,0002.Dov5002.Priya500");
   });
 
   it("shows the fake title once its beat is reached", () => {
@@ -134,7 +141,37 @@ describe("HostReveal, staged from the start", () => {
     const { advanceTo } = setup(0);
     advanceTo(2700);
     expect(screen.getByText("a cat riding a skateboard")).toBeTruthy();
-    expect(screen.getByText("Written by Dov")).toBeTruthy();
+    expect(screen.getByText("NAH")).toBeTruthy();
+    expect(screen.getByText("Written by")).toBeTruthy();
+    expect(screen.getByText("Dov")).toBeTruthy();
+    expect(screen.getByText("Maya")).toBeTruthy();
+    expect(screen.getByText("+500")).toBeTruthy();
+  });
+
+  it("names a house title and a lie that fooled nobody", () => {
+    vi.useFakeTimers();
+    const dud = { optionId: "o2", text: "a duck on a unicycle", authorId: null, fooledIds: [], points: 0 };
+    const { advanceTo } = setup(0, hostView({ reveal: { ...REVEAL, titles: [dud] } }));
+    advanceTo(2700);
+    expect(screen.getByText("House title")).toBeTruthy();
+    expect(screen.getByText("Fooled nobody")).toBeTruthy();
+    expect(screen.getByText("+0")).toBeTruthy();
+  });
+
+  it("shows several victims as avatars", () => {
+    vi.useFakeTimers();
+    const lie = { optionId: "o2", text: "a duck on a unicycle", authorId: "dov", fooledIds: ["maya", "priya"], points: 1000 };
+    const { advanceTo } = setup(0, hostView({ reveal: { ...REVEAL, titles: [lie] } }));
+    advanceTo(2700);
+    expect(screen.getByRole("img", { name: "Maya's avatar" })).toBeTruthy();
+    expect(screen.queryByText("Maya")).toBeNull();
+  });
+
+  it("joins the names when many players found it", () => {
+    vi.useFakeTimers();
+    const { advanceTo } = setup(0, hostView({ reveal: { ...REVEAL, foundByIds: ["maya", "dov", "maya", "dov"] } }));
+    advanceTo(7300);
+    expect(screen.getByText("Maya, Dov, Maya and Dov")).toBeTruthy();
   });
 
   it("shows nobody found it when foundByIds is empty", () => {
@@ -162,6 +199,21 @@ describe("HostReveal with no reveal yet", () => {
     vi.useFakeTimers();
     const { rendered } = setup(0, hostView({ reveal: null }));
     expect(rendered.container.textContent).toBe("");
+  });
+});
+
+describe("HostReveal staged by a phone", () => {
+  it("stacks the truth over lie cards that name their writer, with no table or standings", () => {
+    vi.useFakeTimers();
+    render(
+      <LocaleProvider>
+        <HostReveal view={hostView()} players={PLAYERS} deadline={START + 12000} timerStartedAt={START} clock={{ now: () => START + 9000 }} compact />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText("a dog on a scooter")).toBeTruthy();
+    expect(screen.getByText("Written by Dov")).toBeTruthy();
+    expect(screen.queryByText("The lies")).toBeNull();
+    expect(screen.queryByTestId("standings")).toBeNull();
   });
 });
 
