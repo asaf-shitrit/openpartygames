@@ -83,6 +83,15 @@ describe("Timer", () => {
     expect(path?.getAttribute("stroke-width")).toBe("4");
   });
 
+  it.each([
+    { size: 120, digits: "34px" },
+    { size: 140, digits: "48px" },
+    { size: 230, digits: "66px" },
+  ])("draws $digits digits in a $size px ring", ({ size, digits }) => {
+    renderTimer(<Timer deadline={15_000} clock={clockAt(0)} size={size} />);
+    expect(screen.getByText("0:15").style.fontSize).toBe(digits);
+  });
+
   it("uses the big TV styling at 120px and above", () => {
     const { container } = renderTimer(
       <Timer deadline={15_000} clock={clockAt(0)} size={150} />,

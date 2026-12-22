@@ -17,6 +17,7 @@ import {
   useMusic,
   useReducedMotion,
 } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { MltHostView, MltPhase } from "../state";
@@ -299,6 +300,7 @@ export function Host({ view, room, deadline, timerStartedAt, clock }: HostProps)
           count: view.roundCount,
         })}
         roomCode={room.code}
+        finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.roundNumber, count: view.roundCount })}
       />
       <PhaseEnter phaseKey={`${view.roundNumber}:${view.phase}`}>
         <PhaseBody

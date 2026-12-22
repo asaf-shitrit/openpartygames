@@ -79,14 +79,27 @@ export function StickyNote({
 export interface LinedCardProps {
   children: ReactNode;
   tilt?: number;
+  /** Space between the blue rules, and from the edge to the red margin: 38 on phones, more on the TV. */
+  ruleGap?: number;
   style?: CSSProperties;
   className?: string;
 }
 
-/** Lined index card: red margin line at 38px, blue rules every 38px. */
+const PHONE_RULE_GAP = 38;
+
+/** Hands the rule spacing to `.opg-lined`, which paints the rules. The TV's margin line is thicker. */
+function ruleGapStyle(gap: number) {
+  return {
+    "--opg-rule-gap": `${gap}px`,
+    "--opg-rule-margin-width": gap > PHONE_RULE_GAP ? "4px" : "2px",
+  };
+}
+
+/** Lined index card: a red margin line, and blue rules at the same spacing. */
 export function LinedCard({
   children,
   tilt = 1,
+  ruleGap = PHONE_RULE_GAP,
   style,
   className,
 }: LinedCardProps) {
@@ -100,7 +113,8 @@ export function LinedCard({
         // Logical, not physical: this gap exists to clear the margin rule `.opg-lined`
         // paints, and that rule follows the card's own text direction. A physical left
         // padding puts the gap on the opposite side from the rule in Hebrew.
-        paddingInlineStart: 56,
+        paddingInlineStart: ruleGap + 18,
+        ...ruleGapStyle(ruleGap),
         transform: `rotate(${tilt}deg)`,
         ...style,
       }}
@@ -550,6 +564,10 @@ export interface TextInputProps {
   disabled?: boolean;
   hint?: string;
   error?: string;
+  /** Replaces the default small-caps look of the label, e.g. for a marker heading. */
+  labelStyle?: CSSProperties;
+  /** "lg" is the one answer a whole screen is about. */
+  size?: "md" | "lg";
   style?: CSSProperties;
 }
 
@@ -565,12 +583,20 @@ const INPUT_STYLE: CSSProperties = {
   color: "var(--opg-ink)",
 };
 
+const LARGE_INPUT_STYLE: CSSProperties = {
+  ...INPUT_STYLE,
+  minHeight: 68,
+  fontSize: 26,
+};
+
 function FieldLabel({
   htmlFor,
   children,
+  style,
 }: {
   htmlFor: string;
   children: ReactNode;
+  style?: CSSProperties;
 }) {
   return (
     <label
@@ -581,6 +607,7 @@ function FieldLabel({
         letterSpacing: "0.12em",
         textTransform: "uppercase",
         color: "var(--opg-ink-secondary)",
+        ...style,
       }}
     >
       {children}
@@ -623,6 +650,8 @@ export function TextInput({
   disabled,
   hint,
   error,
+  labelStyle,
+  size = "md",
   style,
 }: TextInputProps) {
   const autoId = useId();
@@ -641,7 +670,11 @@ export function TextInput({
         ...style,
       }}
     >
-      {label ? <FieldLabel htmlFor={inputId}>{label}</FieldLabel> : null}
+      {label ? (
+        <FieldLabel htmlFor={inputId} style={labelStyle}>
+          {label}
+        </FieldLabel>
+      ) : null}
       <input
         ref={inputRef}
         id={inputId}
@@ -654,7 +687,7 @@ export function TextInput({
         maxLength={maxLength}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        style={INPUT_STYLE}
+        style={size === "lg" ? LARGE_INPUT_STYLE : INPUT_STYLE}
       />
       <FieldMessage error={error} hint={hint} />
     </div>

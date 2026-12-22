@@ -240,6 +240,7 @@ function buildPersonal(
     myVote: view.myVote,
     matched: reveal.matchedIds.includes(meId),
     pickedName: pickedId === null ? null : nameOf(players, pickedId, t.common.someone),
+    multiplier: view.pointsMultiplier,
   });
 }
 

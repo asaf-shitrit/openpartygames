@@ -148,7 +148,7 @@ describe("the draw screen", () => {
     cleanup();
 
     renderDraw("Phone: Sam drawing", { myDone: true });
-    expect(screen.getByText(en.sketchPhone.sent)).toBeTruthy();
+    expect(screen.getByText(/^Sent to /)).toBeTruthy();
     expect(screen.queryByRole("button", { name: en.sketchPhone.imDone })).toBeNull();
   });
 

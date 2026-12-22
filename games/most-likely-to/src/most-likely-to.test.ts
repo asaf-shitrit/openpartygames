@@ -348,6 +348,39 @@ describe("scoring and outcomes", () => {
   });
 });
 
+describe("final rounds", () => {
+  const MATCHED = { p1: "p2", p2: "p2", p3: "p1" };
+
+  it.each([1, 2, 3, 5, 10])("doubles only the last two of %i rounds, and says so in every view", (length) => {
+    const c = makeCtx({ n: 3, content: { kind: "superlatives", items: PROMPTS.slice(0, length) } });
+    let state = setup(c);
+    const paid: number[] = [];
+    while (!state.finished) {
+      const announced = buildHostView(state).pointsMultiplier;
+      expect(buildPlayerView(state, "p1").pointsMultiplier).toBe(announced);
+      state = castVotes(state, c, MATCHED);
+      expect(state.pointsThisRound).toEqual({
+        p1: POINTS_PER_MATCH * (announced ?? 0),
+        p2: POINTS_PER_MATCH * (announced ?? 0),
+        p3: 0,
+      });
+      expect(buildHostView(state).pointsMultiplier).toBe(announced);
+      paid.push(state.pointsThisRound.p1 ?? 0);
+      state = onDeadline(state, c);
+    }
+    const normal = Math.max(0, length - 2);
+    expect(paid.slice(0, normal).every((points) => points === POINTS_PER_MATCH)).toBe(true);
+    expect(paid.slice(normal).every((points) => points === 2 * POINTS_PER_MATCH)).toBe(true);
+  });
+
+  it("shows a reveal saved before final rounds existed at the points it paid", () => {
+    const c = makeCtx({ n: 3, content: { kind: "superlatives", items: PROMPTS.slice(0, 1) } });
+    const { pointsMultiplier: _dropped, ...saved } = castVotes(setup(c), c, MATCHED);
+    expect(buildHostView(saved).pointsMultiplier).toBe(1);
+    expect(buildPlayerView(saved, "p1").pointsMultiplier).toBe(1);
+  });
+});
+
 describe("phase transitions", () => {
   it("vote -> reveal -> vote for a non-final round", () => {
     const c = makeCtx({ n: 3 });

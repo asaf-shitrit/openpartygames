@@ -19,6 +19,7 @@ import {
   useBuzz,
   usePinnedBarScrollPadding,
 } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { MltAction, MltHostView, MltPhase, MltPlayerView } from "../state";
@@ -405,6 +406,7 @@ export function Phone({
       fit={view.phase === "vote" && stage === null}
       roomCode={phoneRoomCode(room)}
       style={stage === null ? undefined : NO_TV_SCREEN}
+      finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.roundNumber, count: view.roundCount })}
     >
       <PhaseEnter phaseKey={`${view.roundNumber}:${view.phase}`}>
         {renderPhase({
