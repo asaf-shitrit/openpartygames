@@ -807,12 +807,12 @@ function DiscussWord({ view }: { view: ImposterPlayerView }) {
         flexGrow: 1,
         // Its own content may need more than the space left at 200% text, and must not spill out.
         flexShrink: 0,
-        padding: "16px 20px",
+        padding: "8px 20px",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: 12,
+        gap: 8,
         textAlign: "center",
       }}
     >
