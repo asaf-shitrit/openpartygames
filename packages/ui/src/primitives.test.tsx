@@ -85,6 +85,13 @@ describe("StickyNote", () => {
 });
 
 describe("LinedCard", () => {
+  it("is ruled for the TV only when asked", () => {
+    const { container, rerender } = render(<LinedCard>Words</LinedCard>);
+    expect(container.querySelector(".opg-lined-tv")).toBeNull();
+    rerender(<LinedCard tv>Words</LinedCard>);
+    expect(container.querySelector(".opg-lined.opg-lined-tv")).not.toBeNull();
+  });
+
   it("adds the lined class and default tilt", () => {
     const { container } = render(<LinedCard>lines</LinedCard>);
     const el = firstChild(container);
@@ -403,6 +410,20 @@ describe("Switch", () => {
 });
 
 describe("TextInput", () => {
+  it("takes a heading-style label and a larger field for a screen's one answer", () => {
+    render(
+      <TextInput
+        value=""
+        onChange={() => undefined}
+        label="Your lie"
+        labelStyle={{ textTransform: "none" }}
+        size="lg"
+      />,
+    );
+    expect(screen.getByText("Your lie").style.textTransform).toBe("none");
+    expect(screen.getByLabelText("Your lie").style.fontSize).toBe("26px");
+  });
+
   it("associates its label and renders the value", () => {
     render(
       <TextInput

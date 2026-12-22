@@ -28,31 +28,25 @@ import {
   revealRole,
 } from "./reveal-timeline";
 import type { PersonalReveal } from "./reveal-timeline";
+import { PersonalNote } from "./stage/PersonalNote";
 import { StageReveal } from "./stage/Reveal";
 import { avatarOf, nameOf } from "./stage/common";
 
-function ResultCard({
-  view,
-  players,
-  personal,
-  live,
-  cardRef,
-}: {
+interface ResultCardProps {
   view: ImposterPlayerView;
   players: PlayerSummary[];
   personal: PersonalReveal;
   live: boolean;
   cardRef: RefObject<HTMLDivElement | null>;
-}) {
+}
+
+function ResultCard({ view, players, personal, live, cardRef }: ResultCardProps) {
   const { t } = useLocale();
   const imposter = nameOf(players, view.imposterId, t.common.someone);
   return (
-    // `overflowX: hidden` (X only -- the card's own content can genuinely grow taller than its
-    // box at 200% text, and clipping Y too would cut real text off): the card's own `-1deg` tilt
-    // rotates a tall box, and even a small angle displaces its corners several px past its
-    // un-rotated footprint over that height -- real geometry with nothing to contain it
-    // otherwise (same fact behind the sticker-burst and the no-TV result card's tilted-card fix).
-    <div ref={cardRef} style={{ flexGrow: 1, display: "flex", overflowX: "hidden" }}>
+    // Never clipped: the tilt moves a tall card's corners a few px past its own box, and hiding
+    // that cut the card's drawn edge off. The page's side padding is wide enough to hold them.
+    <div ref={cardRef} style={{ flexGrow: 1, minWidth: 0, display: "flex" }}>
       <Card
         variant="L"
         tilt={-1}
@@ -107,6 +101,27 @@ function ResultCard({
         </div>
       </Card>
     </div>
+  );
+}
+
+interface PersonalProps extends ResultCardProps {
+  noTv: boolean;
+  me: PlayerSummary | null;
+}
+
+/** This phone's own news: a card of its own, or a line under the stage in a no-TV room. */
+function Personal({ noTv, me, ...card }: PersonalProps) {
+  if (!noTv) return <ResultCard {...card} />;
+  const { personal, live, cardRef } = card;
+  return (
+    <PersonalNote
+      me={me}
+      headline={personal.headline}
+      sub={personal.sub}
+      level={1}
+      celebration={personal.celebrate ? <StickerBurst live={live} count={14} size={340} /> : undefined}
+      noteRef={cardRef}
+    />
   );
 }
 
@@ -196,9 +211,11 @@ export function PhoneReveal(props: PhoneRevealProps) {
         clock={props.clock}
       />
       {personalReached ? (
-        <ResultCard
+        <Personal
+          noTv={stage !== null}
           view={view}
           players={players}
+          me={me}
           personal={personal}
           live={moment.live}
           cardRef={cardRef}

@@ -202,6 +202,17 @@ function WritePhase({
   );
 }
 
+/** The field's label, drawn as the design's marker heading rather than a small caption. */
+const YOUR_LIE_LABEL: CSSProperties = {
+  fontFamily: "var(--opg-font-marker)",
+  fontSize: 30,
+  fontWeight: 400,
+  letterSpacing: 0,
+  lineHeight: 1.1,
+  textTransform: "none",
+  color: "var(--opg-ink)",
+};
+
 function WriteForm({
   view,
   send,
@@ -220,11 +231,14 @@ function WriteForm({
         style={{
           display: "flex",
           flexDirection: "column",
+          flexGrow: 1,
           gap: 12,
           marginTop: 8,
         }}
       >
         <TextInput
+          size="lg"
+          labelStyle={YOUR_LIE_LABEL}
           label={t.realOrNah.yourLie}
           value={text}
           onChange={setText}
@@ -234,6 +248,8 @@ function WriteForm({
           error={lieErrorText(t, view.lieError)}
           hint={t.realOrNah.lieHint}
         />
+        {/* Pinned to the foot of the screen, under the thumb, as on the ballot. */}
+        <div style={{ marginTop: "auto" }} />
         <Button
           fullWidth
           disabled={!ready}

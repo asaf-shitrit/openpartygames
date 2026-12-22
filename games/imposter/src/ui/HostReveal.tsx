@@ -15,6 +15,7 @@ import {
   anchorAt,
   Avatar,
   Card,
+  fitTextSize,
   FxIn,
   Highlight,
   Marker,
@@ -43,18 +44,13 @@ import {
 import type { ScratchMark } from "./reveal-timeline";
 
 const TILTS = [-1.5, 1, -1, 1.5, -1, 2];
-// A tie or no-votes outcome stacks every reserved section -- caption, centered verdict, tile
-// row, footer and next note -- and at 44px this column ran 39px past the stage's 1080px floor
-// once the sticky note actually rendered (previously invisible: the dev-gallery fixtures that
-// exercise this were frozen on the intro beat until the note itself was fixed to unfreeze). 36px
-// still reads as generous next to the tile row's own internal spacing and closes the gap.
 const ROOT: CSSProperties = {
   position: "relative",
   flexGrow: 1,
   display: "flex",
   flexDirection: "column",
   justifyContent: "center",
-  gap: 8,
+  gap: 24,
 };
 const CAPTION: CSSProperties = {
   fontSize: 44,
@@ -79,6 +75,20 @@ const TILE_SLOT: CSSProperties = {
   display: "flex",
   flexDirection: "column",
 };
+
+/** The unmasked imposter's slot: wider than the rest, and lifted off their baseline. */
+const BIG_TILE_WIDTH = 360;
+const COMPACT_BIG_TILE_WIDTH = 320;
+const BIG_TILE_LIFT = 40;
+
+function slotStyle(big: boolean, compact: boolean): CSSProperties {
+  if (!big) return TILE_SLOT;
+  return {
+    ...TILE_SLOT,
+    flex: `0 0 ${compact ? COMPACT_BIG_TILE_WIDTH : BIG_TILE_WIDTH}px`,
+    marginBottom: BIG_TILE_LIFT,
+  };
+}
 
 const TILE: CSSProperties = {
   display: "flex",
@@ -326,7 +336,12 @@ export function verdictSentence(
 
 function tileStyle(highlighted: boolean): CSSProperties {
   if (!highlighted) return TILE;
-  return { ...TILE, border: "5px solid var(--opg-ink)" };
+  return {
+    ...TILE,
+    gap: 12,
+    padding: "48px 16px 24px",
+    border: "5px solid var(--opg-ink)",
+  };
 }
 
 /** Dotted doodle footprints left behind by an imposter who slipped away. */
@@ -354,10 +369,12 @@ function Footprints() {
 function VoterAvatar({
   players,
   id,
+  size,
   live,
 }: {
   players: PlayerSummary[];
   id: PlayerId;
+  size: number;
   live: boolean;
 }) {
   const { t } = useLocale();
@@ -365,12 +382,15 @@ function VoterAvatar({
     <FxIn live={live} preset="pop" style={{ display: "inline-flex" }}>
       <Avatar
         id={avatarOf(players, id)}
-        size={40}
+        size={size}
         alt={avatarLabel(t, players, id)}
       />
     </FxIn>
   );
 }
+
+/** White under the red ink, so a stamp reads where it crosses the tile's own border. */
+const STAMP_PAPER: CSSProperties = { background: "var(--opg-card)" };
 
 const LONG_STAMP_TEXT_LENGTH = 10;
 const SHORT_STAMP_SIZE = 52;
@@ -380,7 +400,6 @@ const LONG_STAMP_SIZE = 40;
 const COMPACT_SHORT_STAMP_SIZE = 38;
 const COMPACT_LONG_STAMP_SIZE = 34;
 
-/** Long tile stamps ("Not the imposter") get a smaller size so they never wrap to two lines. */
 function stampSizeFor(text: string, compact: boolean): number {
   const long = text.length > LONG_STAMP_TEXT_LENGTH;
   if (compact) return long ? COMPACT_LONG_STAMP_SIZE : COMPACT_SHORT_STAMP_SIZE;
@@ -388,14 +407,16 @@ function stampSizeFor(text: string, compact: boolean): number {
 }
 
 /**
- * A compact tile cannot hold a long stamp on one line: centred on the first tile it runs off
- * the left edge of the stage and over the caption. So there it wraps inside the tile's width.
+ * A long stamp ("Not the imposter") is wider than an ordinary tile: on one line it slides under
+ * the imposter's bigger tile beside it, or off the stage from the first one. So it wraps inside
+ * the tile's own width.
  */
-function stampWraps(text: string, compact: boolean): boolean {
-  return compact && text.length > LONG_STAMP_TEXT_LENGTH;
+function stampWraps(text: string): boolean {
+  return text.length > LONG_STAMP_TEXT_LENGTH;
 }
 
 const WRAPPED_STAMP: CSSProperties = {
+  ...STAMP_PAPER,
   whiteSpace: "normal",
   textAlign: "center",
   justifyContent: "center",
@@ -411,7 +432,7 @@ function TileStampBadge({
   shakeRef: RefObject<HTMLElement | null>;
   compact: boolean;
 }) {
-  const wraps = stampWraps(stamp.text, compact);
+  const wraps = stampWraps(stamp.text);
   return (
     <div
       style={{
@@ -429,7 +450,7 @@ function TileStampBadge({
         shake={stamp.shake}
         shakeRef={shakeRef}
         size={stampSizeFor(stamp.text, compact)}
-        style={wraps ? WRAPPED_STAMP : undefined}
+        style={wraps ? WRAPPED_STAMP : STAMP_PAPER}
       >
         {stamp.text}
       </SlamStamp>
@@ -456,24 +477,86 @@ function voteLabel(t: Dictionary, shown: number): string {
   return format(pickPluralByCount(shown, t.imposter.reveal.votes), { count: shown });
 }
 
+interface TallyLook {
+  stacked: boolean;
+  fontSize: number;
+  gap: number;
+}
+
+/** Past this many marks the big tile's larger label no longer fits beside them. */
+const BIG_TALLY_MAX = 4;
+
 /**
  * Scratches beside the label need ~290px for seven votes, which a compact (200px) tile cannot
  * give: the label wrapped past the tile. Compact tiles stack the label under the scratches.
  */
-function TallyRow({ count, shown, compact }: { count: number; shown: number; compact: boolean }) {
+function tallyLook(count: number, compact: boolean, big: boolean): TallyLook {
+  if (!big) return { stacked: compact, fontSize: 36, gap: 12 };
+  if (count <= BIG_TALLY_MAX) return { stacked: false, fontSize: 44, gap: 14 };
+  return { stacked: compact, fontSize: 36, gap: 14 };
+}
+
+function tallyRowStyle(look: TallyLook): CSSProperties {
+  const row: CSSProperties = { display: "flex", alignItems: "center" };
+  if (!look.stacked) return { ...row, height: 60, gap: look.gap };
+  return { ...row, height: 100, flexDirection: "column", justifyContent: "center", gap: 4 };
+}
+
+function TallyRow({ count, shown, look }: { count: number; shown: number; look: TallyLook }) {
   const { t } = useLocale();
   return (
-    <div
-      style={
-        compact
-          ? { height: 100, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4 }
-          : { height: 60, display: "flex", alignItems: "center", gap: 12 }
-      }
-    >
+    <div style={tallyRowStyle(look)}>
       <TallyScratch count={count} drawn={shown} size={50} label={voteLabel(t, shown)} />
-      <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1 }}>
+      <div style={{ fontSize: look.fontSize, fontWeight: 700, lineHeight: 1 }}>
         {voteLabel(t, shown)}
       </div>
+    </div>
+  );
+}
+
+interface VoterLook {
+  /** How many avatars the row holds before the rest become "+N". */
+  cap: number;
+  avatar: number;
+}
+
+/** Seven voters is the most one tile can take, and the big tile fits them all once they shrink. */
+function voterLook(count: number, compact: boolean, big: boolean): VoterLook {
+  if (big) return { cap: 7, avatar: count > 4 ? 34 : 48 };
+  // Four avatars plus a "+N" are wider than a compact tile.
+  return { cap: compact ? 3 : 4, avatar: 40 };
+}
+
+/** The longest list of names each tile holds on one line at 28px, the TV's floor. */
+const BIG_NAMES_MAX = 20;
+const SINGLE_NAME_MAX = 10;
+const COMPACT_SINGLE_NAME_MAX = 7;
+
+/** A lone voter's name, beside their avatar on an ordinary tile. Null when it would not fit. */
+export function loneVoterName(names: readonly string[], compact: boolean): string | null {
+  const [name] = names;
+  if (name === undefined || names.length > 1) return null;
+  return name.length <= (compact ? COMPACT_SINGLE_NAME_MAX : SINGLE_NAME_MAX) ? name : null;
+}
+
+/** Every voter's name, under their avatars on the big tile. Null when they would not fit. */
+export function voterNamesLine(names: readonly string[]): string | null {
+  const line = names.join(", ");
+  return line.length > 0 && line.length <= BIG_NAMES_MAX ? line : null;
+}
+
+function VoterName({ children, muted = false }: { children: string; muted?: boolean }) {
+  return (
+    <div
+      style={{
+        fontSize: 28,
+        fontWeight: 700,
+        lineHeight: 1.2,
+        whiteSpace: "nowrap",
+        color: muted ? "var(--opg-ink-secondary)" : undefined,
+      }}
+    >
+      {children}
     </div>
   );
 }
@@ -484,33 +567,63 @@ function VoterRow({
   live,
   players,
   compact,
+  big,
 }: {
   voters: PlayerId[];
   shown: number;
   live: boolean;
   players: PlayerSummary[];
   compact: boolean;
+  big: boolean;
 }) {
-  // Four avatars plus a "+N" are wider than a compact tile.
-  const cap = compact ? 3 : 4;
+  const { t } = useLocale();
+  const { cap, avatar } = voterLook(voters.length, compact, big);
+  const names = voters.slice(0, shown).map((id) => nameOf(t, players, id));
+  const lone = big ? null : loneVoterName(names, compact);
+  const line = big ? voterNamesLine(names) : null;
   return (
-    <div style={{ height: 44, display: "flex", alignItems: "center", gap: 6 }}>
-      {voters.slice(0, Math.min(shown, cap)).map((voterId) => (
-        <VoterAvatar key={voterId} players={players} id={voterId} live={live} />
-      ))}
-      {shown > cap ? (
-        <div style={{ fontSize: 28, fontWeight: 700 }}><bdi dir="ltr">+{shown - cap}</bdi></div>
-      ) : null}
-    </div>
+    <>
+      <div style={{ height: big ? 48 : 44, display: "flex", alignItems: "center", gap: 6 }}>
+        {voters.slice(0, Math.min(shown, cap)).map((voterId) => (
+          <VoterAvatar key={voterId} players={players} id={voterId} size={avatar} live={live} />
+        ))}
+        {lone === null ? null : <VoterName>{lone}</VoterName>}
+        {shown > cap ? (
+          <div style={{ fontSize: 28, fontWeight: 700 }}><bdi dir="ltr">+{shown - cap}</bdi></div>
+        ) : null}
+      </div>
+      {line === null ? null : <VoterName muted>{line}</VoterName>}
+    </>
   );
+}
+
+/** Past this many letters a name crowds the edges of a compact tile. */
+const COMPACT_NAME_ROOMY_MAX = 8;
+/** Past this many letters a name at the big tile's own size runs out of the tile. */
+const BIG_NAME_ROOMY_MAX = 9;
+
+interface FaceLook {
+  avatar: number;
+  name: number;
+}
+
+function faceLook(name: string, compact: boolean, big: boolean): FaceLook {
+  if (!big) {
+    const tight = compact && name.length > COMPACT_NAME_ROOMY_MAX;
+    return { avatar: compact ? 88 : 110, name: tight ? 30 : 36 };
+  }
+  return { avatar: compact ? 130 : 170, name: name.length > BIG_NAME_ROOMY_MAX ? 36 : 48 };
 }
 
 function RevealTile(props: RevealTileProps) {
   const { t } = useLocale();
   const { id, index, voters, order, drawn, compact, live } = props;
   const shown = marksForTarget(order, id, drawn);
+  const big = props.highlighted;
+  const name = nameOf(t, props.players, id);
+  const face = faceLook(name, compact, big);
   return (
-    <div data-tile-id={id} style={TILE_SLOT}>
+    <div data-tile-id={id} data-big={big} style={slotStyle(big, compact)}>
       <Card
         variant={index % 2 === 0 ? "M" : "Malt"}
         tilt={TILTS[index % TILTS.length]}
@@ -520,22 +633,40 @@ function RevealTile(props: RevealTileProps) {
       >
         <Avatar
           id={avatarOf(props.players, id)}
-          size={compact ? 88 : 110}
+          size={face.avatar}
           alt={avatarLabel(t, props.players, id)}
         />
-        <div style={{ fontSize: 36, fontWeight: 700, lineHeight: 1.1 }}>
-          {nameOf(t, props.players, id)}
+        <div
+          style={{
+            maxWidth: "100%",
+            fontSize: face.name,
+            fontWeight: 700,
+            lineHeight: 1.1,
+            textAlign: "center",
+            overflowWrap: "anywhere",
+          }}
+        >
+          {name}
         </div>
-        <TallyRow count={voters.length} shown={shown} compact={compact} />
+        <TallyRow
+          count={voters.length}
+          shown={shown}
+          look={tallyLook(voters.length, compact, big)}
+        />
         <VoterRow
           voters={voters}
           shown={shown}
           live={live}
           players={props.players}
           compact={compact}
+          big={big}
         />
         {props.stamp === null ? null : (
-          <TileStampBadge stamp={props.stamp} shakeRef={props.shakeRef} compact={compact} />
+          <TileStampBadge
+            stamp={props.stamp}
+            shakeRef={props.shakeRef}
+            compact={compact && !big}
+          />
         )}
         {props.footprints ? (
           <div style={{ position: "absolute", insetInlineEnd: -22, bottom: -22 }}>
@@ -559,6 +690,12 @@ interface RevealTileRowProps {
   shakeRef: RefObject<HTMLElement | null>;
 }
 
+/**
+ * The row is as tall as the imposter's tile will be, from the first beat, so nothing above or
+ * below it moves when that tile grows.
+ */
+const TILE_ROW_HEIGHT = 550;
+
 function RevealTileRow(props: RevealTileRowProps) {
   const { view, plan, players, verdict, shakeRef } = props;
   const compact = view.playerIds.length > 6;
@@ -568,10 +705,8 @@ function RevealTileRow(props: RevealTileRowProps) {
         display: "flex",
         alignItems: "flex-end",
         justifyContent: "space-between",
-        gap: 24,
-        // Compact tiles hang a two-line stamp ~56px above their top edge; this keeps it clear
-        // of the "And the imposter is…" caption.
-        marginTop: compact ? 56 : 0,
+        gap: compact ? 16 : 24,
+        minHeight: TILE_ROW_HEIGHT,
       }}
     >
       {view.playerIds.map((id, index) => (
@@ -595,52 +730,47 @@ function RevealTileRow(props: RevealTileRowProps) {
   );
 }
 
-/** Reserved heights so the caption and centered verdict never push the tile row when they arrive. */
-const CAPTION_RESERVED_HEIGHT = 60;
-const VERDICT_RESERVED_HEIGHT = 132;
-
-function Caption({ suspense }: { suspense: boolean }) {
-  const { t } = useLocale();
-  return (
-    <div
-      data-testid="reveal-caption"
-      style={{
-        height: CAPTION_RESERVED_HEIGHT,
-        visibility: suspense ? "visible" : "hidden",
-      }}
-    >
-      {suspense ? <div style={CAPTION}>{t.imposter.reveal.andImposterIs}</div> : null}
-    </div>
-  );
-}
-
-function CenteredVerdict({
+/**
+ * The line beside the title: "And the imposter is…" while the room waits, then the tie or
+ * no-votes stamp. It sits next to the title rather than under it, so neither one costs the
+ * tiles any height.
+ */
+function TitleAside({
+  stage,
   verdict,
-  live,
   shakeRef,
 }: {
+  stage: Stage;
   verdict: VerdictView;
-  live: boolean;
   shakeRef: RefObject<HTMLElement | null>;
 }) {
-  return (
-    <div
-      data-testid="reveal-centered-verdict"
-      style={{
-        height: VERDICT_RESERVED_HEIGHT,
-        display: "flex",
-        justifyContent: "center",
-        visibility: verdict.centered === null ? "hidden" : "visible",
-      }}
-    >
-      {verdict.centered === null ? null : (
-        <SlamStamp live={live} shake="small" shakeRef={shakeRef} size={64}>
+  const { t } = useLocale();
+  if (verdict.centered !== null) {
+    return (
+      <div data-testid="reveal-centered-verdict" style={{ display: "flex" }}>
+        <SlamStamp
+          live={stage.verdictLive}
+          shake="small"
+          shakeRef={shakeRef}
+          size={64}
+          style={STAMP_PAPER}
+        >
           {verdict.centered}
         </SlamStamp>
-      )}
+      </div>
+    );
+  }
+  // Once the imposter is stamped the sentence has its answer, and the caption steps aside.
+  if (!stage.suspense || verdict.highlightedId !== null) return null;
+  return (
+    <div data-testid="reveal-caption" style={CAPTION}>
+      {t.imposter.reveal.andImposterIs}
     </div>
   );
 }
+
+/** What the decoy word may take of the footer, so a long one leaves room for the note. */
+const DECOY_WORD_WIDTH = 620;
 
 function DecoyFooter({
   view,
@@ -653,23 +783,25 @@ function DecoyFooter({
 }) {
   const { t } = useLocale();
   const imposter = nameOf(t, players, view.imposterId);
+  const word = view.decoyWord ?? "—";
   return (
     <FxIn live={live} preset="fadeIn">
       <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-        <div style={{ fontSize: 44, fontWeight: 700 }}>
+        <div style={{ minWidth: 0, fontSize: 44, fontWeight: 700, lineHeight: 1.1 }}>
           {format(t.imposter.reveal.decoyWas, { name: imposter })}
         </div>
-        <Highlight style={{ padding: "0 14px" }}>
-          <Marker size={88}>{view.decoyWord ?? "—"}</Marker>
+        <Highlight style={{ flexShrink: 0, padding: "0 14px" }}>
+          <Marker size={fitTextSize(word, { max: 88, min: 48, widthPx: DECOY_WORD_WIDTH })}>
+            {word}
+          </Marker>
         </Highlight>
       </div>
     </FxIn>
   );
 }
 
-/** Reserved heights for the footer and note, so their arrival never jumps the centered body. */
+/** Reserved, so the decoy word and the note never move the tiles when they arrive. */
 const FOOTER_RESERVED_HEIGHT = 108;
-const NOTE_RESERVED_HEIGHT = 92;
 
 function UnmaskFooter({
   view,
@@ -684,7 +816,8 @@ function UnmaskFooter({
     <div
       data-testid="reveal-footer"
       style={{
-        height: FOOTER_RESERVED_HEIGHT,
+        flex: "1 1 0",
+        minWidth: 0,
         visibility: stage.unmask ? "visible" : "hidden",
       }}
     >
@@ -722,8 +855,8 @@ function NextNote({
     <div
       data-testid="reveal-next-note"
       style={{
-        height: NOTE_RESERVED_HEIGHT,
-        alignSelf: "flex-end",
+        flexShrink: 0,
+        maxWidth: 660,
         visibility: stage.next ? "visible" : "hidden",
       }}
     >
@@ -782,32 +915,17 @@ interface RevealStageProps {
   shakeRef: RefObject<HTMLElement | null>;
 }
 
-/** Only a tie or a no-votes outcome ever has centered verdict text (see `centeredText`); a
- * caught or wrong accusation never does, for the whole life of this reveal. Reserving
- * `VERDICT_RESERVED_HEIGHT` for a box that can never show anything on those two outcomes was
- * costing every reveal 132px of TV height it never needed, which is exactly what pushed the
- * "next" sticky note 39-40px past the stage's bottom edge once the note itself finally
- * rendered. */
-function canCenterVerdict(outcome: RevealOutcome): boolean {
-  return outcome.kind === "tie" || outcome.kind === "no-votes";
-}
-
 function RevealStage(props: RevealStageProps) {
   const { t } = useLocale();
   const { view, players, plan, stage, verdict, shakeRef } = props;
   return (
     <>
-      <FxIn live={stage.introLive} preset="slideIn">
-        <Marker size={96} level={1}>{t.imposter.reveal.votesAreIn}</Marker>
-      </FxIn>
-      <Caption suspense={stage.suspense} />
-      {canCenterVerdict(plan.outcome) ? (
-        <CenteredVerdict
-          verdict={verdict}
-          live={stage.verdictLive}
-          shakeRef={shakeRef}
-        />
-      ) : null}
+      <div style={{ display: "flex", alignItems: "center", gap: 48 }}>
+        <FxIn live={stage.introLive} preset="slideIn">
+          <Marker size={96} level={1}>{t.imposter.reveal.votesAreIn}</Marker>
+        </FxIn>
+        <TitleAside stage={stage} verdict={verdict} shakeRef={shakeRef} />
+      </div>
       <RevealTileRow
         view={view}
         plan={plan}
@@ -818,8 +936,17 @@ function RevealStage(props: RevealStageProps) {
         shakeRef={shakeRef}
       />
       <Spotlight on={props.spotlightOn} targets={props.targets} />
-      <UnmaskFooter view={view} players={players} stage={stage} />
-      <NextNote view={view} players={players} stage={stage} />
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 48,
+          minHeight: FOOTER_RESERVED_HEIGHT,
+        }}
+      >
+        <UnmaskFooter view={view} players={players} stage={stage} />
+        <NextNote view={view} players={players} stage={stage} />
+      </div>
       <VerdictAnnouncer
         view={view}
         players={players}

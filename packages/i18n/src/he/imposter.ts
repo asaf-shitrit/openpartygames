@@ -68,6 +68,8 @@ export const imposter: Dictionary["imposter"] = {
     hideShort: "הסתירו",
     showShort: "הציגו",
     covered: "מכוסה",
+    faceDown: "המילה בצד השני",
+    peekHint: "לחיצה ארוכה הופכת את הקלף. אחרי ההצצה אפשר להסתיר שוב.",
   },
   vote: {
     heading: "תצביעו בטלפונים!",

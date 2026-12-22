@@ -6,8 +6,11 @@ import type { PlayerId, PlayerSummary } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
 import {
   Avatar,
+  Card,
+  Icon,
   LetterTiles,
   Marker,
+  Tape,
   Timer,
   useCue,
   useMusic,
@@ -80,8 +83,28 @@ function TypingStatus({
     guessLength === 0 ? t.imposter.lastChance.thinking : t.imposter.lastChance.typing,
     { name: imposter },
   );
-  return <div style={{ fontSize: 40, fontWeight: 700 }}>{text}</div>;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+      <Icon name="pencil" size={48} />
+      <div style={{ fontSize: 46, fontWeight: 700, lineHeight: 1.2 }}>{text}</div>
+    </div>
+  );
 }
+
+const TAPE_WIDTH = 200;
+
+/** The paper the guess is written on, taped to the stage. Wide enough for a usual word's tiles. */
+const PAPER: CSSProperties = {
+  minWidth: 580,
+  padding: "40px 56px 36px",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: 18,
+};
+
+/** The tiles shrink to this, so a guess at the length limit still leaves room for the timer. */
+const TILES_MAX_WIDTH = 1000;
 
 function TypingCard({
   view,
@@ -95,17 +118,16 @@ function TypingCard({
   const { t } = useLocale();
   const imposter = nameOf(t, players, view.imposterId);
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 18,
-      }}
-    >
+    <Card variant="L" tilt={-1.5} style={PAPER}>
+      <Tape
+        left={`calc(50% - ${TAPE_WIDTH / 2}px)`}
+        top={-24}
+        width={TAPE_WIDTH}
+        height={46}
+      />
       <Avatar
         id={avatarOf(players, view.imposterId)}
-        size={220}
+        size={280}
         alt={avatarLabel(t, players, view.imposterId)}
       />
       <TypingStatus imposter={imposter} guessLength={guessLength} />
@@ -113,9 +135,12 @@ function TypingCard({
         length={guessLength}
         live
         size={64}
+        maxWidthPx={TILES_MAX_WIDTH}
         label={lettersLabel(t, guessLength, 0)}
+        // The row keeps its height before the first letter, so the card never jumps.
+        style={{ minHeight: 64, alignItems: "center" }}
       />
-    </div>
+    </Card>
   );
 }
 
@@ -147,7 +172,7 @@ export function HostLastChance({
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
-        gap: 48,
+        gap: 44,
       }}
     >
       <div

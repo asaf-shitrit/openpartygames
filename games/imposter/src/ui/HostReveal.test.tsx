@@ -4,7 +4,13 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "@opg/i18n";
 import type { CueId, ServerClock, SoundEngine } from "@opg/ui";
 import { SoundProvider } from "@opg/ui";
-import { HostReveal, measureTargets, wobbleTiles } from "./HostReveal";
+import {
+  HostReveal,
+  loneVoterName,
+  measureTargets,
+  voterNamesLine,
+  wobbleTiles,
+} from "./HostReveal";
 import { REVEAL_PREVIEW_START, imposterPreviews } from "./preview";
 
 afterEach(() => {
@@ -200,31 +206,50 @@ describe("HostReveal, suspense", () => {
   });
 });
 
-describe("HostReveal, reserved heights", () => {
-  it("reserves the caption and centered verdict heights from mount", () => {
+describe("HostReveal, nothing moves when the verdict lands", () => {
+  it("holds the tile row at the imposter's full height from mount", () => {
     vi.useFakeTimers();
-    const { rendered, advanceTo } = setup("Host: reveal tie", 0);
-    const caption = rendered.container.querySelector(
-      '[data-testid="reveal-caption"]',
-    );
-    const verdict = rendered.container.querySelector(
-      '[data-testid="reveal-centered-verdict"]',
-    );
-    if (!(caption instanceof HTMLElement)) throw new Error("no caption");
-    if (!(verdict instanceof HTMLElement)) throw new Error("no verdict slot");
-    const captionHeight = caption.style.height;
-    const verdictHeight = verdict.style.height;
-    expect(captionHeight).not.toBe("");
-    expect(verdictHeight).not.toBe("");
-    expect(caption.style.visibility).toBe("hidden");
-    expect(verdict.style.visibility).toBe("hidden");
+    const { rendered, advanceTo } = setup("Host: reveal", 0);
+    const row = rendered.container.querySelector("[data-tile-id]")?.parentElement;
+    const height = row?.style.minHeight;
+    expect(height).toBeTruthy();
+    expect(rendered.container.querySelector('[data-big="true"]')).toBeNull();
 
     advanceTo(8100);
-    expect(caption.style.visibility).toBe("visible");
-    expect(verdict.style.visibility).toBe("visible");
-    expect(screen.getByText("It's a tie!")).toBeTruthy();
-    expect(caption.style.height).toBe(captionHeight);
-    expect(verdict.style.height).toBe(verdictHeight);
+    const big = rendered.container.querySelectorAll('[data-big="true"]');
+    expect([...big].map((tile) => tile.getAttribute("data-tile-id"))).toEqual(["priya"]);
+    expect(row?.style.minHeight).toBe(height);
+  });
+
+  it("asks who the imposter is beside the title, then answers a tie in the same place", () => {
+    vi.useFakeTimers();
+    const { rendered, advanceTo } = setup("Host: reveal tie", 0);
+    const caption = () => rendered.container.querySelector('[data-testid="reveal-caption"]');
+    expect(caption()).toBeNull();
+
+    advanceTo(7000);
+    const slot = caption()?.parentElement;
+    expect(slot?.contains(screen.getByText("The votes are in"))).toBe(true);
+
+    advanceTo(8100);
+    expect(caption()).toBeNull();
+    expect(slot?.contains(screen.getByText("It's a tie!"))).toBe(true);
+  });
+});
+
+describe("the names of a tile's voters", () => {
+  it("names a lone voter only while the name fits the tile", () => {
+    expect(loneVoterName(["Priya"], true)).toBe("Priya");
+    expect(loneVoterName(["Wilhelmina"], false)).toBe("Wilhelmina");
+    expect(loneVoterName(["Wilhelmina"], true)).toBeNull();
+    expect(loneVoterName(["Maya", "Dov"], false)).toBeNull();
+    expect(loneVoterName([], false)).toBeNull();
+  });
+
+  it("lists every voter under the big tile, or none when the line would not fit", () => {
+    expect(voterNamesLine(["Maya", "Dov", "Sam", "Noa"])).toBe("Maya, Dov, Sam, Noa");
+    expect(voterNamesLine(["Wilhelmina A", "Wilhelmina B"])).toBeNull();
+    expect(voterNamesLine([])).toBeNull();
   });
 });
 

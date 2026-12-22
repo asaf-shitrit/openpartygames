@@ -25,8 +25,9 @@ const CARD_STYLE: CSSProperties = {
 
 const RING_WRAP: CSSProperties = {
   position: "relative",
-  // Suspense hangs its 16px caption ~25px below the ring; clear it so the tiles don't cover it.
-  marginBottom: 14,
+  // Suspense hangs its dots and 16px caption below the ring; clear them so the tiles don't
+  // cover either.
+  marginBottom: 34,
   width: 168,
   height: 168,
   display: "flex",
@@ -48,6 +49,8 @@ export interface StageLastChanceProps {
   deadline: number | null;
   timerStartedAt: number | null;
   clock: ServerClock;
+  /** Buzzes the last seconds, on the phone of the player who is guessing. */
+  haptics?: boolean;
 }
 
 /** The stage region during last-chance: the drain everyone watches, with no letters. */
@@ -57,6 +60,7 @@ export function StageLastChance({
   deadline,
   timerStartedAt,
   clock,
+  haptics,
 }: StageLastChanceProps) {
   const { t } = useLocale();
   const imposter = nameOf(players, view.imposterId, t.common.someone);
@@ -77,7 +81,13 @@ export function StageLastChance({
           label={t.imposter.lastChance.guessingEllipsis}
         />
         <div style={TIMER_OVERLAY}>
-          <Timer deadline={deadline} clock={clock} size={120} startedAt={timerStartedAt} />
+          <Timer
+            deadline={deadline}
+            clock={clock}
+            size={120}
+            startedAt={timerStartedAt}
+            haptics={haptics}
+          />
         </div>
       </div>
       <LetterTiles

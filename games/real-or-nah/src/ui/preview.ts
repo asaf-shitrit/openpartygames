@@ -7,7 +7,7 @@ import type {
   PlayerSummary,
 } from "@opg/protocol";
 import type { Fact } from "@opg/sdk";
-import type { PreviewMoment } from "@opg/ui";
+import type { PreviewMoment, PreviewStep } from "@opg/ui";
 import { RON_REVEAL, revealDurationMs } from "../reveal-plan";
 import {
   LIE_MAX_LENGTH,
@@ -908,6 +908,7 @@ export const realOrNahPreviews: Array<{
   surface: "host" | "phone";
   view: RonHostView | RonPlayerView;
   room: HostRoomView | PlayerRoomView;
+  steps?: readonly PreviewStep[];
 }> = [
   {
     label: "Host: write",
@@ -1118,6 +1119,21 @@ export const realOrNahPreviews: Array<{
     surface: "host",
     view: stressHostRevealSixFooled,
     room: hostRevealRoom(stressHostRevealSixFooled, STRESS_SIX_FOOLED_REVEAL, STRESS_PLAYERS),
+  },
+  // The states below live in the component, not the view, so each is played with `steps`.
+  {
+    label: "Phone: Dov writing, lie typed",
+    surface: "phone",
+    view: phoneWrite,
+    room: playerRoom(phoneWrite, WRITE_DEADLINE),
+    steps: [{ type: "cane toads" }],
+  },
+  {
+    label: "Phone: Dov voting, dingoes picked",
+    surface: "phone",
+    view: phoneVote,
+    room: playerRoom(phoneVote, VOTE_DEADLINE),
+    steps: [{ press: "button", text: "dingoes" }],
   },
 ];
 

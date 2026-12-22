@@ -2,6 +2,7 @@
 // The imposter's typing sends only a LENGTH to the TV (never letters), throttled so a fast
 // typist can't flood the room with actions.
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import type { PlayerId, PlayerSummary } from "@opg/protocol";
 import type { HeartbeatTempo, ServerClock } from "@opg/ui";
 import {
@@ -57,12 +58,15 @@ function meAvatarId(me: PlayerSummary | null) {
   return me?.avatar ?? null;
 }
 
-function MeRow({ me }: { me: PlayerSummary | null }) {
+function MeRow({ me, tagged }: { me: PlayerSummary | null; tagged: boolean }) {
   const { t } = useLocale();
+  const name = meName(t, me);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <Avatar id={meAvatarId(me)} size={50} alt={avatarAlt(t, me)} />
-      <div style={{ fontSize: 21, fontWeight: 700 }}>{meName(t, me)}</div>
+      <div style={{ fontSize: 21, fontWeight: 700 }}>
+        {tagged ? format(t.imposter.result.nameYou, { name }) : name}
+      </div>
     </div>
   );
 }
@@ -171,6 +175,13 @@ function useTypingSender(options: TypingSenderOptions): (length: number) => void
   };
 }
 
+const GUESS_LABEL: CSSProperties = {
+  fontSize: 17,
+  letterSpacing: 0,
+  textTransform: "none",
+  color: "var(--opg-ink)",
+};
+
 function GuessForm({
   view,
   send,
@@ -197,6 +208,7 @@ function GuessForm({
     <>
       <TextInput
         label={t.imposter.lastChance.yourGuessLabel}
+        labelStyle={GUESS_LABEL}
         value={text}
         onChange={onChange}
         maxLength={MAX_GUESS_LENGTH}
@@ -314,12 +326,14 @@ function StageArea({
   deadline,
   timerStartedAt,
   clock,
+  haptics = false,
 }: {
   stage: ImposterHostView | null;
   players: PlayerSummary[];
   deadline: number | null;
   timerStartedAt: number | null;
   clock: ServerClock;
+  haptics?: boolean;
 }) {
   if (stage === null) return null;
   return (
@@ -329,6 +343,7 @@ function StageArea({
       deadline={deadline}
       timerStartedAt={timerStartedAt}
       clock={clock}
+      haptics={haptics}
     />
   );
 }
@@ -342,13 +357,11 @@ export function GuessView(props: SectionProps) {
       <PhoneStrip
         gameName={t.imposter.title}
         progress={t.imposter.progress.lastChance}
+        // A no-TV stage has the clock at its centre; a second one up here would only compete.
         right={
-          <Timer
-            deadline={deadline}
-            clock={clock}
-            startedAt={timerStartedAt}
-            haptics
-          />
+          stage === null ? (
+            <Timer deadline={deadline} clock={clock} startedAt={timerStartedAt} haptics />
+          ) : undefined
         }
       />
       <StageArea
@@ -357,10 +370,11 @@ export function GuessView(props: SectionProps) {
         deadline={deadline}
         timerStartedAt={timerStartedAt}
         clock={clock}
+        haptics
       />
       {stage === null ? <CaughtBanner view={view} /> : <DecoyReminder view={view} />}
       <GuessForm view={view} send={send} clock={clock} />
-      <MeRow me={me} />
+      <MeRow me={me} tagged={stage !== null} />
     </>
   );
 }
@@ -400,7 +414,7 @@ export function GuessWaiting(props: SectionProps) {
       <PhoneStrip
         gameName={t.imposter.title}
         progress={t.imposter.progress.lastChance}
-        right={<Timer deadline={deadline} clock={clock} />}
+        right={stage === null ? <Timer deadline={deadline} clock={clock} /> : undefined}
       />
       <StageArea
         stage={stage}
