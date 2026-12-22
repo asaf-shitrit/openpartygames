@@ -326,6 +326,8 @@ These packs, and the D1 seed, come with the build and are not part of this chang
 - **The guess box keeps focus** after a guess, so the keyboard never closes mid-race.
 - **The drawer's list** in a phone-only room shows as many rows as fit under a pad of at least 296px, and
   the newest guesses win (`PhoneNoTvQuickSketchDraw360`).
+- **Hebrew is gender-neutral** (`CODING_STANDARDS.md`): the designs speak to players in noun phrases and
+  infinitives, never in a gendered verb. Undo and Clear are the shared pad's own labels, from the `kit` dictionary.
 - **Nothing is colour alone.** "Got it" has a tick, "So close!" has a target, and both have words.
 - **The pen mark** at the end of the live line shows the drawing is still moving. With reduced motion
   each batch appears at once.
