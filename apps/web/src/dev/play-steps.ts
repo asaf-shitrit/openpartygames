@@ -42,6 +42,19 @@ function painted(): Promise<void> {
   });
 }
 
+function ends(animation: Animation): boolean {
+  return animation.effect?.getComputedTiming().endTime !== Infinity;
+}
+
+/**
+ * Resolves once whatever a step set moving has come to rest: a card halfway through turning over
+ * is edge-on, with nothing of it to see or tap. Animations that loop for ever are left alone.
+ */
+async function still(): Promise<void> {
+  const moving = document.documentElement.getAnimations({ subtree: true }).filter(ends);
+  await Promise.allSettled(moving.map((animation) => animation.finished));
+}
+
 /**
  * Plays the steps in order, letting the screen render between them: a later step may need what an
  * earlier one brought up. Stops if `cancelled`.
@@ -54,5 +67,6 @@ export async function playSteps(
   if (next === undefined || cancelled()) return;
   play(next);
   await painted();
+  await still();
   await playSteps(rest, cancelled);
 }

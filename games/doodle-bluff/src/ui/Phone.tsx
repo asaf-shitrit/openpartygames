@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { PlayerRoomView } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
 import { Icon, Marker, PhaseEnter, PhoneScreen, phoneRoomCode, PhoneStrip, Timer } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { DoodleAction, DoodleHostView, DoodlePhase, DoodlePlayerView } from "../state";
@@ -100,10 +101,14 @@ function Strip({ view, deadline, timerStartedAt, clock }: Omit<PhoneProps, "room
 
 export function Phone(props: PhoneProps) {
   const roomCode = phoneRoomCode(props.room);
+  const { pointsMultiplier, roundNumber, roundCount } = props.view;
   // A no-TV draw phase gets one compact row instead of the strip and the roster: the canvas
   // needs the height.
   return (
-    <PhoneScreen roomCode={roomCode}>
+    <PhoneScreen
+      roomCode={roomCode}
+      finalRoundsLeft={doubledRoundsLeft(pointsMultiplier, { number: roundNumber, count: roundCount })}
+    >
       {props.view.phase === "draw" && props.stage !== null ? (
         <DrawHeader
           stage={props.stage}

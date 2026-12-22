@@ -1,12 +1,13 @@
 // Pure helpers for the Imposter game: guess matching, vote tallying, scoring.
 import type { PlayerId } from "@opg/protocol";
-import { answersMatch, normalizeAnswer } from "@opg/sdk";
-import type { ImposterWord } from "./state";
+import { answersMatch, normalizeAnswer, roundMultiplier } from "@opg/sdk";
+import type { ImposterState, ImposterWord } from "./state";
 import {
   POINTS_CAUGHT_BEFORE_STEAL,
   POINTS_LAST_CHANCE_STEAL,
   POINTS_PER_CORRECT_VOTE,
   POINTS_PER_WORD,
+  TWO_LAP_MAX_PLAYERS,
 } from "./state";
 
 export { normalizeAnswer } from "@opg/sdk";
@@ -138,10 +139,17 @@ export function revealOutcome(
   return { kind: "wrong", accusedId: only };
 }
 
+/** What the word being played multiplies its awards by: 2 on the last one. */
+export function currentMultiplier(state: ImposterState): number {
+  return roundMultiplier({ number: state.wordIndex + 1, count: state.words.length });
+}
+
 /** How the current word ended, as far as scoring cares. */
 export interface WordOutcome {
   caught: boolean | null;
   guessCorrect: boolean | null;
+  /** Multiplies every award. Default 1. */
+  multiplier?: number;
 }
 
 /** One entry per player currently on the roster, all on zero. */
@@ -179,15 +187,50 @@ export function scoreWord(
   playerIds: readonly PlayerId[],
 ) {
   const points = zeroPoints(playerIds);
+  const multiplier = outcome.multiplier ?? 1;
   if (outcome.caught !== true) {
-    award(points, word.imposterId, POINTS_PER_WORD);
+    award(points, word.imposterId, POINTS_PER_WORD * multiplier);
     return points;
   }
   const stolen = outcome.guessCorrect === true;
-  if (stolen) award(points, word.imposterId, POINTS_LAST_CHANCE_STEAL);
+  if (stolen) award(points, word.imposterId, POINTS_LAST_CHANCE_STEAL * multiplier);
   const votePoints = stolen ? POINTS_CAUGHT_BEFORE_STEAL : POINTS_PER_CORRECT_VOTE;
   for (const voter of tally[word.imposterId] ?? []) {
-    award(points, voter, votePoints);
+    award(points, voter, votePoints * multiplier);
   }
   return points;
+}
+
+/**
+ * Rotates the speaking order by wordIndex. The imposter gets no special seat: if they were
+ * kept out of first place, the first speaker would be proven innocent every word.
+ */
+export function buildClueOrder(
+  playerIds: readonly PlayerId[],
+  wordIndex: number,
+): PlayerId[] {
+  if (playerIds.length === 0) return [];
+  const start = wordIndex % playerIds.length;
+  return [...playerIds.slice(start), ...playerIds.slice(0, start)];
+}
+
+/** How many laps of clues a table this size gets for each word. */
+export function lapsFor(playerCount: number): number {
+  return playerCount <= TWO_LAP_MAX_PLAYERS ? 2 : 1;
+}
+
+/**
+ * The order for the next lap: the same circle, started one seat later, so whoever opened the
+ * last lap with nothing to go on now closes this one. A straight reverse would hand the last
+ * speaker two clues in a row. The rotation can do that too when players between them are away
+ * or were kicked; the unrotated order then keeps the turns apart.
+ */
+export function nextLapOrder(
+  order: readonly PlayerId[],
+  spokenIds: readonly PlayerId[],
+  connectedIds: readonly PlayerId[],
+): PlayerId[] {
+  const rotated = buildClueOrder(order, 1);
+  const opener = rotated.find((id) => connectedIds.includes(id));
+  return opener === spokenIds[spokenIds.length - 1] ? [...order] : rotated;
 }

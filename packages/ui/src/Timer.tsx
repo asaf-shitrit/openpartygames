@@ -261,11 +261,22 @@ const VISUALLY_HIDDEN: React.CSSProperties = {
   border: 0,
 };
 
-function digitStyle(big: boolean, stage: TimerStage): React.CSSProperties {
+/** From here up a ring is a screen's centrepiece, and its digits grow with it. */
+const HERO_RING_SIZE = 180;
+/** Below this the TV's 48px digits would touch the ring, so they shrink with it. */
+const TV_RING_SIZE = 140;
+
+function digitSize(size: number): number {
+  if (size < 120) return 22;
+  if (size < TV_RING_SIZE || size >= HERO_RING_SIZE) return Math.round(size * 0.285);
+  return 48;
+}
+
+function digitStyle(size: number, stage: TimerStage): React.CSSProperties {
   return {
     position: "relative",
     fontFamily: "var(--opg-font-body)",
-    fontSize: big ? 48 : 22,
+    fontSize: digitSize(size),
     fontWeight: 700,
     color: isUrgentVisual(stage) ? "var(--opg-marker)" : undefined,
     scale: stage === "final" ? "1.25" : undefined,
@@ -382,7 +393,7 @@ export function Timer({
           staticFraction={staticFraction}
           restartKey={`${startedAt ?? ""}:${deadline ?? ""}`}
         />
-        <div ref={digitsRef} style={digitStyle(big, stage)}>
+        <div ref={digitsRef} style={digitStyle(size, stage)}>
           {formatLeft(seconds)}
         </div>
       </div>

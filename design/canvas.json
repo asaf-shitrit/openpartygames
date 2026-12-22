@@ -204,6 +204,19 @@
       }
     },
     {
+      "file": "TVImposterFinalRound.dc.html",
+      "title": "TV \u00b7 Imposter \u00b7 Final round result, 2\u00d7 points",
+      "page": "imposter",
+      "x": 12240,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "imposter",
+        "label": "Host: final round, result caught nope"
+      }
+    },
+    {
       "file": "PhoneImposterCrewCard.dc.html",
       "title": "Phone \u00b7 Imposter \u00b7 Crew word",
       "page": "imposter",
@@ -213,7 +226,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone: Maya crew card"
+        "label": "Phone: Maya crew card, turned over"
       }
     },
     {
@@ -226,7 +239,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone: Priya imposter card"
+        "label": "Phone: Priya imposter card, turned over"
       }
     },
     {
@@ -252,7 +265,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone: Dov vote selecting"
+        "label": "Phone: Dov vote, Priya picked"
       }
     },
     {
@@ -265,8 +278,88 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone: Priya last chance"
+        "label": "Phone: Priya last chance, typing"
       }
+    },
+    {
+      "file": "TVImposterCluesLaps.dc.html",
+      "title": "TV \u00b7 Imposter \u00b7 Clue turns, two laps (5 or fewer)",
+      "page": "imposter",
+      "x": 2040,
+      "y": 2400,
+      "w": 1920,
+      "h": 1080,
+      "screen": { "game": "imposter", "label": "Host: clues, lap 2 of 2" }
+    },
+    {
+      "file": "TVImposterDiscuss.dc.html",
+      "title": "TV \u00b7 Imposter \u00b7 Table talk",
+      "page": "imposter",
+      "x": 4080,
+      "y": 2400,
+      "w": 1920,
+      "h": 1080,
+      "screen": { "game": "imposter", "label": "Host: discuss" }
+    },
+    {
+      "file": "TVImposterDiscussHe.dc.html",
+      "title": "TV \u00b7 Imposter \u00b7 Table talk (Hebrew)",
+      "page": "imposter",
+      "x": 6120,
+      "y": 2400,
+      "w": 1920,
+      "h": 1080,
+      "screen": { "game": "imposter", "label": "Host: discuss" }
+    },
+    {
+      "file": "PhoneImposterCluesLap.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Clue turns, two laps",
+      "page": "imposter",
+      "x": 2040,
+      "y": 3680,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Priya watching Dov's clue, lap 1 of 2" }
+    },
+    {
+      "file": "PhoneImposterCluesLapHe.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Clue turns, two laps (Hebrew)",
+      "page": "imposter",
+      "x": 2530,
+      "y": 3680,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Priya watching Dov's clue, lap 1 of 2" }
+    },
+    {
+      "file": "PhoneImposterDiscussVip.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Table talk, VIP",
+      "page": "imposter",
+      "x": 4080,
+      "y": 3680,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Maya discuss, VIP" }
+    },
+    {
+      "file": "PhoneImposterDiscuss.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Table talk",
+      "page": "imposter",
+      "x": 4570,
+      "y": 3680,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Dov discuss" }
+    },
+    {
+      "file": "PhoneImposterDiscussVipHe.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Table talk, VIP (Hebrew)",
+      "page": "imposter",
+      "x": 5060,
+      "y": 3680,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Maya discuss, VIP" }
     },
     {
       "file": "TVRealOrNahWrite.dc.html",
@@ -308,6 +401,19 @@
       }
     },
     {
+      "file": "TVRealOrNahFinalRound.dc.html",
+      "title": "TV \u00b7 Real or Nah \u00b7 Final round, 2\u00d7 points",
+      "page": "real-or-nah",
+      "x": 6120,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "real-or-nah",
+        "label": "Host: final round, write"
+      }
+    },
+    {
       "file": "PhoneRealOrNahWrite.dc.html",
       "title": "Phone \u00b7 Real or Nah \u00b7 Write a lie",
       "page": "real-or-nah",
@@ -317,7 +423,7 @@
       "h": 844,
       "screen": {
         "game": "real-or-nah",
-        "label": "Phone: Dov writing"
+        "label": "Phone: Dov writing, lie typed"
       }
     },
     {
@@ -330,7 +436,33 @@
       "h": 844,
       "screen": {
         "game": "real-or-nah",
-        "label": "Phone: Dov voting"
+        "label": "Phone: Dov voting, dingoes picked"
+      }
+    },
+    {
+      "file": "PhoneRealOrNahFinalRound.dc.html",
+      "title": "Phone \u00b7 Real or Nah \u00b7 Final round, 2\u00d7 points",
+      "page": "real-or-nah",
+      "x": 6120,
+      "y": 1280,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "real-or-nah",
+        "label": "Phone: final round, writing"
+      }
+    },
+    {
+      "file": "PhoneRealOrNahFinalRoundHe.dc.html",
+      "title": "Phone \u00b7 Real or Nah \u00b7 Final round (Hebrew)",
+      "page": "real-or-nah",
+      "x": 6610,
+      "y": 1280,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "real-or-nah",
+        "label": "Phone: final round, writing"
       }
     },
     {
@@ -510,6 +642,19 @@
       }
     },
     {
+      "file": "PhoneNoTvMltFinalRounds.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Most Likely To \u00b7 Final rounds, 2\u00d7 points",
+      "page": "no-tv",
+      "x": 2700,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "most-likely-to",
+        "label": "Phone (no-TV): final rounds, vote"
+      }
+    },
+    {
       "file": "PhoneNoTvImposterWordCheck.dc.html",
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Word check",
       "page": "no-tv",
@@ -545,7 +690,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone (no-TV): Dov vote selecting"
+        "label": "Phone (no-TV): Dov vote, Priya picked"
       }
     },
     {
@@ -558,7 +703,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone (no-TV): Dov reveal settled"
+        "label": "Phone (no-TV): Priya reveal settled"
       }
     },
     {
@@ -571,7 +716,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone (no-TV): Priya last chance"
+        "label": "Phone (no-TV): Priya last chance, typing"
       }
     },
     {
@@ -584,8 +729,38 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone (no-TV): Dov result settled"
+        "label": "Phone (no-TV): Priya result settled"
       }
+    },
+    {
+      "file": "PhoneNoTvImposterCluesLap.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Clue turns, two laps",
+      "page": "no-tv",
+      "x": 2700,
+      "y": 1440,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone (no-TV): Priya watching Dov's clue, lap 1 of 2" }
+    },
+    {
+      "file": "PhoneNoTvImposterDiscuss.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Table talk, VIP",
+      "page": "no-tv",
+      "x": 3150,
+      "y": 1440,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone (no-TV): Maya discuss, VIP" }
+    },
+    {
+      "file": "PhoneNoTvImposterDiscussHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Table talk, VIP (Hebrew)",
+      "page": "no-tv",
+      "x": 3600,
+      "y": 1440,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone (no-TV): Maya discuss, VIP" }
     },
     {
       "file": "PhoneDoodleBluffDraw.dc.html",
@@ -676,6 +851,19 @@
       "screen": {
         "game": "doodle-bluff",
         "label": "Host: reveal found"
+      }
+    },
+    {
+      "file": "TVDoodleBluffFinalRound.dc.html",
+      "title": "TV \u00b7 Doodle Bluff \u00b7 Final round reveal, 2\u00d7 points",
+      "page": "doodle-bluff",
+      "x": 10200,
+      "y": 1500,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "doodle-bluff",
+        "label": "Host: final round, reveal"
       }
     },
     {

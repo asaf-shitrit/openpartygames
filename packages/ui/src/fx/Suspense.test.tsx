@@ -56,6 +56,10 @@ function filledCount(container: HTMLElement): number {
   return container.querySelectorAll("[data-filled='true']").length;
 }
 
+function dotsPosition(container: HTMLElement): string | undefined {
+  return container.querySelector<HTMLElement>("div[aria-hidden='true']")?.style.position;
+}
+
 describe("Suspense", () => {
   it("mounted mid-window lands on the right ring and dot frame", () => {
     stubReducedMotion(false);
@@ -177,6 +181,23 @@ describe("Suspense", () => {
       vi.advanceTimersByTime(15000);
     });
     expect(animate).not.toHaveBeenCalled();
+  });
+
+  it("moves a drain's dots out from under the timer it surrounds", () => {
+    const reveal = render(
+      <Suspense startedAt={0} durationMs={2500} clock={clockAt(100)} label="Revealing…" />,
+    );
+    expect(dotsPosition(reveal.container)).toBe("");
+    const drain = render(
+      <Suspense
+        startedAt={0}
+        durationMs={2500}
+        clock={clockAt(100)}
+        label="Guessing…"
+        variant="drain"
+      />,
+    );
+    expect(dotsPosition(drain.container)).toBe("absolute");
   });
 
   it("closes over the full drain window with a ramping dot cycle", () => {

@@ -16,6 +16,7 @@ import {
   anchorAt,
   Avatar,
   Card,
+  formatPoints,
   FxIn,
   reached,
   SlamStamp,
@@ -29,7 +30,7 @@ import {
 import { format, joinNamesAnd, pickPluralByCount, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { MltHostView, MltOutcome, MltReveal } from "../state";
-import { REVEAL_MS } from "../state";
+import { POINTS_PER_MATCH, REVEAL_MS } from "../state";
 import { avatarOf, nameOf, PromptLine } from "./common";
 import {
   hostRevealBeats,
@@ -225,13 +226,15 @@ export function pointsLine(
   t: Dictionary,
   matchedIds: readonly PlayerId[],
   players: PlayerSummary[],
+  multiplier: number,
 ): string {
   if (matchedIds.length === 0) return t.mostLikelyTo.nobodyReadRoom;
+  const points = formatPoints(POINTS_PER_MATCH * multiplier);
   const names = matchedIds.map((id) => nameOf(players, id, t.common.someone));
   if (names.length === 1) {
-    return format(t.mostLikelyTo.readRoomOne, { name: names[0] ?? "" });
+    return format(t.mostLikelyTo.readRoomOne, { name: names[0] ?? "", points });
   }
-  return format(t.mostLikelyTo.readRoomMany, { names: joinNamesAnd(t.common, names) });
+  return format(t.mostLikelyTo.readRoomMany, { points, names: joinNamesAnd(t.common, names) });
 }
 
 /** The 10.5s sticky note: the final round points ahead to scores instead of the next prompt. */
@@ -679,7 +682,7 @@ export function HostReveal(props: HostRevealProps) {
       <PointsLine
         text={
           stage.pointsReached
-            ? pointsLine(t, reveal.matchedIds, props.players)
+            ? pointsLine(t, reveal.matchedIds, props.players, props.view.pointsMultiplier ?? 1)
             : null
         }
         live={isLive(moment, "points")}

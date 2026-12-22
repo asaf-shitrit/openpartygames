@@ -46,6 +46,8 @@ export interface PersonTagProps {
         avatar: AvatarId | null;
         avatarSize?: number;
         fontSize?: number;
+        /** Between the avatar and the name. */
+        gap?: number;
         children?: ReactNode;
 }
 
@@ -55,11 +57,12 @@ export function PersonTag({
         avatar,
         avatarSize = 52,
         fontSize = 30,
+        gap = 10,
         children,
 }: PersonTagProps) {
         const { t } = useLocale();
         return (
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", gap }}>
                         <Avatar
                                 id={avatar}
                                 size={avatarSize}

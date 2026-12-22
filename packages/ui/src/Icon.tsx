@@ -5,6 +5,7 @@ export type IconName =
   | "sound"
   | "sound-off"
   | "check"
+  | "circle"
   | "pencil"
   | "lock"
   | "eye-off"
@@ -56,6 +57,11 @@ const ICONS = {
     viewBox: "0 0 24 24",
     strokeWidth: 3,
     nodes: <path d="M5 12.5l4.5 4.5L19 7" />,
+  },
+  circle: {
+    viewBox: "0 0 30 30",
+    strokeWidth: 3,
+    nodes: <path d="M16 3c7 0 12 5 11 12 0 7-6 12-12 12C8 27 3 22 3 15 3 8 9 3 17 4" />,
   },
   pencil: {
     viewBox: "0 0 24 24",

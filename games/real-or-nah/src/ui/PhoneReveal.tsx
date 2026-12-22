@@ -165,8 +165,9 @@ export function PhoneReveal(props: PhoneRevealProps) {
       names,
       standingsOrdinal: ordinalOf(view.totals, myId),
       myPointsThisFact: view.myPoints ?? 0,
+      pointsMultiplier: view.pointsMultiplier,
     });
-  }, [t, segments, reveal, myId, names, view.totals, view.myPoints]);
+  }, [t, segments, reveal, myId, names, view.totals, view.myPoints, view.pointsMultiplier]);
   const cardBeats = useMemo(() => personalCardBeats(cards), [cards]);
   const cardMoment = useMoment(cardBeats, startedAt, props.clock);
 

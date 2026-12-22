@@ -60,6 +60,22 @@ describe("playSteps", () => {
     await expect(playSteps([{ press: "button", text: "Zoe" }])).rejects.toThrow(/Zoe/);
   });
 
+  it("waits for what a step set moving to come to rest, but not for a loop", async () => {
+    render(<Form />);
+    const page = document.documentElement;
+    const loop = page.animate([], { duration: 10, iterations: Infinity });
+    // Cancelling it below rejects this promise, which nothing here waits on.
+    loop.finished.catch(() => undefined);
+    const turn = page.animate([], 80);
+    try {
+      await playSteps([{ press: "button", text: "Priya" }]);
+      expect(turn.playState).toBe("finished");
+      expect(loop.playState).toBe("running");
+    } finally {
+      loop.cancel();
+    }
+  });
+
   it("stops once it is cancelled", async () => {
     render(<Form />);
     await playSteps([{ press: "button", text: "Priya" }], () => true);

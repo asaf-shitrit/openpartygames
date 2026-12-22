@@ -7,7 +7,7 @@ import type {
   PlayerSummary,
 } from "@opg/protocol";
 import type { Fact } from "@opg/sdk";
-import type { PreviewMoment } from "@opg/ui";
+import type { PreviewMoment, PreviewStep } from "@opg/ui";
 import { RON_REVEAL, revealDurationMs } from "../reveal-plan";
 import {
   LIE_MAX_LENGTH,
@@ -24,6 +24,8 @@ import { ROOMY_TEXT_LIMIT } from "./vote-layout";
 
 const SERVER_NOW = 1735689600000;
 const WRITE_DEADLINE = SERVER_NOW + 38000;
+/** Some seconds on from the empty field, which is how long thinking up a lie takes. */
+const TYPED_DEADLINE = SERVER_NOW + 21000;
 const VOTE_DEADLINE = SERVER_NOW + 19000;
 
 /**
@@ -903,11 +905,44 @@ const stressPhoneReveal: RonPlayerView = {
   myPoints: 500,
 };
 
+// ---------- Final round ----------
+//
+// The last fact pays double, and the badge that says so takes room in every header. The tightest
+// screens again, so the layout suite measures the badge there.
+
+const FINAL = { factNumber: 6, factCount: 6, pointsMultiplier: 2 };
+
+/** A reveal as the rules freeze it in the final round: every lie's points doubled. */
+function doubledReveal(reveal: RonReveal): RonReveal {
+  return { ...reveal, lies: reveal.lies.map((lie) => ({ ...lie, points: lie.points * 2 })) };
+}
+
+const FINAL_ONE_FOOLER_REVEAL = doubledReveal(STRESS_ONE_FOOLER_REVEAL);
+const FINAL_FOUND_REVEAL = doubledReveal(REVEAL_DOV_FOUND);
+
+const finalHostWrite: RonHostView = { ...hostWrite, ...FINAL };
+const finalPhoneWrite: RonPlayerView = { ...phoneWrite, ...FINAL };
+const finalPhoneFound: RonPlayerView = {
+  ...phoneRevealFound,
+  ...FINAL,
+  reveal: FINAL_FOUND_REVEAL,
+  myPoints: 2000,
+};
+const finalStressHostVote: RonHostView = { ...stressHostVoteUnbroken, ...FINAL };
+const finalStressHostReveal: RonHostView = {
+  ...stressHostRevealOneFooler,
+  ...FINAL,
+  reveal: FINAL_ONE_FOOLER_REVEAL,
+};
+const finalStressPhoneWrite: RonPlayerView = { ...stressPhoneWrite, ...FINAL };
+const finalStressPhoneVote: RonPlayerView = { ...stressPhoneVote, ...FINAL };
+
 export const realOrNahPreviews: Array<{
   label: string;
   surface: "host" | "phone";
   view: RonHostView | RonPlayerView;
   room: HostRoomView | PlayerRoomView;
+  steps?: readonly PreviewStep[];
 }> = [
   {
     label: "Host: write",
@@ -1118,6 +1153,69 @@ export const realOrNahPreviews: Array<{
     surface: "host",
     view: stressHostRevealSixFooled,
     room: hostRevealRoom(stressHostRevealSixFooled, STRESS_SIX_FOOLED_REVEAL, STRESS_PLAYERS),
+  },
+  // The states below live in the component, not the view, so each is played with `steps`.
+  {
+    label: "Phone: Dov writing, lie typed",
+    surface: "phone",
+    view: phoneWrite,
+    room: playerRoom(phoneWrite, TYPED_DEADLINE),
+    steps: [{ type: "cane toads" }],
+  },
+  {
+    label: "Phone: Dov voting, dingoes picked",
+    surface: "phone",
+    view: phoneVote,
+    room: playerRoom(phoneVote, VOTE_DEADLINE),
+    steps: [{ press: "button", text: "dingoes" }],
+  },
+  {
+    label: "Host: final round, write",
+    surface: "host",
+    view: finalHostWrite,
+    room: hostRoom(finalHostWrite, WRITE_DEADLINE),
+  },
+  {
+    label: "Phone: final round, writing",
+    surface: "phone",
+    view: finalPhoneWrite,
+    room: playerRoom(finalPhoneWrite, WRITE_DEADLINE),
+  },
+  {
+    label: "Phone: final round, Dov found the truth",
+    surface: "phone",
+    view: finalPhoneFound,
+    room: playerRevealRoom(finalPhoneFound, FINAL_FOUND_REVEAL),
+  },
+  {
+    label: "Host: worst case, final round, vote (8 unbroken 40-char lies)",
+    surface: "host",
+    view: finalStressHostVote,
+    room: hostRoom(finalStressHostVote, VOTE_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, final round, reveal table (8 lies, one fooled seven)",
+    surface: "host",
+    view: finalStressHostReveal,
+    room: hostRevealRoom(finalStressHostReveal, FINAL_ONE_FOOLER_REVEAL, STRESS_PLAYERS),
+  },
+  {
+    label: "Phone: worst case, final round, writing a lie (91-char prompt, 8 long names)",
+    surface: "phone",
+    view: finalStressPhoneWrite,
+    room: playerRoom(finalStressPhoneWrite, WRITE_DEADLINE, null, {
+      you: STRESS_ME,
+      players: STRESS_PLAYERS,
+    }),
+  },
+  {
+    label: "Phone: worst case, final round, voting (40-char lie, 19-char decoy, 8 long names)",
+    surface: "phone",
+    view: finalStressPhoneVote,
+    room: playerRoom(finalStressPhoneVote, VOTE_DEADLINE, null, {
+      you: STRESS_ME,
+      players: STRESS_PLAYERS,
+    }),
   },
 ];
 
