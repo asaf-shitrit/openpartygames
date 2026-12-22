@@ -268,6 +268,8 @@ export const mostLikelyTo: GameDefinition<
   maxPlayers: MLT_MAX_PLAYERS,
   minutes: MLT_MINUTES,
   contentKind: "superlatives",
+  itemsNeeded: () => ROUNDS_PER_GAME,
+  usedContentIds: (state) => state.prompts.map((prompt) => prompt.id),
   setup,
   actionSchema: mltActionSchema,
   onAction,

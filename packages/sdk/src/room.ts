@@ -39,6 +39,7 @@ import type {
   RoomEffect,
   RoomSnapshot,
 } from "./types";
+import { dealPool, usedAfterDeal } from "./deal";
 import { createRng, restoreRng } from "./rng";
 
 export const VIP_GRACE_MS = 60_000;
@@ -191,6 +192,11 @@ interface InternalState {
   sharedScreen: boolean;
   /** Which packs the room draws from. Snapshots saved before this field existed lack it; blankState() defaults it to "en" on restore. */
   contentLanguage: ContentLanguage;
+  /**
+   * Ids of the items this room's games already dealt, per content kind, so the next game prefers
+   * others. Snapshots saved before this field existed lack it; blankState() defaults it to {} on restore.
+   */
+  usedItemIds: Partial<Record<ContentKind, string[]>>;
 }
 
 interface Out {
@@ -269,6 +275,7 @@ class RoomImpl implements RoomCore {
   private emptySince: number | null;
   private sharedScreen: boolean;
   private contentLanguage: ContentLanguage;
+  private usedItemIds: InternalState["usedItemIds"];
 
   constructor(state: InternalState, games: AnyGame[], newToken: () => string) {
     this.code = state.code;
@@ -310,6 +317,7 @@ class RoomImpl implements RoomCore {
     this.emptySince = state.emptySince;
     this.sharedScreen = state.sharedScreen;
     this.contentLanguage = state.contentLanguage;
+    this.usedItemIds = { ...state.usedItemIds };
   }
 
   // ---------- lookups ----------
@@ -541,13 +549,13 @@ class RoomImpl implements RoomCore {
       this.abortStartNow(out, startNoticeFor(def, playerIds));
       return result(out);
     }
-    const state = def.setup(this.makeCtx({ playerIds, content }, now));
+    const { state, content: dealt } = this.deal(def, content, playerIds, now);
     const deadline = def.nextDeadline(state);
     this.game = {
       gameId: def.id,
       state,
       playerIds,
-      content,
+      content: dealt,
       deadline,
       timerStartedAt: deadline === null ? null : now,
       startedAt: now,
@@ -558,6 +566,20 @@ class RoomImpl implements RoomCore {
     this.checkGameOver(now, out);
     this.syncEmpty(now, out);
     return result(out);
+  }
+
+  /** Sets a game up on content the room has not played yet, and remembers what it dealt. */
+  private deal(def: AnyGame, loaded: GameContent, playerIds: PlayerId[], now: number) {
+    const used = this.usedItemIds[loaded.kind] ?? [];
+    const needed = def.itemsNeeded?.(playerIds.length) ?? 1;
+    const { content, recycled } = dealPool(loaded, used, needed, this.rng);
+    const state = def.setup(this.makeCtx({ playerIds, content }, now));
+    const dealtIds = def.usedContentIds?.(state) ?? [];
+    // Nothing dealt (a game with no hook, or one that found too little content) teaches nothing.
+    if (dealtIds.length > 0) {
+      this.usedItemIds[loaded.kind] = usedAfterDeal(used, dealtIds, recycled);
+    }
+    return { state, content };
   }
 
   /**
@@ -798,6 +820,7 @@ class RoomImpl implements RoomCore {
       emptySince: this.emptySince,
       sharedScreen: this.sharedScreen,
       contentLanguage: this.contentLanguage,
+      usedItemIds: this.usedItemIds,
     };
     return { version: 1, data: JSON.stringify(state) };
   }
@@ -1555,6 +1578,7 @@ export function createRoom(options: CreateRoomOptions): RoomCore {
     emptySince: options.now,
     sharedScreen: options.sharedScreen ?? true,
     contentLanguage: options.contentLanguage ?? "en",
+    usedItemIds: {},
   };
   return new RoomImpl(state, games, options.newToken);
 }
@@ -1580,6 +1604,7 @@ function blankState(): InternalState {
     emptySince: null,
     sharedScreen: true,
     contentLanguage: "en",
+    usedItemIds: {},
   };
 }
 

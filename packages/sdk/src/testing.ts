@@ -8,6 +8,7 @@ import type {
   PlayerId,
   ServerMessage,
 } from "@opg/protocol";
+import type { z } from "zod";
 import { mergeContent } from "./content";
 import { createRng } from "./rng";
 import { createRoom } from "./room";
@@ -17,6 +18,7 @@ import type {
   ContentKind,
   ContentSource,
   GameContent,
+  GameDefinition,
   PackMeta,
   PlaythroughOptions,
   PlaythroughResult,
@@ -387,6 +389,74 @@ export function runBotPlaythrough(
   const playthrough = new BotPlaythrough(options, session);
   playthrough.run();
   return playthrough.result();
+}
+
+// ---------- Back-to-back games ----------
+
+export interface GamesInARowOptions<State, Action extends z.core.util.JSONType, HostView, PlayerView, C extends GameContent> {
+  game: GameDefinition<State, Action, HostView, PlayerView, C>;
+  /** What the adapter loads for every start: the enabled packs, whole, as in production. */
+  content: C;
+  players: number;
+  seed: number;
+  /** How many games the room plays, one after the other. */
+  games: number;
+}
+
+/**
+ * Starts several games in one room, the VIP ending each to start the next, and returns the state
+ * each `setup` built: what was really dealt, whatever the game reports in `usedContentIds`.
+ * Throws when a start does not leave the room in a running game.
+ */
+export function startGamesInARow<State, Action extends z.core.util.JSONType, HostView, PlayerView, C extends GameContent>(
+  options: GamesInARowOptions<State, Action, HostView, PlayerView, C>,
+): State[] {
+  const { game, content, players, seed, games } = options;
+  const states: State[] = [];
+  const recording: typeof game = {
+    ...game,
+    setup(ctx) {
+      const state = game.setup(ctx);
+      states.push(state);
+      return state;
+    },
+  };
+  const { room, playerIds } = openBotSession({ game: recording, content, players, seed });
+  const [vipId] = playerIds;
+  if (vipId === undefined) throw new Error("startGamesInARow needs at least one player");
+  const vip: Caller = { kind: "player", playerId: vipId };
+  for (let played = 1; played < games; played++) {
+    room.handle(vip, { t: "end-game" }, 0);
+    room.handle(vip, { t: "start-game" }, 0);
+    room.beginGame(content, 0);
+    if (room.hostView(0).phase !== "in-game") throw new Error(`game ${played + 1} did not start`);
+  }
+  return states;
+}
+
+/** Every host and player view a bot playthrough builds, as JSON, for tests of what may not leak. */
+export function viewsOfPlaythrough(options: PlaythroughOptions): string[] {
+  const { game } = options;
+  const views: string[] = [];
+  const recording: AnyGame = {
+    ...game,
+    noTv: true,
+    hostView(state, ctx) {
+      const view = game.hostView(state, ctx);
+      views.push(JSON.stringify(view));
+      return view;
+    },
+    playerView(state, playerId, ctx) {
+      const view = game.playerView(state, playerId, ctx);
+      views.push(JSON.stringify(view));
+      return view;
+    },
+  };
+  // With no shared screen the harness builds the host view on every step, as every phone's stage;
+  // `noTv` above lets a TV-only game start that way.
+  const { finished } = runBotPlaythrough({ ...options, game: recording, sharedScreen: false });
+  if (!finished) throw new Error(`${game.id} did not finish, so its last views were never built`);
+  return views;
 }
 
 // ---------- Advertised length ----------

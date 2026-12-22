@@ -1,6 +1,6 @@
 import { z, type ZodType } from "zod";
 // Imposter: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { pullInDeadline, restoreDeadline } from "@opg/sdk";
+import { contentItemId, pullInDeadline, restoreDeadline } from "@opg/sdk";
 import type {
   GameContext,
   GameDefinition,
@@ -112,6 +112,7 @@ export function setup(ctx: Ctx): ImposterState {
       crew: swap ? pair.decoy : pair.crew,
       decoy: swap ? pair.crew : pair.decoy,
       imposterId,
+      id: contentItemId(pair),
     });
   }
   const nextScores: Record<PlayerId, number> = {};
@@ -137,6 +138,11 @@ export function setup(ctx: Ctx): ImposterState {
     guessLength: 0,
     guessLengthAt: null,
   };
+}
+
+/** Ids of the pairs dealt; a word from a save older than `id` has none to give. */
+function usedContentIds(state: ImposterState): string[] {
+  return state.words.flatMap((word) => (word.id === undefined ? [] : [word.id]));
 }
 
 // ---------- Parsing ----------
@@ -693,6 +699,8 @@ export const imposter: GameDefinition<
   maxPlayers: IMPOSTER_MAX_PLAYERS,
   minutes: IMPOSTER_MINUTES,
   contentKind: "word-pairs",
+  itemsNeeded: () => WORDS_PER_GAME,
+  usedContentIds,
   setup,
   actionSchema: imposterActionSchema,
   onAction,

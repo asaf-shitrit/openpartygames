@@ -44,6 +44,8 @@ export const SKETCH_MINUTES = 15;
 export const TEXT_MAX_LENGTH = 50;
 /** "Each vote is +100" (design/PhoneSketchPhoneVote.dc.html). */
 export const POINTS_PER_VOTE = 100;
+/** Phrase chips the write screen offers, so a player who is stuck has something to tap. */
+export const SUGGESTIONS_PER_PLAYER = 3;
 
 // ---------- Phases ----------
 
@@ -99,6 +101,8 @@ export interface SketchState {
    * setup. Empty when the room plays without a content pack.
    */
   suggestions: Record<PlayerId, string[]>;
+  /** Ids of every prompt behind `suggestions`. Optional: a game saved before it existed has none. */
+  suggestionIds?: string[];
   /** Who has handed in their link for the current round. */
   doneIds: Record<PlayerId, boolean>;
   /** voterId -> linkId, for the chain on stage. */
