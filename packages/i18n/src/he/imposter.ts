@@ -130,7 +130,7 @@ export const imposter: Dictionary["imposter"] = {
     caughtHeadline: "נתפסתם!",
     caughtSub: "תתכוננו לנחש את המילה של הצוות.",
     spottedHeadline: "זיהיתם את {name}!",
-    spottedSub: "\u2066+500\u2069 אם הם יפספסו את המילה.",
+    spottedSub: "\u2066+{missed}\u2069 אם הניחוש יחטיא, \u2066+{stolen}\u2069 אם יצליח.",
     crewCaughtHeadline: "המתחזה: {name}",
     crewCaughtSub: "תתכוננו להזדמנות האחרונה שלהם.",
     escapedHeadline: "התחמקתם!",

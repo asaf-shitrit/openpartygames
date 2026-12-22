@@ -2,10 +2,11 @@
 // device stages the 12s moment off the server clock with no per-beat server messages.
 import type { PlayerId } from "@opg/protocol";
 import type { Beat, CueId, HapticName, Moment } from "@opg/ui";
-import { spacedBeats } from "@opg/ui";
+import { formatPoints, spacedBeats } from "@opg/ui";
 import { format } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { RevealOutcome } from "../rules";
+import { POINTS_CAUGHT_BEFORE_STEAL, POINTS_PER_CORRECT_VOTE } from "../state";
 
 export const REVEAL_TIMING = {
   tallyStartMs: 1500,
@@ -148,7 +149,10 @@ export function personalReveal(
     if (role === "spotter") {
       return {
         headline: format(r.spottedHeadline, { name: imposterName }),
-        sub: r.spottedSub,
+        sub: format(r.spottedSub, {
+          missed: formatPoints(POINTS_PER_CORRECT_VOTE),
+          stolen: formatPoints(POINTS_CAUGHT_BEFORE_STEAL),
+        }),
         haptic: "good",
         celebrate: true,
       };

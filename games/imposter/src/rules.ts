@@ -1,9 +1,78 @@
-// Pure helpers for the Imposter game: answer normalization, vote tallying, scoring.
+// Pure helpers for the Imposter game: guess matching, vote tallying, scoring.
 import type { PlayerId } from "@opg/protocol";
+import { answersMatch, normalizeAnswer } from "@opg/sdk";
 import type { ImposterWord } from "./state";
-import { POINTS_PER_CORRECT_VOTE, POINTS_PER_WORD } from "./state";
+import {
+  POINTS_CAUGHT_BEFORE_STEAL,
+  POINTS_LAST_CHANCE_STEAL,
+  POINTS_PER_CORRECT_VOTE,
+  POINTS_PER_WORD,
+} from "./state";
 
 export { normalizeAnswer } from "@opg/sdk";
+
+/** The shortest word a plural ending may sit on: "gas" is not two of "ga". */
+const MIN_PLURAL_STEM = 3;
+/** Below this length one edit reaches another real word ("cat", "car"), so typos do not count. */
+const MIN_TYPO_LENGTH = 5;
+
+/** True when `plural` is `stem` with an English "s" or "es" on the end. */
+function isPluralOf(plural: string, stem: string): boolean {
+  if (stem.length < MIN_PLURAL_STEM) return false;
+  return plural === `${stem}s` || plural === `${stem}es`;
+}
+
+/** Index of the first character where the two words part ways. */
+function firstDifference(a: string, b: string): number {
+  let at = 0;
+  while (at < a.length && a[at] === b[at]) at += 1;
+  return at;
+}
+
+/** True when swapping the two neighbours at `at` in `a` gives `b`. */
+function isSwapAt(a: string, b: string, at: number): boolean {
+  const swapped = a.slice(0, at) + a.slice(at + 1, at + 2) + a.slice(at, at + 1) + a.slice(at + 2);
+  return swapped === b;
+}
+
+/**
+ * Damerau-Levenshtein distance of at most one: a wrong, missing, extra or swapped letter.
+ * The single edit can only be at the first difference, so nothing else needs comparing.
+ */
+function isWithinOneEdit(a: string, b: string): boolean {
+  const at = firstDifference(a, b);
+  const restA = a.slice(at + 1);
+  const restB = b.slice(at + 1);
+  return (
+    restA === restB || restA === b.slice(at) || a.slice(at) === restB || isSwapAt(a, b, at)
+  );
+}
+
+function isTypoOf(a: string, b: string): boolean {
+  if (Math.min(a.length, b.length) < MIN_TYPO_LENGTH) return false;
+  return isWithinOneEdit(a, b);
+}
+
+/**
+ * The last-chance comparison, kinder than `answersMatch` because the guess is typed on a phone
+ * against a clock: it also takes an English singular or plural, and one typo in a longer word.
+ */
+export function isCloseGuess(guess: string, crewWord: string): boolean {
+  if (answersMatch(guess, crewWord)) return true;
+  const typed = normalizeAnswer(guess);
+  const crew = normalizeAnswer(crewWord);
+  return isPluralOf(typed, crew) || isPluralOf(crew, typed) || isTypoOf(typed, crew);
+}
+
+/**
+ * Whether a last-chance guess steals the word. Some pairs are one letter apart ("hotel",
+ * "hostel"), so the imposter's own decoy is never forgiven as a typo of the crew's word.
+ */
+export function isStealingGuess(guess: string, word: ImposterWord): boolean {
+  if (answersMatch(guess, word.crew)) return true;
+  if (answersMatch(guess, word.decoy)) return false;
+  return isCloseGuess(guess, word.crew);
+}
 
 /** targetId -> voters. */
 export function tallyVotes(votes: Record<PlayerId, PlayerId>) {
@@ -75,21 +144,11 @@ export interface WordOutcome {
   guessCorrect: boolean | null;
 }
 
-/**
- * Points for the current word. Not caught -> imposter +1000.
- * Caught with a right guess -> imposter +1000. Caught with a wrong/missing guess ->
- * every imposter voter +500.
- */
 /** One entry per player currently on the roster, all on zero. */
 function zeroPoints(playerIds: readonly PlayerId[]) {
   const points: Record<PlayerId, number> = {};
   for (const id of playerIds) points[id] = 0;
   return points;
-}
-
-/** True when the word went the imposter's way: never caught, or caught but guessed right. */
-function imposterWon(outcome: WordOutcome): boolean {
-  return outcome.caught !== true || outcome.guessCorrect === true;
 }
 
 /**
@@ -109,6 +168,10 @@ function award(
   points[id] = amount;
 }
 
+/**
+ * Points for the current word. Not caught: the imposter takes POINTS_PER_WORD. Caught: everyone
+ * who voted for them scores, less when the imposter steals the word back on the last chance.
+ */
 export function scoreWord(
   word: ImposterWord,
   outcome: WordOutcome,
@@ -116,12 +179,15 @@ export function scoreWord(
   playerIds: readonly PlayerId[],
 ) {
   const points = zeroPoints(playerIds);
-  if (imposterWon(outcome)) {
+  if (outcome.caught !== true) {
     award(points, word.imposterId, POINTS_PER_WORD);
     return points;
   }
+  const stolen = outcome.guessCorrect === true;
+  if (stolen) award(points, word.imposterId, POINTS_LAST_CHANCE_STEAL);
+  const votePoints = stolen ? POINTS_CAUGHT_BEFORE_STEAL : POINTS_PER_CORRECT_VOTE;
   for (const voter of tally[word.imposterId] ?? []) {
-    award(points, voter, POINTS_PER_CORRECT_VOTE);
+    award(points, voter, votePoints);
   }
   return points;
 }

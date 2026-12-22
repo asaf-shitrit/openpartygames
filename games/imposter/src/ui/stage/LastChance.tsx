@@ -1,6 +1,6 @@
 // No-TV stage for last-chance: blank tiles from guessLength only (the imposter's typing action
 // already sends a length, never letters -- see views.ts), a draining timer, and the Suspense
-// element carrying all 15 silent seconds of tension. The TV covered this moment with a drumroll
+// element carrying all 25 silent seconds of tension. The TV covered this moment with a drumroll
 // and nothing else; on a silent phone that would read as a frozen screen without this.
 import type { CSSProperties } from "react";
 import type { PlayerSummary } from "@opg/protocol";
@@ -8,7 +8,7 @@ import type { ServerClock } from "@opg/ui";
 import { anchorAt, Card, LetterTiles, Marker, Suspense, Timer } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import { lettersLabel } from "../letters-label";
-import { LAST_CHANCE_MS, POINTS_PER_WORD, type ImposterHostView } from "../../state";
+import { LAST_CHANCE_MS, POINTS_LAST_CHANCE_STEAL, type ImposterHostView } from "../../state";
 import { nameOf } from "./common";
 
 function money(value: number): string {
@@ -96,7 +96,7 @@ export function StageLastChance({
       >
         {format(t.imposter.lastChance.stageDesc, {
           name: imposter,
-          points: money(POINTS_PER_WORD),
+          points: money(POINTS_LAST_CHANCE_STEAL),
         })}
       </div>
     </Card>

@@ -80,19 +80,19 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
 
 ## Imposter (games/imposter)
 
-Constants (export them; the UI uses them): `WORDS_PER_GAME = 6`, `WORD_CHECK_MS = 8000`, `CLUE_TURN_MS = 30000`, `VOTE_MS = 45000`, `REVEAL_MS = 7000`, `LAST_CHANCE_MS = 15000`, `RESULT_MS = 8000`. Content kind `word-pairs`. min 3, max 8 players, `minutes: 15`.
+Constants (export them; the UI uses them): `WORDS_PER_GAME = 6`, `WORD_CHECK_MS = 8000`, `CLUE_TURN_MS = 30000`, `VOTE_MS = 45000`, `REVEAL_MS = 7000`, `LAST_CHANCE_MS = 25000`, `RESULT_MS = 8000`, `POINTS_PER_WORD = 1000`, `POINTS_PER_CORRECT_VOTE = 500`, `POINTS_LAST_CHANCE_STEAL = 500`, `POINTS_CAUGHT_BEFORE_STEAL = 250`. Content kind `word-pairs`. min 3, max 8 players, `minutes: 15`.
 
 - **Setup:** pick `min(6, items.length)` pairs without repeats (rng shuffle). Per word, swap crew/decoy with 50% chance. The imposter is picked with rng, avoiding the previous word's imposter when possible.
 - **Phases per word:**
   1. `word-check` (8s): everyone reads their phone.
-  2. `clues`: turn order starts at player index `wordIndex % n` and wraps. If the imposter would go first, swap them with the second speaker. Each turn is 30s. The speaker ends it early with `{type:"done"}`. Speakers not in `connectedIds` are skipped immediately.
+  2. `clues`: turn order starts at player index `wordIndex % n` and wraps. The imposter can go first: a seat they never took would prove its player innocent. Each turn is 30s. The speaker ends it early with `{type:"done"}`. Speakers not in `connectedIds` are skipped immediately.
   3. `vote` (45s): `{type:"vote", target}` once, for anyone but yourself. Ends early when every connected game player has voted.
   4. `reveal` (7s): count votes. **Caught** = one unique top vote-getter, and it is the imposter.
-  5. If caught, `last-chance` (15s): the imposter sends `{type:"guess", text}` once. It ends on the guess or the deadline.
+  5. If caught, `last-chance` (25s): the imposter sends `{type:"guess", text}` once. It ends on the guess or the deadline.
   6. `result` (8s), then the next word or game over.
 - **Scoring per word:**
   - Caught, wrong or missing guess: every player who voted for the imposter gets +500.
-  - Caught, right guess (`answersMatch` with the crew word): imposter +1000, voters get 0.
+  - Caught, right guess (`isStealingGuess`: `answersMatch` with the crew word is right, else `answersMatch` with the decoy is wrong, else `isCloseGuess` with the crew word decides: an English singular or plural, or one typo when both words have 5+ letters): imposter +500, every player who voted for the imposter gets +250.
   - Not caught: imposter +1000.
 - **HostView:**
   - Always: `phase`, `wordNumber`, `wordCount`, `playerIds`, `clueOrder`, `currentSpeakerId`, `doneSpeakerIds`, `votedIds`, `totals`.

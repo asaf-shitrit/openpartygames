@@ -1,6 +1,6 @@
 import { z, type ZodType } from "zod";
 // Imposter: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { answersMatch, pullInDeadline, restoreDeadline } from "@opg/sdk";
+import { pullInDeadline, restoreDeadline } from "@opg/sdk";
 import type {
   GameContext,
   GameDefinition,
@@ -8,7 +8,7 @@ import type {
   WordPairContent,
 } from "@opg/sdk";
 import type { PlayerId } from "@opg/protocol";
-import { isCaught, scoreWord, tallyVotes } from "./rules";
+import { isCaught, isStealingGuess, scoreWord, tallyVotes } from "./rules";
 import {
   IMPOSTER_MAX_PLAYERS,
   IMPOSTER_MIN_PLAYERS,
@@ -50,6 +50,8 @@ export {
   IMPOSTER_MINUTES,
   LAST_CHANCE_MS,
   MAX_GUESS_LENGTH,
+  POINTS_CAUGHT_BEFORE_STEAL,
+  POINTS_LAST_CHANCE_STEAL,
   POINTS_PER_CORRECT_VOTE,
   POINTS_PER_WORD,
   RESULT_CANCELLED_MS,
@@ -64,7 +66,7 @@ export {
   imposterHostViewSchema,
   imposterPlayerViewSchema,
 } from "./state";
-export { normalizeAnswer } from "./rules";
+export { isCloseGuess, normalizeAnswer } from "./rules";
 
 type Ctx = GameContext<WordPairContent>;
 
@@ -82,23 +84,17 @@ function pickImposter(
   return rng.pick(playerIds);
 }
 
-/** Rotates the speaking order by wordIndex and keeps the imposter out of first place. */
+/**
+ * Rotates the speaking order by wordIndex. The imposter gets no special seat: if they were
+ * kept out of first place, the first speaker would be proven innocent every word.
+ */
 export function buildClueOrder(
   playerIds: readonly PlayerId[],
-  imposterId: PlayerId,
   wordIndex: number,
 ): PlayerId[] {
-  const n = playerIds.length;
-  if (n === 0) return [];
-  const start = wordIndex % n;
-  const order = [...playerIds.slice(start), ...playerIds.slice(0, start)];
-  const first = order[0];
-  const second = order[1];
-  if (first !== undefined && second !== undefined && first === imposterId) {
-    order[0] = second;
-    order[1] = first;
-  }
-  return order;
+  if (playerIds.length === 0) return [];
+  const start = wordIndex % playerIds.length;
+  return [...playerIds.slice(start), ...playerIds.slice(0, start)];
 }
 
 export function setup(ctx: Ctx): ImposterState {
@@ -120,14 +116,12 @@ export function setup(ctx: Ctx): ImposterState {
   }
   const nextScores: Record<PlayerId, number> = {};
   for (const id of playerIds) nextScores[id] = 0;
-  const first = words[0];
   return {
     phase: "word-check",
     wordIndex: 0,
     words,
     playerIds,
-    clueOrder:
-      first === undefined ? [] : buildClueOrder(playerIds, first.imposterId, 0),
+    clueOrder: words.length === 0 ? [] : buildClueOrder(playerIds, 0),
     clueIndex: 0,
     turnStartedAt: 0,
     doneSpeakerIds: [],
@@ -279,7 +273,7 @@ function startNextWord(state: ImposterState, ctx: Ctx): ImposterState {
     words,
     phase: "word-check",
     wordIndex: nextIndex,
-    clueOrder: buildClueOrder(state.playerIds, word.imposterId, nextIndex),
+    clueOrder: buildClueOrder(state.playerIds, nextIndex),
     clueIndex: 0,
     turnStartedAt: 0,
     doneSpeakerIds: [],
@@ -415,7 +409,7 @@ function applyGuess(
   const word = state.words[state.wordIndex];
   if (word === undefined || word.imposterId !== playerId) return state;
   if (state.guess !== null) return state; // one guess only
-  const guessCorrect = answersMatch(text, word.crew);
+  const guessCorrect = isStealingGuess(text, word);
   return startResult({ ...state, guess: text, guessCorrect }, ctx);
 }
 

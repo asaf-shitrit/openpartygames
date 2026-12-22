@@ -454,7 +454,7 @@ describe("reveal, last chance and result", () => {
   it("reveal names the imposter and stays quiet about both words", () => {
     renderPhone("Phone: Dov reveal", mockSend());
     expect(screen.getByText("You spotted Priya!")).toBeTruthy();
-    expect(screen.getByText("+500 if they miss the word.")).toBeTruthy();
+    expect(screen.getByText("+500 if they miss the word, +250 if they get it.")).toBeTruthy();
     expect(screen.queryByText("GIRAFFE")).toBeNull();
     expect(screen.queryByText("ZEBRA")).toBeNull();
   });

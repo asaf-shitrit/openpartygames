@@ -188,11 +188,11 @@ describe("personalResult", () => {
         ...base,
         isImposter: true,
         guessCorrect: true,
-        myPoints: 1000,
+        myPoints: 500,
       }),
     ).toEqual({
       headline: "You stole the word!",
-      sub: "+1,000 for you.",
+      sub: "+500 for you.",
       haptic: "good",
       celebrate: true,
     });
@@ -225,7 +225,23 @@ describe("personalResult", () => {
     });
   });
 
-  it("caught, crew, guess right", () => {
+  it("caught, crew, spotted the imposter, guess right", () => {
+    expect(
+      personalResult(en, {
+        ...base,
+        votedImposter: true,
+        guessCorrect: true,
+        myPoints: 250,
+      }),
+    ).toEqual({
+      headline: "They stole it!",
+      sub: "+250 for you.",
+      haptic: "soft",
+      celebrate: false,
+    });
+  });
+
+  it("caught, crew, voted someone else, guess right", () => {
     expect(personalResult(en, { ...base, guessCorrect: true })).toEqual({
       headline: "They stole it!",
       sub: "0 this word.",
