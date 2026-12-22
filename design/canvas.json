@@ -119,7 +119,7 @@
       "x": 4080,
       "y": 1280,
       "w": 390,
-      "h": 1240,
+      "h": 1392,
       "screen": {
         "game": "app",
         "label": "Phone: VIP controls"
@@ -529,7 +529,7 @@
       "x": 1350,
       "y": 0,
       "w": 390,
-      "h": 1240,
+      "h": 1392,
       "screen": {
         "game": "app",
         "label": "Phone: VIP controls, worst case (8 long names, every pack, an error)"
@@ -572,6 +572,19 @@
       "screen": {
         "game": "most-likely-to",
         "label": "Phone (no-TV): final rounds, vote"
+      }
+    },
+    {
+      "file": "PhoneNoTvRevealNext.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Reveal, the VIP's Next",
+      "page": "no-tv",
+      "x": 3150,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "app",
+        "label": "Phone (no-TV): the VIP's Next under a reveal"
       }
     },
     {

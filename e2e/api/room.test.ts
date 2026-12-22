@@ -1234,6 +1234,40 @@ describe("api e2e", () => {
     await closeAllPlayers(lobby);
   });
 
+  it("plays a quick, relaxed game, and moves a reveal on once for two taps of Next", async () => {
+    const lobby = await makeNoTvLobby(3);
+    const vip = noTvVipOf(lobby);
+    vip.send({ t: "set-room-options", length: "quick" });
+    vip.send({ t: "set-room-options", pace: "relaxed" });
+    await vip.waitFor(
+      safe((client) => playerViewOf(client).options.pace === "relaxed"),
+      WAIT_MS,
+      "options set",
+    );
+    expect(playerViewOf(vip).options).toEqual({ length: "quick", pace: "relaxed" });
+    await startMostLikelyToNoTv(lobby);
+
+    const vote = playerViewOf(vip).game;
+    expect(mltStageOf(vip).roundCount).toBe(6);
+    expect((vote?.deadline ?? 0) - (vote?.timerStartedAt ?? 0)).toBe(45_000);
+    expect(vote?.nextAt).toBeNull();
+
+    vip.send({ t: "skip-phase" });
+    await vip.waitFor(safe((client) => mltStageOf(client).phase === "reveal"), WAIT_MS, "reveal");
+    const reveal = playerViewOf(vip).game;
+    const phaseStartedAt = reveal?.timerStartedAt ?? 0;
+    expect(reveal?.nextAt).toBe(phaseStartedAt + 9000);
+
+    vip.send({ t: "skip-phase", phaseStartedAt });
+    vip.send({ t: "skip-phase", phaseStartedAt });
+    // A refused message answers after both taps, so by then the second has had its chance.
+    vip.send({ t: "set-room-options", length: "standard" });
+    await vip.waitFor((client) => client.errors.length > 0, WAIT_MS, "options refused mid-game");
+    expect(vip.errors.map((error) => error.code)).toEqual(["invalid-action"]);
+    expect(mltStageOf(vip)).toMatchObject({ phase: "vote", roundNumber: 2 });
+    await closeAllPlayers(lobby);
+  });
+
   it("plays Real or Nah in Hebrew from the Hebrew pack", async () => {
     const lobby = await makeHebrewLobby(3);
     const games = hostViewOf(lobby.host).games;

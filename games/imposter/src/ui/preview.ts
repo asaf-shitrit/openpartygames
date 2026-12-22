@@ -6,6 +6,7 @@ import type {
   PlayerRoomView,
   PlayerSummary,
 } from "@opg/protocol";
+import { DEFAULT_ROOM_OPTIONS } from "@opg/protocol";
 import type { PreviewMoment } from "@opg/ui";
 import { LAST_CHANCE_MS, REVEAL_MS, resultDurationMs } from "../state";
 import type { ImposterHostView, ImposterPlayerView } from "../state";
@@ -602,6 +603,7 @@ function commonRoom(
     game: { id: "imposter", view, stage, deadline, timerStartedAt },
     serverNow: SERVER_NOW,
     contentLanguage: "en" as const,
+    options: DEFAULT_ROOM_OPTIONS,
   };
 }
 

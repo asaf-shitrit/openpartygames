@@ -1,6 +1,7 @@
 // Sample Doodle Bluff screens for previews and UI tests, driven off a fixed server clock.
 // Shape follows games/most-likely-to/src/ui/preview.ts.
 import type { AvatarId, HostRoomView, PlayerId, PlayerRoomView, PlayerSummary } from "@opg/protocol";
+import { DEFAULT_ROOM_OPTIONS } from "@opg/protocol";
 import type { PreviewMoment } from "@opg/ui";
 import { GALLERY_MS, REVEAL_MS } from "../state";
 import type { DoodleHostView, DoodlePlayerView, DoodleReveal } from "../state";
@@ -260,6 +261,7 @@ function commonRoom(view: DoodleHostView | DoodlePlayerView, timing: RoomTiming)
     game: { id: "doodle-bluff", view, deadline, timerStartedAt, stage },
     serverNow: SERVER_NOW,
     contentLanguage: "en" as const,
+    options: DEFAULT_ROOM_OPTIONS,
   };
 }
 

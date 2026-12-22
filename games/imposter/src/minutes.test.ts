@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { imposter } from "./index";
 import {
   LAST_CHANCE_MS,
+  QUICK_WORDS_PER_GAME,
   REVEAL_MS,
   RESULT_CAUGHT_MS,
   VOTE_MS,
@@ -29,6 +30,11 @@ const NOMINAL_MS =
 describe("Imposter's advertised length", () => {
   it("is within 20% of what its phases add up to", () => {
     expect(minutesMatchLength(imposter.minutes, NOMINAL_MS)).toBe(true);
+  });
+
+  it("promises a quick game within 20% too", () => {
+    const quickMs = (NOMINAL_MS / WORDS_PER_GAME) * QUICK_WORDS_PER_GAME;
+    expect(minutesMatchLength(imposter.quickMinutes?.(8) ?? 0, quickMs)).toBe(true);
   });
 
   it("would catch a game picker that promised 5 minutes", () => {

@@ -24,6 +24,10 @@ export const VOTE_MS = 30000;
 /** Fixed for every reveal, one storyboard, like Most Likely To's REVEAL_MS. */
 export const REVEAL_MS = 12000;
 export const GALLERY_MS = 20000;
+/** The points beat: the reveal has said everything, so the VIP may move on. */
+export const REVEAL_LANDED_MS = 8600;
+/** Long enough for every drawing to ink in and be looked at before the VIP may close it. */
+export const GALLERY_LANDED_MS = 4000;
 
 export const TITLED_MAX = 10;
 
@@ -31,23 +35,30 @@ export const TITLED_MAX = 10;
 const TWO_DRAWINGS_MAX_PLAYERS = TITLED_MAX / 2;
 
 /** How many drawings each player is dealt at setup, so every one of them gets its round. */
-export function drawingsPerPlayer(playerCount: number): 1 | 2 {
-  return playerCount <= TWO_DRAWINGS_MAX_PLAYERS ? 2 : 1;
+export function drawingsPerPlayer(playerCount: number, quick = false): 1 | 2 {
+  return !quick && playerCount <= TWO_DRAWINGS_MAX_PLAYERS ? 2 : 1;
 }
 
 /** How long the draw phase lasts for a room dealt at this size. */
-export function drawMsFor(playerCount: number): number {
-  return drawingsPerPlayer(playerCount) === 2 ? DRAW_MS : DRAW_SINGLE_MS;
+export function drawMsFor(playerCount: number, quick = false): number {
+  return drawingsPerPlayer(playerCount, quick) === 2 ? DRAW_MS : DRAW_SINGLE_MS;
 }
 
-export function shownCount(playerCount: number): number {
-  return Math.min(drawingsPerPlayer(playerCount) * playerCount, TITLED_MAX);
+export function shownCount(playerCount: number, quick = false): number {
+  return Math.min(drawingsPerPlayer(playerCount, quick) * playerCount, TITLED_MAX);
 }
 
 export const DOODLE_MIN_PLAYERS = 3;
 export const DOODLE_MAX_PLAYERS = 8;
 /** Between the longest game (five players, ~15) and a full room's (~12). */
 export const DOODLE_MINUTES = 13;
+/** One drawing each at the tables that otherwise draw two. */
+const DOODLE_QUICK_MINUTES = 8;
+
+/** Null from six players up: everyone already draws one, so quick has nothing to take away. */
+export function quickMinutes(playerCount: number): number | null {
+  return drawingsPerPlayer(playerCount) === 1 ? null : DOODLE_QUICK_MINUTES;
+}
 
 export const MIN_STROKES = 1;
 export const MIN_OPTIONS = 4;

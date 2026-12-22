@@ -5,7 +5,7 @@ import type { Beat, CueId, HapticName, Moment } from "@opg/ui";
 import { formatPoints, spacedBeats } from "@opg/ui";
 import { format } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
-import { POINTS_PER_MATCH, type MltOutcome } from "../state";
+import { POINTS_PER_MATCH, REVEAL_LANDED_MS, type MltOutcome } from "../state";
 
 export const REVEAL_TIMING = {
   tallyStartMs: 1500,
@@ -13,7 +13,7 @@ export const REVEAL_TIMING = {
   tallyMaxStepMs: 450,
   suspenseMs: 5500,
   verdictMs: 8000,
-  pointsMs: 9000,
+  pointsMs: REVEAL_LANDED_MS,
   nextMs: 10500,
 } as const;
 

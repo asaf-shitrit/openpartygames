@@ -269,6 +269,17 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
   { appId: "tv-privacy", label: "TV: privacy", surface: "host" },
   { appId: "privacy", label: "Phone: privacy", surface: "phone" },
   { appId: "tv-reconnecting", label: "TV: reconnecting overlay", surface: "host" },
+  {
+    appId: "vip-controls-quick-relaxed",
+    label: "Phone: VIP controls, quick and relaxed with a game that has no quick version",
+    surface: "phone",
+  },
+  { appId: "reveal-next", label: "Phone (no-TV): the VIP's Next under a reveal", surface: "phone" },
+  {
+    appId: "reveal-next-worst",
+    label: "Phone (no-TV): the VIP's Next, worst case (8 long names, longest prompt)",
+    surface: "phone",
+  },
 ];
 
 function appCases(specs: readonly AppScreenSpec[]): AppCase[] {

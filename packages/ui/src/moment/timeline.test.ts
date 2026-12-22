@@ -3,6 +3,7 @@ import type { Beat } from "./timeline";
 import {
   CUE_GRACE_MS,
   anchorAt,
+  phaseLengthMs,
   beatIndexAt,
   beatIndexOf,
   isFreshEntry,
@@ -52,6 +53,18 @@ describe("isFreshEntry", () => {
     ["with a short custom grace", 8100, 50, false],
   ])("%s", (_label, elapsedMs, graceMs, expected) => {
     expect(isFreshEntry(beat, elapsedMs, graceMs)).toBe(expected);
+  });
+});
+
+describe("phaseLengthMs", () => {
+  it("reads a longer phase off its own timer", () => {
+    expect(phaseLengthMs(1000, 38_500, 25_000)).toBe(37_500);
+  });
+
+  it("falls back to the usual length without both ends", () => {
+    expect(phaseLengthMs(null, 38_500, 25_000)).toBe(25_000);
+    expect(phaseLengthMs(undefined, 38_500, 25_000)).toBe(25_000);
+    expect(phaseLengthMs(1000, null, 25_000)).toBe(25_000);
   });
 });
 

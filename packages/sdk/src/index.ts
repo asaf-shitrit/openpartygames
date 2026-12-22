@@ -12,6 +12,7 @@ export { LEFT_PLAYER_GRACE_MS, pullInDeadline, restoreDeadline } from "./grace";
 export type { GraceRestore } from "./grace";
 export { doubledRoundsLeft, FINAL_ROUND_MULTIPLIER, roundMultiplier } from "./final-round";
 export type { RoundPosition } from "./final-round";
+export { inputMs, isQuick, RELAXED_INPUT_FACTOR, RELAXED_REVEAL_EXTRA_MS, revealMs } from "./room-options";
 export { answersMatch, normalizeAnswer } from "./text";
 export {
   chainHeldBy,

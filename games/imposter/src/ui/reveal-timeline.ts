@@ -6,7 +6,7 @@ import { formatPoints, spacedBeats } from "@opg/ui";
 import { format } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { RevealOutcome } from "../rules";
-import { POINTS_CAUGHT_BEFORE_STEAL, POINTS_PER_CORRECT_VOTE, POINTS_PER_WORD } from "../state";
+import { POINTS_CAUGHT_BEFORE_STEAL, POINTS_PER_CORRECT_VOTE, POINTS_PER_WORD, REVEAL_LANDED_MS } from "../state";
 
 export const REVEAL_TIMING = {
   tallyStartMs: 1500,
@@ -14,7 +14,7 @@ export const REVEAL_TIMING = {
   tallyMaxStepMs: 450,
   suspenseMs: 5500,
   verdictMs: 8000,
-  unmaskMs: 9000,
+  unmaskMs: REVEAL_LANDED_MS,
   nextMs: 10500,
 } as const;
 

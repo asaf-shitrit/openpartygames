@@ -1,9 +1,9 @@
 // Doodle Bluff: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 // The write -> vote -> reveal spine is real-or-nah's, almost unchanged (plan/0003-doodle-bluff.md);
 // what's new is the draw phase up front, the chunked stroke submit, and the artist's own score.
-import { emptyDoodle, pullInDeadline, restoreDeadline } from "@opg/sdk";
+import { emptyDoodle, inputMs, isQuick, pullInDeadline, restoreDeadline, revealMs } from "@opg/sdk";
 import type { DrawingPrompt, DrawingPromptContent, GameContext, GameDefinition, Rng } from "@opg/sdk";
-import type { PlayerId } from "@opg/protocol";
+import type { PlayerId, RoomOptions } from "@opg/protocol";
 import { doodleBluffAwards } from "./awards";
 import { botDoodle } from "./bot";
 import {
@@ -38,7 +38,10 @@ import {
   DOODLE_MAX_PLAYERS,
   DOODLE_MIN_PLAYERS,
   DOODLE_MINUTES,
+  GALLERY_LANDED_MS,
   GALLERY_MS,
+  quickMinutes,
+  REVEAL_LANDED_MS,
   REVEAL_MS,
   TITLE_MS,
   TITLED_MAX,
@@ -112,7 +115,7 @@ function slotFrom(item: DrawingPrompt): Pick<DrawingSlot, "promptId" | "prompt" 
 }
 
 function buildDrawings(playerIds: readonly PlayerId[], items: readonly DrawingPrompt[]) {
-  const each = drawingsPerPlayer(playerIds.length);
+  const each = items.length / playerIds.length;
   const drawings: Record<string, DrawingSlot> = {};
   const drawOrder: string[] = [];
   playerIds.forEach((playerId, i) => {
@@ -128,13 +131,13 @@ function buildDrawings(playerIds: readonly PlayerId[], items: readonly DrawingPr
 }
 
 /** One prompt per drawing dealt. Setup cannot run a game on fewer. */
-function itemsNeeded(playerCount: number): number {
-  return playerCount * drawingsPerPlayer(playerCount);
+function itemsNeeded(playerCount: number, options?: RoomOptions): number {
+  return playerCount * drawingsPerPlayer(playerCount, isQuick(options));
 }
 
 export function setup(ctx: Ctx): DoodleState {
   const playerIds = ctx.players.map((p) => p.id);
-  const needed = itemsNeeded(playerIds.length);
+  const needed = itemsNeeded(playerIds.length, ctx.options);
   const items = ctx.rng.shuffle(ctx.content.items).slice(0, needed);
   const empty = items.length < needed;
   const startingScores: Record<PlayerId, number> = {};
@@ -159,7 +162,7 @@ export function setup(ctx: Ctx): DoodleState {
     pointsThisRound: {},
     scores: startingScores,
     finished: empty,
-    deadline: empty ? null : ctx.now + drawMsFor(playerIds.length),
+    deadline: empty ? null : ctx.now + inputMs(drawMsFor(playerIds.length, isQuick(ctx.options)), ctx),
     history: [],
   };
 }
@@ -254,7 +257,7 @@ function startRound(state: DoodleState, found: { drawingId: string; queuePos: nu
     votes: {},
     reveal: null,
     pointsThisRound: {},
-    deadline: ctx.now + TITLE_MS,
+    deadline: ctx.now + inputMs(TITLE_MS, ctx),
   };
 }
 
@@ -318,7 +321,7 @@ function startVote(state: DoodleState, ctx: Ctx): DoodleState {
   // The round never reached a ballot, so it does not count toward TITLED_MAX: the plan's
   // "shown count holds" (plan/0003, edge cases) applies, and the room still gets a full set.
   if (others.length === 0) return startNextRound({ ...state, shownCount: state.shownCount - 1 }, ctx);
-  return { ...state, phase: "vote", options: buildOptions(state, drawing, ctx), deadline: ctx.now + VOTE_MS };
+  return { ...state, phase: "vote", options: buildOptions(state, drawing, ctx), deadline: ctx.now + inputMs(VOTE_MS, ctx) };
 }
 
 // ---------- Vote phase ----------
@@ -404,7 +407,7 @@ function startReveal(state: DoodleState, ctx: Ctx): DoodleState {
     pointsThisRound,
     pointsMultiplier,
     scores: addPoints(state.scores, pointsThisRound),
-    deadline: ctx.now + REVEAL_MS,
+    deadline: ctx.now + revealMs(REVEAL_MS, ctx),
   };
 }
 
@@ -431,6 +434,12 @@ export function onAction(state: DoodleState, playerId: PlayerId, action: DoodleA
 
 export function nextDeadline(state: DoodleState): number | null {
   return state.deadline;
+}
+
+/** When the reveal or the gallery on stage has landed; null while anyone still has something to do. */
+function nextAfterMs(state: DoodleState): number | null {
+  if (state.phase === "reveal") return REVEAL_LANDED_MS;
+  return state.phase === "gallery" ? GALLERY_LANDED_MS : null;
 }
 
 type DeadlineHandler = (state: DoodleState, ctx: Ctx) => DoodleState;
@@ -537,6 +546,7 @@ export const doodleBluff: GameDefinition<
   minPlayers: DOODLE_MIN_PLAYERS,
   maxPlayers: DOODLE_MAX_PLAYERS,
   minutes: DOODLE_MINUTES,
+  quickMinutes,
   contentKind: "drawing-prompts",
   itemsNeeded,
   usedContentIds: (state) => Object.values(state.drawings).map((drawing) => drawing.promptId),
@@ -544,6 +554,7 @@ export const doodleBluff: GameDefinition<
   actionSchema: doodleActionSchema,
   onAction,
   nextDeadline,
+  nextAfterMs,
   onDeadline,
   onPlayerRemoved,
   onPlayersChanged,

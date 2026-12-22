@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { en, LocaleProvider } from "@opg/i18n";
+import type { RoomOptions } from "@opg/protocol";
 import {
   makeGame,
   makePack,
@@ -26,6 +27,7 @@ interface Handlers {
   onSetPack: ReturnType<typeof vi.fn<(id: string, enabled: boolean) => void>>;
   onSetLocked: ReturnType<typeof vi.fn<(locked: boolean) => void>>;
   onSetSharedScreen: ReturnType<typeof vi.fn<(value: boolean) => void>>;
+  onSetOptions: ReturnType<typeof vi.fn<(changed: Partial<RoomOptions>) => void>>;
   onKick: ReturnType<typeof vi.fn<(id: string) => void>>;
   onStartGame: ReturnType<typeof vi.fn<() => void>>;
 }
@@ -39,6 +41,7 @@ function setup(
     onSetPack: vi.fn<(id: string, enabled: boolean) => void>(),
     onSetLocked: vi.fn<(locked: boolean) => void>(),
     onSetSharedScreen: vi.fn<(value: boolean) => void>(),
+    onSetOptions: vi.fn<(changed: Partial<RoomOptions>) => void>(),
     onKick: vi.fn<(id: string) => void>(),
     onStartGame: vi.fn<() => void>(),
   };
@@ -70,6 +73,7 @@ function setupWithRerender() {
     onSetPack: vi.fn<(id: string, enabled: boolean) => void>(),
     onSetLocked: vi.fn<(locked: boolean) => void>(),
     onSetSharedScreen: vi.fn<(value: boolean) => void>(),
+    onSetOptions: vi.fn<(changed: Partial<RoomOptions>) => void>(),
     onKick: vi.fn<(id: string) => void>(),
     onStartGame: vi.fn<() => void>(),
   };
@@ -102,6 +106,7 @@ function setupWithLockRerender(locked = false) {
     onSetPack: vi.fn<(id: string, enabled: boolean) => void>(),
     onSetLocked: vi.fn<(locked: boolean) => void>(),
     onSetSharedScreen: vi.fn<(value: boolean) => void>(),
+    onSetOptions: vi.fn<(changed: Partial<RoomOptions>) => void>(),
     onKick: vi.fn<(id: string) => void>(),
     onStartGame: vi.fn<() => void>(),
   };

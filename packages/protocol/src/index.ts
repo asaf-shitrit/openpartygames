@@ -32,6 +32,23 @@ export const RATINGS: readonly Rating[] = ["family", "teen", "adult"];
 export type ContentLanguage = "en" | "he";
 export const CONTENT_LANGUAGES: readonly ContentLanguage[] = ["en", "he"];
 
+/** How many rounds a game plays: its normal count, or about half of it. */
+export const GAME_LENGTHS = ["standard", "quick"] as const;
+export type GameLength = (typeof GAME_LENGTHS)[number];
+
+/** How long players get to write, draw, describe, guess and vote. */
+export const GAME_PACES = ["normal", "relaxed"] as const;
+export type GamePace = (typeof GAME_PACES)[number];
+
+/** The house rules the VIP picks in the lobby. They belong to the room and outlast each game. */
+export interface RoomOptions {
+  length: GameLength;
+  pace: GamePace;
+}
+
+/** What a room plays by until its VIP says otherwise, and what one saved before options had. */
+export const DEFAULT_ROOM_OPTIONS: Readonly<RoomOptions> = { length: "standard", pace: "normal" };
+
 // Consonants only (no vowels, no Y) so codes can't spell words.
 export const ROOM_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ";
 export const ROOM_CODE_LENGTH = 4;
@@ -74,7 +91,10 @@ export interface GameSummary {
   blurb: string;
   minPlayers: number;
   maxPlayers: number;
+  /** About how long it runs at the room's chosen length. */
   minutes: number;
+  /** False when "quick" changes nothing for this game with the players here now. */
+  hasQuick: boolean;
   /** True when the game plays with no shared screen. */
   noTv: boolean;
   /**
@@ -126,6 +146,11 @@ export interface ActiveGameView {
   deadline: number | null;
   /** Epoch ms when `deadline` was last set to its current value; null when nothing is timed. */
   timerStartedAt: number | null;
+  /**
+   * Epoch ms from which the VIP may be offered "Next": the main beat of the reveal on stage has
+   * landed by then. Null or absent in any phase that is not a reveal or a result.
+   */
+  nextAt?: number | null;
 }
 
 export interface RoomViewBase {
@@ -153,6 +178,7 @@ export interface RoomViewBase {
   hostConnected: boolean;
   /** Which packs this room draws from; set at creation from the creator's locale. */
   contentLanguage: ContentLanguage;
+  options: RoomOptions;
 }
 
 export interface HostRoomView extends RoomViewBase {
@@ -181,9 +207,17 @@ export const clientMessageSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("set-pack"), packId: shortText(), enabled: z.boolean() }),
   z.object({ t: z.literal("set-locked"), locked: z.boolean() }),
   z.object({ t: z.literal("set-shared-screen"), sharedScreen: z.boolean() }),
+  // Only what changed: a second tap must not carry a stale copy of the other option.
+  z.object({
+    t: z.literal("set-room-options"),
+    length: z.enum(GAME_LENGTHS).optional(),
+    pace: z.enum(GAME_PACES).optional(),
+  }),
   z.object({ t: z.literal("kick"), playerId: shortText() }),
   z.object({ t: z.literal("start-game") }),
-  z.object({ t: z.literal("skip-phase") }),
+  // `phaseStartedAt` is the `timerStartedAt` the sender was looking at. With it, a skip that
+  // arrives after that phase already ended does nothing instead of skipping the next one.
+  z.object({ t: z.literal("skip-phase"), phaseStartedAt: z.number().optional() }),
   z.object({ t: z.literal("end-game") }),
   // The payload is JSON here; the game's own actionSchema parses it inside the room.
   z.object({ t: z.literal("game-action"), action: z.json() }),

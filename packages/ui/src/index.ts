@@ -45,6 +45,7 @@ export { prefersReducedMotion, useReducedMotion } from "./reduced-motion";
 export {
   CUE_GRACE_MS,
   anchorAt,
+  phaseLengthMs,
   beatIndexAt,
   beatIndexOf,
   isFreshEntry,

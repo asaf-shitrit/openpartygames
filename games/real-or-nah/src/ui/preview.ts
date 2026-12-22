@@ -6,6 +6,7 @@ import type {
   PlayerRoomView,
   PlayerSummary,
 } from "@opg/protocol";
+import { DEFAULT_ROOM_OPTIONS } from "@opg/protocol";
 import type { Fact } from "@opg/sdk";
 import type { PreviewMoment } from "@opg/ui";
 import { RON_REVEAL, revealDurationMs } from "../reveal-plan";
@@ -462,6 +463,7 @@ function commonRoom(
         minPlayers: 3,
         maxPlayers: 8,
         minutes: RON_MINUTES,
+        hasQuick: true,
         noTv: false,
         hasContentInLanguage: true,
       },
@@ -480,6 +482,7 @@ function commonRoom(
     game: { id: "real-or-nah", view, stage: null, deadline, timerStartedAt },
     serverNow,
     contentLanguage: "en" as const,
+    options: DEFAULT_ROOM_OPTIONS,
   };
 }
 

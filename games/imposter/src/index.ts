@@ -1,20 +1,23 @@
 import { z, type ZodType } from "zod";
 // Imposter: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { contentItemId, pullInDeadline, restoreDeadline } from "@opg/sdk";
+import { contentItemId, inputMs, isQuick, pullInDeadline, restoreDeadline } from "@opg/sdk";
 import type {
   GameContext,
   GameDefinition,
   Rng,
   WordPairContent,
 } from "@opg/sdk";
-import type { PlayerId } from "@opg/protocol";
+import type { PlayerId, RoomOptions } from "@opg/protocol";
 import { currentMultiplier, isCaught, isStealingGuess, scoreWord, tallyVotes } from "./rules";
 import {
   IMPOSTER_MAX_PLAYERS,
   IMPOSTER_MIN_PLAYERS,
   IMPOSTER_MINUTES,
+  IMPOSTER_QUICK_MINUTES,
   LAST_CHANCE_MS,
   MAX_GUESS_LENGTH,
+  QUICK_WORDS_PER_GAME,
+  REVEAL_LANDED_MS,
   REVEAL_MS,
   TYPING_MIN_INTERVAL_MS,
   CLUE_STALL_MS,
@@ -22,6 +25,7 @@ import {
   WORD_CHECK_MS,
   WORDS_PER_GAME,
   resultDurationMs,
+  resultLandedMs,
   type ImposterAction,
   type ImposterHostView,
   type ImposterPhase,
@@ -54,6 +58,7 @@ export {
   POINTS_LAST_CHANCE_STEAL,
   POINTS_PER_CORRECT_VOTE,
   POINTS_PER_WORD,
+  QUICK_WORDS_PER_GAME,
   RESULT_CANCELLED_MS,
   RESULT_CAUGHT_MS,
   RESULT_ESCAPED_MS,
@@ -97,11 +102,15 @@ export function buildClueOrder(
   return [...playerIds.slice(start), ...playerIds.slice(0, start)];
 }
 
+function wordsFor(options: RoomOptions | undefined): number {
+  return isQuick(options) ? QUICK_WORDS_PER_GAME : WORDS_PER_GAME;
+}
+
 export function setup(ctx: Ctx): ImposterState {
   const playerIds = ctx.players.map((p) => p.id);
   const picks = ctx.rng
     .shuffle(ctx.content.items)
-    .slice(0, Math.min(WORDS_PER_GAME, ctx.content.items.length));
+    .slice(0, Math.min(wordsFor(ctx.options), ctx.content.items.length));
   const words: ImposterWord[] = [];
   let previousImposter: PlayerId | null = null;
   for (const pair of picks) {
@@ -184,7 +193,7 @@ function startClues(state: ImposterState, ctx: Ctx): ImposterState {
 }
 
 function startVote(state: ImposterState, ctx: Ctx): ImposterState {
-  return { ...state, phase: "vote", deadline: ctx.now + VOTE_MS };
+  return { ...state, phase: "vote", deadline: ctx.now + inputMs(VOTE_MS, ctx) };
 }
 
 function startReveal(state: ImposterState, ctx: Ctx): ImposterState {
@@ -208,7 +217,7 @@ function startLastChance(state: ImposterState, ctx: Ctx): ImposterState {
   return {
     ...state,
     phase: "last-chance",
-    deadline: ctx.now + LAST_CHANCE_MS,
+    deadline: ctx.now + inputMs(LAST_CHANCE_MS, ctx),
     guessLength: 0,
     guessLengthAt: null,
   };
@@ -466,6 +475,12 @@ export function nextDeadline(state: ImposterState): number | null {
   return state.deadline;
 }
 
+/** When the reveal or result on stage has landed; null while anyone still has something to do. */
+function nextAfterMs(state: ImposterState): number | null {
+  if (state.phase === "reveal") return REVEAL_LANDED_MS;
+  return state.phase === "result" ? resultLandedMs(state.caught) : null;
+}
+
 function resumeAfterReveal(state: ImposterState, ctx: Ctx): ImposterState {
   return state.caught === true
     ? startLastChance(state, ctx)
@@ -701,13 +716,15 @@ export const imposter: GameDefinition<
   minPlayers: IMPOSTER_MIN_PLAYERS,
   maxPlayers: IMPOSTER_MAX_PLAYERS,
   minutes: IMPOSTER_MINUTES,
+  quickMinutes: () => IMPOSTER_QUICK_MINUTES,
   contentKind: "word-pairs",
-  itemsNeeded: () => WORDS_PER_GAME,
+  itemsNeeded: (_playerCount, options) => wordsFor(options),
   usedContentIds,
   setup,
   actionSchema: imposterActionSchema,
   onAction,
   nextDeadline,
+  nextAfterMs,
   onDeadline,
   onPlayerRemoved,
   onPlayersChanged,

@@ -6,6 +6,7 @@ import type {
   ClientMessage,
   PlayerId,
   ServerMessage,
+  RoomOptions as HouseRules,
 } from "@opg/protocol";
 import {
   tapGame,
@@ -944,6 +945,164 @@ describe("sharedScreen", () => {
       () => "r1",
     );
     expect(restored.hostView(0).sharedScreen).toBe(true);
+  });
+});
+
+describe("room options", () => {
+  const DEFAULTS = { length: "standard", pace: "normal" };
+  const RELAXED_QUICK = { length: "quick", pace: "relaxed" };
+
+  /** A game that reports what it was handed, has a quick version, and a beat to wait for. */
+  const optionsSeen: (HouseRules | undefined)[] = [];
+  const optionedTap = {
+    ...tapGame,
+    id: "tap-options",
+    minutes: 10,
+    quickMinutes: (players: number) => (players < 4 ? 5 : null),
+    itemsNeeded(_players: number, options?: HouseRules) {
+      optionsSeen.push(options);
+      return 1;
+    },
+    setup(ctx: Parameters<typeof tapGame.setup>[0]) {
+      optionsSeen.push(ctx.options);
+      return tapGame.setup(ctx);
+    },
+  };
+
+  function seated(game: RoomOptions["game"] = tapGame) {
+    const h = makeRoom({ packs: [PACK_FAMILY], game });
+    const ids = idsOf(joinMany(h.room, ["Maya", "Leo", "Nia"], 0));
+    const maya = vip(h.room, at(ids, 0));
+    return { h, ids, maya };
+  }
+
+  it("starts standard and normal", () => {
+    expect(makeRoom().room.hostView(0).options).toEqual(DEFAULTS);
+  });
+
+  it("lets the VIP change one without touching the other", () => {
+    const { h, ids, maya } = seated();
+    expect(h.room.handle(maya, { t: "set-room-options", length: "quick" }, 0).changed).toBe(true);
+    expect(h.room.hostView(0).options).toEqual({ length: "quick", pace: "normal" });
+    h.room.handle(maya, { t: "set-room-options", pace: "relaxed" }, 0);
+    expect(h.room.playerView(at(ids, 1), 0).options).toEqual(RELAXED_QUICK);
+    expect(h.room.hostView(0).lobbyScreen).toBe("pick");
+  });
+
+  it("changes nothing when the choice is the one already made", () => {
+    const { h, maya } = seated();
+    h.room.handle(maya, { t: "set-room-options", length: "quick" }, 0);
+    expect(h.room.handle(maya, { t: "set-room-options", length: "quick" }, 0).changed).toBe(false);
+  });
+
+  it("refuses anyone but the VIP", () => {
+    const { h, ids } = seated();
+    const res = h.room.handle(vip(h.room, at(ids, 1)), { t: "set-room-options", length: "quick" }, 0);
+    expect(errorCode(res.reply)).toBe("not-vip");
+    expect(h.room.hostView(0).options).toEqual(DEFAULTS);
+  });
+
+  it("refuses to change under a running game", () => {
+    const { h, ids, maya } = seated();
+    startTap(h, ids);
+    const res = h.room.handle(maya, { t: "set-room-options", pace: "relaxed" }, 0);
+    expect(errorCode(res.reply)).toBe("invalid-action");
+    expect(h.room.hostView(0).options).toEqual(DEFAULTS);
+  });
+
+  it("hands them to the deal and the game, and keeps them for the next one", () => {
+    const { h, ids, maya } = seated(optionedTap);
+    h.room.handle(maya, { t: "set-room-options", length: "quick", pace: "relaxed" }, 0);
+    for (let game = 0; game < 2; game += 1) {
+      optionsSeen.length = 0;
+      startTap(h, ids, optionedTap.id);
+      expect(optionsSeen).toEqual([RELAXED_QUICK, RELAXED_QUICK]);
+      h.room.handle(maya, { t: "end-game" }, 0);
+      expect(h.room.hostView(0).options).toEqual(RELAXED_QUICK);
+    }
+  });
+
+  it("advertises the quick length only while quick is on and shortens this table's game", () => {
+    const { h, maya } = seated(optionedTap);
+    const shown = () => {
+      const { minutes, hasQuick } = at(h.room.hostView(0).games, 0);
+      return { minutes, hasQuick };
+    };
+    expect(shown()).toEqual({ minutes: 10, hasQuick: true });
+    h.room.handle(maya, { t: "set-room-options", length: "quick" }, 0);
+    expect(shown()).toEqual({ minutes: 5, hasQuick: true });
+    join(h.room, "Ada", 0);
+    expect(shown()).toEqual({ minutes: 10, hasQuick: false });
+  });
+
+  it("says a game without a quick version has none", () => {
+    expect(at(makeRoom().room.hostView(0).games, 0).hasQuick).toBe(false);
+  });
+
+  it("round-trips through a snapshot", () => {
+    const { h, maya } = seated();
+    h.room.handle(maya, { t: "set-room-options", length: "quick", pace: "relaxed" }, 0);
+    expect(restoreRoom(h.room.snapshot(), [tapGame], () => "r1").hostView(0).options).toEqual(RELAXED_QUICK);
+  });
+
+  it("loads the defaults from a snapshot written before they existed", () => {
+    const { h } = seated();
+    const data = JSON.parse(h.room.snapshot().data);
+    delete data.options;
+    const restored = restoreRoom({ version: 1, data: JSON.stringify(data) }, [tapGame], () => "r1");
+    expect(restored.hostView(0).options).toEqual(DEFAULTS);
+  });
+});
+
+describe("Next on a reveal", () => {
+  /** Round 2 stands in for a reveal whose beat lands 3s in. */
+  const revealingTap = {
+    ...tapGame,
+    nextAfterMs: (state: { round: number }) => (state.round === 2 ? 3000 : null),
+  };
+
+  function playing() {
+    const h = makeRoom({ packs: [PACK_FAMILY], game: revealingTap });
+    const ids = idsOf(joinMany(h.room, ["Maya", "Leo", "Nia"], 0));
+    startTap(h, ids);
+    const maya = vip(h.room, at(ids, 0));
+    const round = () => h.room.hostView(0).game?.view;
+    return { h, ids, maya, round };
+  }
+
+  it("says when the beat lands, and nothing in a phase without one", () => {
+    const { h, maya } = playing();
+    expect(h.room.hostView(0).game?.nextAt).toBeNull();
+    h.room.handle(maya, { t: "skip-phase" }, 1000);
+    expect(h.room.hostView(1000).game?.nextAt).toBe(4000);
+  });
+
+  it("advances once however often it is tapped", () => {
+    const { h, maya, round } = playing();
+    h.room.handle(maya, { t: "skip-phase" }, 1000);
+    const next = { t: "skip-phase", phaseStartedAt: 1000 } as const;
+    expect(h.room.handle(maya, next, 5000).changed).toBe(true);
+    expect(round()).toMatchObject({ round: 3 });
+    const again = h.room.handle(maya, next, 5001);
+    expect(again.changed).toBe(false);
+    expect(errorsOf(again.reply)).toEqual([]);
+    expect(round()).toMatchObject({ round: 3 });
+  });
+
+  it("does nothing when the timer got there first", () => {
+    const { h, maya, round } = playing();
+    h.room.handle(maya, { t: "skip-phase" }, 1000);
+    h.room.tick(11_000);
+    expect(round()).toMatchObject({ round: 3 });
+    h.room.handle(maya, { t: "skip-phase", phaseStartedAt: 1000 }, 11_001);
+    expect(round()).toMatchObject({ round: 3 });
+  });
+
+  it("refuses anyone but the VIP", () => {
+    const { h, ids, round } = playing();
+    const res = h.room.handle(vip(h.room, at(ids, 1)), { t: "skip-phase", phaseStartedAt: 0 }, 500);
+    expect(errorCode(res.reply)).toBe("not-vip");
+    expect(round()).toMatchObject({ round: 1 });
   });
 });
 

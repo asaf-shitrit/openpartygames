@@ -11,7 +11,7 @@ import type {
 import { NAME_MAX_LENGTH } from "@opg/protocol";
 import { useLocale } from "@opg/i18n";
 import type { ServerClock } from "@opg/ui";
-import { LANDING_GAMES } from "../games";
+import { gameUiFor, LANDING_GAMES } from "../games";
 import { withLocalizedGames } from "../screens/localize-games";
 import {
   makeGame,
@@ -35,6 +35,7 @@ import { PhoneStarting } from "../screens/PhoneStarting";
 import { PhoneVipControls } from "../screens/PhoneVipControls";
 import { PhoneWaiting } from "../screens/PhoneWaiting";
 import { PhonePrivacy, Privacy } from "../screens/Privacy";
+import { RevealNextFrame } from "../screens/RevealNextFrame";
 import { PhoneCredits, TvCredits } from "../screens/TvCredits";
 import { TvFinalScores } from "../screens/TvFinalScores";
 import { TvFullTonight } from "../screens/TvFullTonight";
@@ -42,6 +43,7 @@ import { TvGamePicker } from "../screens/TvGamePicker";
 import { TvLanding } from "../screens/TvLanding";
 import { TvLobby } from "../screens/TvLobby";
 import { TvReconnecting } from "../screens/TvReconnecting";
+import { SCREENS, timingOf } from "./screens";
 
 const SERVER_NOW = 1_700_000_000_000;
 
@@ -118,6 +120,8 @@ const ALL_GAMES: GameSummary[] = LANDING_GAMES.map((game) =>
     maxPlayers: game.maxPlayers,
     minutes: game.minutes,
     noTv: NO_TV_GAME_IDS.has(game.id),
+    // The one game whose rounds follow its players, so it has no quick version.
+    hasQuick: game.id !== "sketch-phone",
   }),
 );
 
@@ -259,6 +263,7 @@ function VipControlsScreen() {
       onSetPack={ignore}
       onSetLocked={ignore}
       onSetSharedScreen={ignore}
+      onSetOptions={ignore}
       onKick={ignore}
       onStartGame={ignore}
     />
@@ -289,6 +294,7 @@ function VipControlsWorstScreen() {
       onSetPack={ignore}
       onSetLocked={ignore}
       onSetSharedScreen={ignore}
+      onSetOptions={ignore}
       onKick={ignore}
       onStartGame={ignore}
     />
@@ -318,10 +324,69 @@ function VipControlsScreenNotOpenScreen() {
       onSetPack={ignore}
       onSetLocked={ignore}
       onSetSharedScreen={ignore}
+      onSetOptions={ignore}
       onKick={ignore}
       onStartGame={ignore}
     />
   );
+}
+
+/** Both house rules changed, with the picked game the one Quick cannot shorten: both hints show. */
+function VipControlsQuickRelaxedScreen() {
+  const view = makePlayerView({
+    you: "stress-0",
+    players: stressPlayers(),
+    games: useLocalizedGames(),
+    packs: MANY_PACKS,
+    selectedGameId: "sketch-phone",
+    options: { length: "quick", pace: "relaxed" },
+  });
+  return (
+    <PhoneVipControls
+      view={view}
+      onPickGame={ignore}
+      onSetPack={ignore}
+      onSetLocked={ignore}
+      onSetSharedScreen={ignore}
+      onSetOptions={ignore}
+      onKick={ignore}
+      onStartGame={ignore}
+    />
+  );
+}
+
+// ---------- phone: the VIP's "Next" on a reveal ----------
+
+/** One of Most Likely To's own previews as its VIP sees it once the reveal has landed. */
+function RevealNext({ label }: { label: string }) {
+  const screen = SCREENS.find((each) => each.gameId === "most-likely-to" && each.label === label);
+  const Ui = gameUiFor("most-likely-to");
+  if (screen?.kind !== "game" || screen.surface !== "phone" || Ui === null) {
+    throw new Error(`no Most Likely To phone preview named ${label}`);
+  }
+  const timing = timingOf(screen.room);
+  const clock = clockAt(timing.anchor);
+  return (
+    <RevealNextFrame nextAt={timing.anchor} clock={clock} settledBy="" onNext={ignore}>
+      <Ui.Phone
+        view={screen.view}
+        room={screen.room}
+        deadline={timing.deadline}
+        timerStartedAt={timing.timerStartedAt}
+        clock={clock}
+        send={ignore}
+        stage={timing.stage}
+      />
+    </RevealNextFrame>
+  );
+}
+
+function RevealNextScreen() {
+  return <RevealNext label="Phone (no-TV): Priya reveal settled" />;
+}
+
+function RevealNextWorstScreen() {
+  return <RevealNext label="Phone (no-TV): worst case, final round, reveal (8 long names, longest prompt)" />;
 }
 
 // ---------- phone: results ----------
@@ -788,6 +853,9 @@ const APP_SCREEN_COMPONENTS = {
   "vip-controls": VipControlsScreen,
   "vip-controls-worst": VipControlsWorstScreen,
   "vip-controls-screen-not-open": VipControlsScreenNotOpenScreen,
+  "vip-controls-quick-relaxed": VipControlsQuickRelaxedScreen,
+  "reveal-next": RevealNextScreen,
+  "reveal-next-worst": RevealNextWorstScreen,
   results: ResultsScreen,
   "results-worst": ResultsWorstScreen,
   "results-worst-no-tv": ResultsWorstNoTvScreen,

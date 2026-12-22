@@ -114,6 +114,8 @@ Five players is the longest game at ~15.3 minutes; every other table runs 9 to 1
 
 **Where two are dealt**, at 3–5 players, the second is also the **spare** when the first one never arrives (see Edge cases), and drawing both in one uninterrupted phase beats two short ones — nobody sits idle waiting for the slowest artist twice.
 
+In a *quick* room (#219) every table draws one each, with the one-drawing window of 80 s; at 6–8 players that is the normal game.
+
 ### Scoring
 
 Numbers chosen to sit alongside Real or Nah's so the two games' scores stay comparable (`games/real-or-nah/src/types.ts:18`–`:19`):
