@@ -793,11 +793,51 @@ function DiscussFooter({ me, players, send }: SectionProps) {
   );
 }
 
+/** The word during table talk. Nothing else needs the middle of the phone then, so the card fills
+ * it and keeps what is below, the VIP's button, under the thumb. */
+function DiscussWord({ view }: { view: ImposterPlayerView }) {
+  const { t } = useLocale();
+  const [hidden, setHidden] = useState(true);
+  const { label } = wordPanelCopy(t, view.role === "imposter");
+  const word = view.word ?? "—";
+  return (
+    <Card
+      variant="M"
+      style={{
+        flexGrow: 1,
+        // Its own content may need more than the space left at 200% text, and must not spill out.
+        flexShrink: 0,
+        padding: "16px 20px",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
+        textAlign: "center",
+      }}
+    >
+      <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, lineHeight: 1.25 }}>{label}</h2>
+      {hidden ? (
+        <div style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.2, color: "var(--opg-ink-secondary)" }}>
+          {t.imposter.wordPanel.covered}
+        </div>
+      ) : (
+        <Marker
+          size={fitTextSize(word, { max: 44, min: WORD_MIN_SIZE, widthPx: WORD_WIDTH_PX })}
+          style={{ maxWidth: "100%", overflowWrap: "anywhere" }}
+        >
+          {word}
+        </Marker>
+      )}
+      <HideButton hidden={hidden} onToggle={() => setHidden((value) => !value)} compact />
+    </Card>
+  );
+}
+
 /** Table talk: the word starts covered, since people lean in to argue, and one tap checks it. */
 function DiscussView(props: SectionProps) {
   const { t } = useLocale();
   const { view, players, deadline, clock, stage } = props;
-  const [hidden, setHidden] = useState(true);
   return (
     <>
       <Strip
@@ -811,7 +851,7 @@ function DiscussView(props: SectionProps) {
           {t.imposter.discuss.question}
         </div>
       </StickyNote>
-      <WordPeek view={view} hidden={hidden} onToggle={() => setHidden((value) => !value)} />
+      <DiscussWord view={view} />
       <DiscussFooter {...props} />
     </>
   );
