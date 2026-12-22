@@ -1,32 +1,54 @@
 // TV host screens for Doodle Bluff. One body per phase, all data from DoodleHostView.
+import { useMemo } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { HostRoomView, PlayerId, PlayerSummary } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
-import { anchorAt, Avatar, DoodleView, Icon, Marker, PhaseEnter, Timer, TvHeader, useMusic } from "@opg/ui";
+import {
+  anchorAt,
+  Avatar,
+  Card,
+  Highlight,
+  Icon,
+  Marker,
+  PhaseEnter,
+  reached,
+  REPLAY_MS,
+  SR_ONLY,
+  Timer,
+  TvHeader,
+  useMoment,
+  useMusic,
+  useReducedMotion,
+} from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { TITLE_MS, type DoodleHostView, type DoodlePhase } from "../state";
 import { avatarOf, drawingLabel, nameOf } from "./common";
+import { DrawingSheet } from "./DrawingSheet";
 import { HostGallery } from "./HostGallery";
 import { HostReveal } from "./HostReveal";
 
-const TILTS = [-1.5, 1, -1, 1.5, -1, 2];
-// minHeight lets the wrapping rows below shrink instead of growing the column past the
-// 1080 stage, which is how the reveal's truth card once ended up off the bottom edge.
-const BODY: CSSProperties = {
-  // basis 0, not auto: an `auto` basis sizes the column from its content, so it never shrinks
-  // and the tall phases grow straight past the bottom of the 1080 stage.
-  flex: "1 1 0",
-  display: "flex",
-  flexDirection: "column",
-  justifyContent: "center",
-  gap: 40,
-  minHeight: 0,
-  overflow: "hidden",
-};
+const TILTS = [-1, 0.8, -0.6, 1.2, -1.2, 0.6];
 
-/** A row that takes the height left over and clips, rather than pushing the column taller. */
-const FILL_ROW: CSSProperties = { flex: "1 1 auto", minHeight: 0, overflow: "hidden" };
+/**
+ * A phase's body. Nothing in here clips: every card is tilted, and a tilted card inside an
+ * `overflow: hidden` row loses its corners. Each phase is sized to fit the 1080 stage at eight
+ * players instead, and e2e/layout holds it there.
+ */
+const BODY: CSSProperties = { flex: "1 1 0", minHeight: 0, display: "flex", flexDirection: "column" };
+
+/** The drawing on the left, what the room is doing about it on the right. */
+function split(drawingWidth: number): CSSProperties {
+  return {
+    flex: "1 1 0",
+    minHeight: 0,
+    display: "grid",
+    gridTemplateColumns: `${drawingWidth}px minmax(0, 1fr)`,
+    gap: 56,
+    alignItems: "center",
+  };
+}
 
 interface SectionProps {
   view: DoodleHostView;
@@ -36,43 +58,29 @@ interface SectionProps {
   clock: ServerClock;
 }
 
-function PlayerTile({
-  id,
-  players,
-  done,
-  doneLabel,
-  workingLabel,
-  t,
-}: {
-  id: PlayerId;
-  players: PlayerSummary[];
-  done: boolean;
-  doneLabel: string;
-  workingLabel: string;
-  t: Dictionary;
-}) {
-  const name = nameOf(players, id, t.common.someone);
-  return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 10,
-        padding: "18px 10px 16px",
-        background: done ? "var(--opg-card)" : "rgba(255, 255, 255, 0.6)",
-        border: done ? "4px solid var(--opg-ink)" : "4px dashed var(--opg-muted)",
-        borderRadius: "var(--opg-radius-m)",
-      }}
-    >
-      <Avatar id={avatarOf(players, id)} size={72} alt={format(t.doodleBluff.avatarAlt, { name })} />
-      <div style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.1 }}>{name}</div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 28, fontWeight: 700, color: done ? undefined : "var(--opg-ink-secondary)" }}>
-        <Icon name={done ? "check" : "pencil"} size={26} color={done ? "var(--opg-marker)" : "var(--opg-muted)"} />
-        <div>{done ? doneLabel : workingLabel}</div>
-      </div>
-    </div>
-  );
+/** Everyone but the artist writes and votes. */
+function eligibleCount(view: DoodleHostView): number {
+  return Math.max(0, view.playerIds.length - 1);
+}
+
+// ---------- draw ----------
+
+/** Past this many cards they no longer share one row. */
+const DRAW_ONE_ROW = 6;
+
+interface DrawLook {
+  heading: number;
+  gap: number;
+  timer: number;
+  avatar: number;
+  card: number;
+  /** Width of the row, which is what makes seven and eight players split evenly. */
+  row: number;
+}
+
+function drawLook(playerCount: number): DrawLook {
+  if (playerCount > DRAW_ONE_ROW) return { heading: 92, gap: 26, timer: 140, avatar: 64, card: 300, row: 1300 };
+  return { heading: 108, gap: 40, timer: 170, avatar: 88, card: 270, row: 1776 };
 }
 
 /** Drawings this player was dealt. A view from before `dealtCounts` is from when everyone drew two. */
@@ -80,142 +88,234 @@ function dealtTo(view: DoodleHostView, id: PlayerId): number {
   return view.dealtCounts?.[id] ?? 2;
 }
 
-/** design/TVDoodleBluffDraw.dc.html: this is the only thing on the TV for the whole draw phase. */
-function drawingProgressLabel(t: Dictionary, view: DoodleHostView, id: PlayerId): string {
-  return format(t.doodleBluff.drawingOfTotal, { current: (view.drawnCounts[id] ?? 0) + 1, total: dealtTo(view, id) });
+/** A bigger room is dealt one drawing each, and the rules line has to say so. */
+function drawRules(view: DoodleHostView, t: Dictionary): string {
+  return view.playerIds.some((id) => dealtTo(view, id) > 1) ? t.doodleBluff.drawRulesTwo : t.doodleBluff.drawRulesOne;
 }
 
-function TileGrid({ children, count }: { children: ReactNode; count: number }) {
+function drawStatus(view: DoodleHostView, id: PlayerId, t: Dictionary): string {
+  const total = dealtTo(view, id);
+  if (view.drawnIds.includes(id)) return total > 1 ? t.doodleBluff.bothDone : t.doodleBluff.doneShort;
+  if (total === 1) return t.doodleBluff.stillDrawing;
+  return format(t.doodleBluff.drawingOfTotal, { current: (view.drawnCounts[id] ?? 0) + 1, total });
+}
+
+function DrawCard({ id, index, view, players, look }: { id: PlayerId; index: number; view: DoodleHostView; players: PlayerSummary[]; look: DrawLook }) {
+  const { t } = useLocale();
+  const name = nameOf(players, id, t.common.someone);
+  const done = view.drawnIds.includes(id);
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(count, 1)}, minmax(0, 1fr))`, gap: 24, ...FILL_ROW }}>
-      {children}
-    </div>
+    <Card
+      variant={index % 2 === 0 ? "M" : "Malt"}
+      tilt={TILTS[index % TILTS.length]}
+      style={{ width: look.card, boxSizing: "border-box", padding: "16px 10px", display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}
+    >
+      <Avatar id={avatarOf(players, id)} size={look.avatar} alt={format(t.doodleBluff.avatarAlt, { name })} />
+      <div style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, textAlign: "center", overflowWrap: "anywhere" }}>{name}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 28, lineHeight: 1.1, fontWeight: 700, textAlign: "center", color: done ? "var(--opg-done)" : "var(--opg-ink-secondary)" }}>
+        <Icon name={done ? "check" : "pencil"} size={26} color={done ? "var(--opg-done)" : "var(--opg-muted)"} />
+        <div>{drawStatus(view, id, t)}</div>
+      </div>
+    </Card>
   );
 }
 
-// ---------- draw ----------
-
+/** design/TVDoodleBluffDraw.dc.html: the only thing on the TV for the whole draw phase. */
 function Draw({ view, players, deadline, timerStartedAt, clock }: SectionProps) {
   const { t } = useLocale();
+  const look = drawLook(view.playerIds.length);
   return (
-    <div style={BODY}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <Marker size={52} level={1}>{t.doodleBluff.everyoneIsDrawing}</Marker>
-        <Timer deadline={deadline} clock={clock} size={150} startedAt={timerStartedAt} ticks />
-      </div>
-      <TileGrid count={view.playerIds.length}>
-        {view.playerIds.map((id) => (
-          <PlayerTile
-            key={id}
-            id={id}
-            players={players}
-            done={view.drawnIds.includes(id)}
-            doneLabel={dealtTo(view, id) > 1 ? t.doodleBluff.bothDone : t.doodleBluff.doneShort}
-            workingLabel={drawingProgressLabel(t, view, id)}
-            t={t}
-          />
+    <div style={{ ...BODY, alignItems: "center", justifyContent: "center", gap: look.gap }}>
+      <Marker size={look.heading} level={1}>
+        <Highlight style={{ padding: "0 16px" }}>{t.doodleBluff.everyoneIsDrawing}</Highlight>
+      </Marker>
+      <div style={{ maxWidth: 1240, fontSize: 36, fontWeight: 700, lineHeight: 1.3, textAlign: "center", textWrap: "balance", color: "var(--opg-ink-secondary)" }}>{drawRules(view, t)}</div>
+      <Timer deadline={deadline} clock={clock} size={look.timer} startedAt={timerStartedAt} ticks />
+      <div style={{ maxWidth: look.row, display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 22 }}>
+        {view.playerIds.map((id, index) => (
+          <DrawCard key={id} id={id} index={index} view={view} players={players} look={look} />
         ))}
-      </TileGrid>
+      </div>
     </div>
   );
 }
 
 // ---------- title ----------
 
-function TitleHeading({ view, deadline, timerStartedAt, clock, t }: SectionProps & { t: Dictionary }) {
-  const eligible = Math.max(0, view.playerIds.length - 1);
+const INK_BEATS = [
+  { id: "inking", atMs: 0 },
+  { id: "inked", atMs: REPLAY_MS },
+];
+
+/** True while the drawing is still replaying. Reduced motion draws it finished, so never then. */
+function useInking(startedAt: number | null, clock: ServerClock): boolean {
+  const moment = useMoment(INK_BEATS, startedAt, clock);
+  const reduced = useReducedMotion();
+  return !reduced && startedAt !== null && !reached(moment, INK_BEATS, "inked");
+}
+
+function StillInking({ t }: { t: Dictionary }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-      <Marker size={44} level={1}>{t.doodleBluff.whosWritten}</Marker>
-      <div style={{ fontSize: 30, fontWeight: 700 }}>
-        {format(t.doodleBluff.writtenOfEligible, { written: view.writtenIds.length, eligible })}
+    <div style={{ position: "absolute", bottom: 22, left: 0, right: 0, display: "flex", justifyContent: "center" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 18px", background: "var(--opg-highlight-soft)", border: "3px solid var(--opg-ink)", borderRadius: "var(--opg-radius-button)", fontSize: 28, fontWeight: 700 }}>
+        <Icon name="pencil" size={24} />
+        {t.doodleBluff.stillInking}
       </div>
-      <Timer deadline={deadline} clock={clock} size={140} startedAt={timerStartedAt} ticks />
     </div>
   );
 }
 
-function Title({ view, players, deadline, timerStartedAt, clock }: SectionProps) {
+const WRITER_ROW: CSSProperties = {
+  boxSizing: "border-box",
+  minHeight: 76,
+  padding: "0 22px",
+  display: "flex",
+  alignItems: "center",
+  gap: 18,
+  fontWeight: 700,
+};
+
+function writerRowStyle(solid: boolean, index: number): CSSProperties {
+  return {
+    ...WRITER_ROW,
+    background: solid ? "var(--opg-card)" : "rgba(255, 255, 255, 0.6)",
+    border: solid ? "4px solid var(--opg-ink)" : "4px dashed var(--opg-muted)",
+    borderRadius: index % 2 === 0 ? "var(--opg-radius-m)" : "var(--opg-radius-m-alt)",
+  };
+}
+
+/** A check for a title that is in, words for everything else. */
+function WriterStatus({ written, artist, t }: { written: boolean; artist: boolean; t: Dictionary }) {
+  if (written) {
+    return (
+      <div style={{ position: "relative", display: "flex" }}>
+        <Icon name="check" size={34} color="var(--opg-done)" />
+        <span style={SR_ONLY}>{t.doodleBluff.written}</span>
+      </div>
+    );
+  }
+  return <div style={{ fontSize: 28, color: "var(--opg-ink-secondary)" }}>{artist ? t.doodleBluff.drewThisOne : t.doodleBluff.stillWriting}</div>;
+}
+
+function WriterRow({ id, index, view, players }: { id: PlayerId; index: number; view: DoodleHostView; players: PlayerSummary[] }) {
   const { t } = useLocale();
-  const replayStart = anchorAt(timerStartedAt, deadline, TITLE_MS);
+  const name = nameOf(players, id, t.common.someone);
+  const artist = id === view.artistId;
+  const written = view.writtenIds.includes(id);
   return (
-    <div style={BODY}>
-      {view.doodle !== null ? (
-        <DoodleView doodle={view.doodle} label={drawingLabel(t, nameOf(players, view.artistId, t.common.someone))} clock={clock} replay={replayStart === null ? undefined : { startedAt: replayStart }} size={320} style={{ alignSelf: "center", flexShrink: 0 }} />
-      ) : null}
-      <TitleHeading view={view} players={players} deadline={deadline} timerStartedAt={timerStartedAt} clock={clock} t={t} />
-      <TileGrid count={view.playerIds.length}>
-        {view.playerIds.map((id) =>
-          id === view.artistId ? (
-            <PlayerTile key={id} id={id} players={players} done workingLabel="" doneLabel={t.doodleBluff.drewThisOne} t={t} />
-          ) : (
-            <PlayerTile key={id} id={id} players={players} done={view.writtenIds.includes(id)} doneLabel={t.doodleBluff.written} workingLabel={t.doodleBluff.stillWriting} t={t} />
-          ),
-        )}
-      </TileGrid>
+    <div style={writerRowStyle(written, index)}>
+      <Avatar id={avatarOf(players, id)} size={50} alt={format(t.doodleBluff.avatarAlt, { name })} />
+      <div style={{ flexGrow: 1, minWidth: 0, fontSize: 32, lineHeight: 1.1, overflowWrap: "anywhere", color: artist ? "var(--opg-marker-text)" : undefined }}>{name}</div>
+      <WriterStatus written={written} artist={artist} t={t} />
+    </div>
+  );
+}
+
+/** Writers in roster order with the artist last, as the design lists them. */
+function writerOrder(view: DoodleHostView): PlayerId[] {
+  const { artistId } = view;
+  const writers = view.playerIds.filter((id) => id !== artistId);
+  return artistId !== null && view.playerIds.includes(artistId) ? [...writers, artistId] : writers;
+}
+
+function WhosWritten({ view, players, deadline, timerStartedAt, clock }: SectionProps) {
+  const { t } = useLocale();
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <Marker size={60} level={1}>{t.doodleBluff.whosWritten}</Marker>
+          <div style={{ fontSize: 32, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>
+            {format(t.doodleBluff.writtenOfEligible, { written: view.writtenIds.length, eligible: eligibleCount(view) })}
+          </div>
+        </div>
+        <Timer deadline={deadline} clock={clock} size={140} startedAt={timerStartedAt} ticks />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {writerOrder(view).map((id, index) => (
+          <WriterRow key={id} id={id} index={index} view={view} players={players} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Title(props: SectionProps) {
+  const { view, players, deadline, timerStartedAt, clock } = props;
+  const { t } = useLocale();
+  const startedAt = anchorAt(timerStartedAt, deadline, TITLE_MS);
+  const replay = useMemo(() => (startedAt === null ? undefined : { startedAt }), [startedAt]);
+  const inking = useInking(startedAt, clock);
+  return (
+    <div style={{ ...BODY, ...split(860) }}>
+      <DrawingSheet doodle={view.doodle} label={drawingLabel(t, nameOf(players, view.artistId, t.common.someone))} clock={clock} replay={replay} size={800} width={860} height={856} tilt={-0.6} taped>
+        {inking ? <StillInking t={t} /> : null}
+      </DrawingSheet>
+      <WhosWritten {...props} />
     </div>
   );
 }
 
 // ---------- vote ----------
 
+/** Past this many titles the cards give up height so all eight stay on the stage. */
+const ROOMY_BALLOT = 6;
+
 function VoteHeading({ view, deadline, timerStartedAt, clock }: SectionProps) {
   const { t } = useLocale();
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-      <Marker size={48} level={1}>{t.doodleBluff.whichIsReal}</Marker>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-        <Timer deadline={deadline} clock={clock} size={150} startedAt={timerStartedAt} ticks />
-        <div style={{ fontSize: 30, fontWeight: 700 }}>
-          {format(t.doodleBluff.votedOfTotal, { voted: view.votedIds.length, total: Math.max(0, view.playerIds.length - 1) })}
-        </div>
+    <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
+      <Marker size={64} level={1}>{t.doodleBluff.whichIsReal}</Marker>
+      <div style={{ flexGrow: 1, fontSize: 34, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>{t.doodleBluff.voteOnYourPhone}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 32, fontWeight: 700 }}>
+        <Icon name="check" size={32} color="var(--opg-done)" />
+        {format(t.doodleBluff.votedOfTotal, { voted: view.votedIds.length, total: eligibleCount(view) })}
       </div>
+      <Timer deadline={deadline} clock={clock} size={136} startedAt={timerStartedAt} ticks />
     </div>
   );
 }
 
-function VoteOption({ text, index }: { text: string; index: number }) {
+function VoteOption({ text, index, dense }: { text: string; index: number; dense: boolean }) {
+  const tilt = TILTS[index % TILTS.length] ?? 0;
   return (
-    <div
+    <Card
+      variant={index % 2 === 0 ? "M" : "Malt"}
+      tilt={dense ? tilt / 2 : tilt}
       style={{
-        width: 360,
-        minHeight: 140,
-        padding: "22px 20px",
+        boxSizing: "border-box",
+        minHeight: dense ? 74 : 100,
+        padding: dense ? "8px 26px" : "18px 28px",
         display: "flex",
         alignItems: "center",
-        justifyContent: "center",
-        textAlign: "center",
-        background: "var(--opg-card)",
-        border: "4px solid var(--opg-ink)",
-        borderRadius: index % 2 === 1 ? "var(--opg-radius-m-alt)" : "var(--opg-radius-m)",
-        transform: `rotate(${TILTS[index % TILTS.length]}deg)`,
-        fontSize: 32,
+        fontSize: dense ? 34 : 38,
         fontWeight: 700,
-        lineHeight: 1.2,
+        lineHeight: 1.15,
+        overflowWrap: "anywhere",
       }}
     >
       {text}
-    </div>
+    </Card>
   );
 }
 
 function Vote(props: SectionProps) {
-  const { view, clock } = props;
+  const { view, players, clock } = props;
   const { t } = useLocale();
   useMusic("tension");
+  const options = view.options ?? [];
+  const dense = options.length > ROOMY_BALLOT;
   return (
-    <div style={BODY}>
-      {view.doodle !== null ? <DoodleView doodle={view.doodle} label={drawingLabel(t, nameOf(props.players, view.artistId, t.common.someone))} clock={clock} size={260} style={{ alignSelf: "center", flexShrink: 0 }} /> : null}
+    <div style={{ ...BODY, gap: 12 }}>
       <VoteHeading {...props} />
-      {/* gap 18, not 24: at eight options this wraps to two rows, and each card is tilted, so
-          the bounding box of the bottom row reaches a couple of px lower than the card does.
-          In Hebrew that was enough to put the last row's text past the stage's bottom edge. */}
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 18, alignContent: "flex-start", ...FILL_ROW }}>
-        {(view.options ?? []).map((option, index) => (
-          <VoteOption key={option.id} text={option.text} index={index} />
-        ))}
+      <div style={split(620)}>
+        <DrawingSheet doodle={view.doodle} label={drawingLabel(t, nameOf(players, view.artistId, t.common.someone))} clock={clock} size={566} width={620} height={700} tilt={-0.8} taped />
+        <div style={{ display: "flex", flexDirection: "column", gap: dense ? 14 : 18, minWidth: 0 }}>
+          {options.map((option, index) => (
+            <VoteOption key={option.id} text={option.text} index={index} dense={dense} />
+          ))}
+        </div>
       </div>
-      <div style={{ textAlign: "center", fontSize: 30, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>{t.doodleBluff.voteOnYourPhone}</div>
     </div>
   );
 }
@@ -242,7 +342,8 @@ function PhaseBody(props: SectionProps): ReactNode {
 function progressFor(t: Dictionary, view: DoodleHostView): string {
   if (view.phase === "draw") return t.doodleBluff.progressDraw;
   if (view.phase === "gallery") return t.doodleBluff.progressGallery;
-  return format(t.doodleBluff.progressRound, { round: view.roundNumber, count: view.roundCount });
+  const template = view.phase === "reveal" ? t.doodleBluff.progressReveal : t.doodleBluff.progressRound;
+  return format(template, { round: view.roundNumber, count: view.roundCount });
 }
 
 export interface HostProps {
@@ -257,7 +358,13 @@ export function Host({ view, room, deadline, timerStartedAt, clock }: HostProps)
   const { t } = useLocale();
   return (
     <div style={{ height: "100%", padding: "44px 72px 40px", display: "flex", flexDirection: "column", gap: 28, overflow: "hidden" }}>
-      <TvHeader variant="game" gameName={t.doodleBluff.title} progress={progressFor(t, view)} roomCode={room.code} />
+      <TvHeader
+        variant="game"
+        gameName={t.doodleBluff.title}
+        progress={progressFor(t, view)}
+        roomCode={room.code}
+        finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.roundNumber, count: view.roundCount })}
+      />
       <PhaseEnter phaseKey={`${view.roundNumber}:${view.phase}`}>
         <PhaseBody view={view} players={room.players} deadline={deadline} timerStartedAt={timerStartedAt} clock={clock} />
       </PhaseEnter>

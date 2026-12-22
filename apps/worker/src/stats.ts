@@ -1,10 +1,19 @@
+import type { AwakeEstimate } from "./awake-meter";
+
 /** A finished game, as recorded in `match_stats`. */
-export interface MatchStats {
+export interface MatchStats extends AwakeEstimate {
   gameId: string;
   playerCount: number;
   durationMs: number;
   completed: boolean;
   finishedAt: number;
+}
+
+/** The slice of D1 that recording a game needs. */
+export interface StatsDatabase {
+  prepare(sql: string): {
+    bind(...values: (string | number | null)[]): { run(): Promise<object | void> };
+  };
 }
 
 /** A row of the `daily_rooms` upsert, which returns one row while the cap holds. */
@@ -17,6 +26,10 @@ export const DAILY_ROOM_SQL = `INSERT INTO daily_rooms (day, count) VALUES (?, 1
    RETURNING count`;
 
 export const MATCH_STATS_SQL =
+  "INSERT INTO match_stats (game_id, player_count, duration_ms, completed, finished_at, awake_estimate_ms, awake_partial) VALUES (?, ?, ?, ?, ?, ?, ?)";
+
+/** The same row for a database that migration 0002 has not reached yet. */
+export const UNMETERED_MATCH_STATS_SQL =
   "INSERT INTO match_stats (game_id, player_count, duration_ms, completed, finished_at) VALUES (?, ?, ?, ?, ?)";
 
 /** Takes back one room the cap counted, never below zero. */
@@ -29,7 +42,16 @@ export function dailyRoomParams(day: string, cap: number): (string | number)[] {
 }
 
 /** Bind values for MATCH_STATS_SQL. */
-export function matchParams(stats: MatchStats): (string | number)[] {
+export function matchParams(stats: MatchStats): (string | number | null)[] {
+  return [
+    ...unmeteredMatchParams(stats),
+    stats.awakeEstimateMs,
+    stats.awakePartial ? 1 : 0,
+  ];
+}
+
+/** Bind values for UNMETERED_MATCH_STATS_SQL. */
+export function unmeteredMatchParams(stats: MatchStats): (string | number)[] {
   return [
     stats.gameId,
     stats.playerCount,
@@ -72,13 +94,30 @@ export async function releaseDailyRoom(
   await db.prepare(RELEASE_ROOM_SQL).bind(day).run();
 }
 
-/** Records a finished game. Failures are the caller's to swallow. */
+/**
+ * Records a finished game. Failures are the caller's to swallow.
+ *
+ * A Worker that goes live before its migration still records the game, without the awake
+ * columns. Only that one error falls back: retrying any other could write the row twice.
+ */
 export async function recordMatch(
-  db: D1Database,
+  db: StatsDatabase,
   stats: MatchStats,
 ): Promise<void> {
-  await db
-    .prepare(MATCH_STATS_SQL)
-    .bind(...matchParams(stats))
-    .run();
+  try {
+    await db
+      .prepare(MATCH_STATS_SQL)
+      .bind(...matchParams(stats))
+      .run();
+  } catch (error) {
+    if (!(error instanceof Error) || !lacksAwakeColumns(error)) throw error;
+    await db
+      .prepare(UNMETERED_MATCH_STATS_SQL)
+      .bind(...unmeteredMatchParams(stats))
+      .run();
+  }
+}
+
+function lacksAwakeColumns(error: Error): boolean {
+  return error.message.includes("has no column named awake_");
 }

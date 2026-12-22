@@ -5,6 +5,7 @@ import { LocaleProvider } from "@opg/i18n";
 import type { CueId, CueOptions, ServerClock, SoundEngine } from "@opg/ui";
 import { SoundProvider } from "@opg/ui";
 import type { ImposterHostView } from "../state";
+import { LAST_CHANCE_MS } from "../state";
 import { HostLastChance } from "./HostLastChance";
 import { imposterPreviews } from "./preview";
 
@@ -46,7 +47,7 @@ function hostSample(label: string) {
 
 const CLOCK: ServerClock = { now: () => 0 };
 
-function renderLastChance(view: ImposterHostView, engine: SoundEngine) {
+function renderLastChance(view: ImposterHostView, engine: SoundEngine, timerStartedAt: number | null = null) {
   const { room } = hostSample("Host: last chance");
   return render(
     <SoundProvider engine={engine}>
@@ -54,7 +55,7 @@ function renderLastChance(view: ImposterHostView, engine: SoundEngine) {
         view={view}
         players={room.players}
         deadline={room.game?.deadline ?? null}
-        timerStartedAt={room.game?.timerStartedAt ?? null}
+        timerStartedAt={timerStartedAt ?? room.game?.timerStartedAt ?? null}
         clock={CLOCK}
       />
     </SoundProvider>,
@@ -88,6 +89,12 @@ describe("HostLastChance", () => {
     expect(
       screen.getByText("25 seconds to guess the crew's word. A right guess steals 500 points."),
     ).toBeTruthy();
+  });
+
+  it("promises a relaxed room its longer time", () => {
+    const { view, room } = hostSample("Host: last chance");
+    renderLastChance(view, recordingEngine(), (room.game?.deadline ?? 0) - LAST_CHANCE_MS * 1.5);
+    expect(screen.getByText(/^38 seconds to guess/)).toBeTruthy();
   });
 
   it("never plays a sound on mount", () => {

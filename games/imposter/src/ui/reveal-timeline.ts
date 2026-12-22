@@ -6,7 +6,7 @@ import { formatPoints, spacedBeats } from "@opg/ui";
 import { format } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { RevealOutcome } from "../rules";
-import { POINTS_CAUGHT_BEFORE_STEAL, POINTS_PER_CORRECT_VOTE } from "../state";
+import { POINTS_CAUGHT_BEFORE_STEAL, POINTS_PER_CORRECT_VOTE, POINTS_PER_WORD, REVEAL_LANDED_MS } from "../state";
 
 export const REVEAL_TIMING = {
   tallyStartMs: 1500,
@@ -14,7 +14,7 @@ export const REVEAL_TIMING = {
   tallyMaxStepMs: 450,
   suspenseMs: 5500,
   verdictMs: 8000,
-  unmaskMs: 9000,
+  unmaskMs: REVEAL_LANDED_MS,
   nextMs: 10500,
 } as const;
 
@@ -129,10 +129,17 @@ export interface PersonalReveal {
   celebrate: boolean;
 }
 
+/** How the vote went, and what the word pays for it. */
+export interface VoteOutcome {
+  caught: boolean;
+  /** 2 on the final word; omitted, the word pays normal points. */
+  multiplier?: number;
+}
+
 /** This phone's result copy, one row of the reveal storyboard's phone column. */
 export function personalReveal(
   t: Dictionary,
-  caught: boolean,
+  { caught, multiplier = 1 }: VoteOutcome,
   role: RevealRole,
   imposterName: string,
 ): PersonalReveal {
@@ -150,8 +157,8 @@ export function personalReveal(
       return {
         headline: format(r.spottedHeadline, { name: imposterName }),
         sub: format(r.spottedSub, {
-          missed: formatPoints(POINTS_PER_CORRECT_VOTE),
-          stolen: formatPoints(POINTS_CAUGHT_BEFORE_STEAL),
+          missed: formatPoints(POINTS_PER_CORRECT_VOTE * multiplier),
+          stolen: formatPoints(POINTS_CAUGHT_BEFORE_STEAL * multiplier),
         }),
         haptic: "good",
         celebrate: true,
@@ -167,7 +174,7 @@ export function personalReveal(
   if (role === "imposter") {
     return {
       headline: r.escapedHeadline,
-      sub: r.escapedSub,
+      sub: format(r.escapedSub, { points: formatPoints(POINTS_PER_WORD * multiplier) }),
       haptic: "good",
       celebrate: true,
     };

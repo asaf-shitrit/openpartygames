@@ -18,10 +18,13 @@ const ICON_NAMES = [
   "mask",
   "cards",
   "monitor",
+  "monitor-off",
   "expand",
   "kick",
   "point",
   "link",
+  "phone",
+  "play",
 ] satisfies IconName[];
 
 function firstChild(container: HTMLElement): HTMLElement | SVGElement {
@@ -41,6 +44,23 @@ describe("Icon", () => {
       expect(svg.children.length).toBeGreaterThan(0);
       unmount();
     }
+  });
+
+  it("colours in the game icons, and leaves the line drawing alone without a fill", () => {
+    for (const name of ["mask", "cards", "point", "pencil"] satisfies IconName[]) {
+      const line = render(<Icon name={name} />);
+      expect(line.container.innerHTML).not.toContain("#CDB8FF");
+      const filled = render(<Icon name={name} fill="#CDB8FF" />);
+      expect(filled.container.innerHTML).toContain("#CDB8FF");
+      line.unmount();
+      filled.unmount();
+    }
+  });
+
+  it("draws an icon with no coloured version as its line drawing", () => {
+    const { container } = render(<Icon name="lock" fill="#CDB8FF" />);
+    expect(firstChild(container).children.length).toBeGreaterThan(0);
+    expect(container.innerHTML).not.toContain("#CDB8FF");
   });
 
   it("is hidden from assistive tech without a title", () => {

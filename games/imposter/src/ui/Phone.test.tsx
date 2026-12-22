@@ -541,3 +541,55 @@ describe("room code in the strip", () => {
     }
   });
 });
+
+describe("two laps of clues", () => {
+  it("names the lap beside the word on a two-lap table only", () => {
+    renderPhone("Phone: Priya watching Dov's clue, lap 1 of 2", mockSend());
+    expect(screen.getByText("Word 3 of 6 · Lap 1 of 2")).toBeTruthy();
+    cleanup();
+    renderPhone("Phone: Priya watching Dov's clue", mockSend());
+    expect(screen.queryByText(/Lap/)).toBeNull();
+  });
+});
+
+describe("table talk", () => {
+  it("gives the VIP the button that opens the vote", async () => {
+    const send = mockSend();
+    renderPhone("Phone: Maya discuss, VIP", send);
+    await userEvent.click(submitButton("Open vote"));
+    expect(send).toHaveBeenCalledExactlyOnceWith({ type: "open-vote" });
+  });
+
+  it("tells everyone else whose phone opens it, with no button of their own", () => {
+    renderPhone("Phone: Dov discuss", mockSend());
+    expect(screen.getByText("Maya opens the vote when everyone's ready.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open vote" })).toBeNull();
+  });
+
+  it("starts with the word covered and shows and hides it on a tap", async () => {
+    renderPhone("Phone: Dov discuss", mockSend());
+    expect(screen.queryByText("GIRAFFE")).toBeNull();
+    await userEvent.click(submitButton("Show word"));
+    expect(screen.getByText("GIRAFFE")).toBeTruthy();
+    await userEvent.click(submitButton("Hide word"));
+    expect(screen.queryByText("GIRAFFE")).toBeNull();
+  });
+
+  it("still says someone opens the vote when the room has no VIP right now", () => {
+    const { view, room } = playerSample("Phone: Dov discuss");
+    const players = room.players.map((player) => ({ ...player, isVip: false }));
+    render(
+      <Phone
+        view={view}
+        room={{ ...room, players }}
+        deadline={null}
+        timerStartedAt={null}
+        clock={{ now: () => room.serverNow }}
+        send={mockSend()}
+        stage={null}
+      />,
+      { wrapper: LocaleProvider },
+    );
+    expect(screen.getByText(/^Someone opens the vote/)).toBeTruthy();
+  });
+});

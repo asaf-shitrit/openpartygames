@@ -46,6 +46,8 @@ function expectViewsParse(state: DoodleState, ctx: GameContext<DrawingPromptCont
   for (const player of ctx.players) {
     const view = buildPlayerView(state, player.id);
     expect(doodlePlayerViewSchema.parse(view)).toStrictEqual(view);
+    // A phone beside a TV gets every drawing when the TV does, and never before.
+    expect(view.gallery).toStrictEqual(host.gallery);
   }
 }
 
@@ -99,6 +101,9 @@ describe("view schemas", () => {
     for (const player of ctx.players) {
       const view = buildPlayerView(state, player.id);
       expect(doodlePlayerViewSchema.parse(view)).toStrictEqual(view);
+      expect(view.gallery).toStrictEqual(host.gallery);
+      // A no-TV phone has the same drawings on its stage: never on the wire twice.
+      expect(buildPlayerView(state, player.id, false).gallery).toBeNull();
     }
   });
 

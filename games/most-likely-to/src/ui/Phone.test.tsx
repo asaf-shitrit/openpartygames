@@ -303,7 +303,8 @@ describe("voting", () => {
 describe("reveal phase", () => {
   it("renders the phone reveal", () => {
     renderPhone("Phone: Maya reveal matched", mockSend());
-    expect(screen.getByText("Here comes the verdict")).toBeTruthy();
+    expect(screen.getByText("Prompt 7 of 10")).toBeTruthy();
+    expect(screen.getByText("You read the room!")).toBeTruthy();
   });
 });
 
@@ -339,6 +340,17 @@ describe("no-TV stage", () => {
   it("renders no stage region in a shared-screen room", () => {
     renderPhone("Phone: Dov vote selecting", mockSend());
     expect(screen.queryByText(/Voted so far/)).toBeNull();
+  });
+});
+
+describe("the strip", () => {
+  it("carries the prompt number and the timer while voting, locked or not", () => {
+    for (const label of ["Phone: Dov vote selecting", "Phone: Dov vote locked in"]) {
+      renderPhone(label, mockSend());
+      expect(screen.getByText("Prompt 7 of 10")).toBeTruthy();
+      expect(screen.getAllByRole("timer")).toHaveLength(1);
+      cleanup();
+    }
   });
 });
 

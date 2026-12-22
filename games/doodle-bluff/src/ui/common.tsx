@@ -3,8 +3,9 @@ import { createContext, useContext } from "react";
 import type { AvatarId, PlayerId, PlayerSummary } from "@opg/protocol";
 import { Marker } from "@opg/ui";
 import type { MarkerProps } from "@opg/ui";
-import { format } from "@opg/i18n";
+import { format, pickPluralByCount } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
+import type { DoodleGalleryEntry } from "../state";
 
 /**
  * The heading level the phone's own controls take. A room with a shared screen has nothing
@@ -19,6 +20,21 @@ export const ControlsLevelProvider = ControlsLevel.Provider;
 export function ControlsMarker(props: Omit<MarkerProps, "level">) {
   const level = useContext(ControlsLevel);
   return <Marker {...props} level={level} />;
+}
+
+/** The same heading in the body face, for one that is content: a prompt to draw. */
+export function ControlsHeading({ children }: { children: string }) {
+  const Tag = `h${useContext(ControlsLevel)}` as const;
+  return (
+    <Tag dir="auto" style={{ margin: 0, fontSize: 20, fontWeight: 700, lineHeight: 1.15, overflowWrap: "anywhere" }}>
+      {children}
+    </Tag>
+  );
+}
+
+/** True on a no-TV phone, where the room's stage sits above the controls and takes height. */
+export function useStaged(): boolean {
+  return useContext(ControlsLevel) === 2;
 }
 
 /** Looks a player up in the room roster; null for a kicked or unknown id. */
@@ -52,4 +68,11 @@ export function avatarOf(
  */
 export function drawingLabel(t: Dictionary, name: string): string {
   return format(t.doodleBluff.drawingLabel, { name });
+}
+
+/** How a gallery drawing did: how many found its real title, or that it never came up. */
+export function shownLabel(t: Dictionary, entry: DoodleGalleryEntry): string {
+  if (!entry.shown) return t.doodleBluff.neverShown;
+  const count = entry.foundByCount ?? 0;
+  return format(pickPluralByCount(count, t.doodleBluff.foundByPlayers), { count });
 }

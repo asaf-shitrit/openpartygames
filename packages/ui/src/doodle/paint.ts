@@ -100,18 +100,27 @@ function paintStroke(
   strokePath(ctx, points, view.box);
 }
 
+/** Paints every visible stroke, in draw order, over whatever is already there. */
+export function paintStrokes(
+  ctx: DoodleCanvasContext,
+  doodle: Doodle,
+  { inks, box, upTo }: DoodlePaintOptions,
+): void {
+  doodle.s.forEach((stroke, index) => {
+    const points = visiblePoints(stroke, index, upTo);
+    if (points) paintStroke(ctx, stroke, points, { inks, box });
+  });
+}
+
 /** Clears the box and paints every visible stroke, in draw order. */
 export function paintDoodle(
   ctx: DoodleCanvasContext,
   doodle: Doodle,
   options: DoodlePaintOptions,
 ): void {
-  const { inks, box, upTo } = options;
+  const { box } = options;
   ctx.save();
   ctx.clearRect(0, 0, box.width, box.height);
-  doodle.s.forEach((stroke, index) => {
-    const points = visiblePoints(stroke, index, upTo);
-    if (points) paintStroke(ctx, stroke, points, { inks, box });
-  });
+  paintStrokes(ctx, doodle, options);
   ctx.restore();
 }

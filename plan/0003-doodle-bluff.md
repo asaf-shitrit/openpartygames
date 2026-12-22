@@ -28,7 +28,7 @@ Doodle Bluff is the Drawful-shaped game the roadmap lists first in Phase 2 (`ROA
 - **Live drawing sync.** The TV does not mirror a stroke as it is drawn. That is Quick Sketch (`ROADMAP.md:55`), and the cost model below explains why it cannot be bolted on cheaply.
 - **Chained rounds.** No pass-along. That is Sketch Phone and needs the `chain` capability (`ROADMAP.md:27`, `ROADMAP.md:54`).
 - **Draw-your-own avatars**, which `intent/0001-platform-mvp.md:56` parks behind the Phase 2 canvas. The stroke model here is the prerequisite; the avatar picker change is a separate plan.
-- **Any persistence, export or download of a drawing.** See "The gallery, and drawings dying with the room".
+- **Any persistence or upload of a drawing.** See "The gallery, and drawings dying with the room". Saving one as a picture on a player's own phone came later (#218, "Keepsakes").
 - **Erase, fill, shapes, redo, pressure or variable line width.** One pen, six colours, undo, clear.
 
 ## Decisions already made with the maintainer
@@ -40,7 +40,7 @@ Treat every row as settled. The plan is built around them.
 | Ink | **A palette of about six marker colours**, not a single ink. Colour is decoration only: no rule, score, title or vote ever references a stroke's colour |
 | Drawings per player | **Two prompts each at 3–5 players, one each at 6–8 (#212), all drawn in one phase up front.** Every drawing made gets its round. Then drawings are shown one at a time: everyone except the artist titles, then the room votes, exactly as Real or Nah handles lies and voting |
 | Replay | **The drawing replays stroke by stroke** over a couple of seconds when it is shown, matching the staged reveals in `plan/0002-game-feel.md`. Stroke order and enough timing to replay must survive in the stored drawing |
-| Finale | **A gallery of every drawing at the finale**, then the drawings die with the room. Nothing stored server-side beyond the room, no accounts, no export |
+| Finale | **A gallery of every drawing at the finale**, then the drawings die with the room. Nothing stored server-side beyond the room, no accounts. A player can save a picture on their own phone (#218) |
 | Thin ballots | **Topped up with house titles from the content pack**, the same mechanism Real or Nah uses for decoys. The pack item carries house titles alongside the prompt. Playable at 3 players; the option minimum does not rise |
 | Artist scoring | **The artist is paid per player who found the real title.** A clear drawing wins; nothing rewards a deliberately obscure drawing |
 | No-TV mode | A phones-only mode is planned and lands **before** this game is built. This plan does not design it, only states how Doodle Bluff behaves there |
@@ -71,7 +71,7 @@ Where it differs:
 
 1. **`draw`** — one phase. Every player receives **two** secret prompts at 3–5 players, or **one** at 6–8, and draws them all. Ends early when every connected player has marked all of theirs done.
 2. **`title` / `vote` / `reveal`** — repeated once per *shown* drawing.
-3. **`gallery`** — every drawing made in the game, on the TV.
+3. **`gallery`** — every drawing made in the game, on the TV and on every phone, where a tap saves one (#218).
 
 ### How many drawings get shown, with the arithmetic
 
@@ -89,7 +89,7 @@ DRAW_SINGLE_MS =  80000  // one prompt, at 6-8 players
 TITLE_MS    =  35000
 VOTE_MS     =  30000
 REVEAL_MS   =  12000     // fixed, one storyboard, like MLT (games/most-likely-to/src/state.ts:10)
-GALLERY_MS  =  20000
+GALLERY_MS  =  45000     // time to find a drawing and save it (#218); the VIP can skip
 TITLED_MAX  =     10
 drawingsPerPlayer(n) = n <= 5 ? 2 : 1
 shownCount(n) = min(drawingsPerPlayer(n) * n, TITLED_MAX)
@@ -99,20 +99,22 @@ One shown drawing costs `35 + 30 + 12 = 77 s`.
 
 | Players | Drawn | Shown | Draw | Titling rounds | Gallery | Game |
 |---|---|---|---|---|---|---|
-| 3 | 6 | 6 | 130 s | 6 × 77 = 462 s | 20 s | **~10.2 min** |
-| 4 | 8 | 8 | 130 s | 8 × 77 = 616 s | 20 s | **~12.8 min** |
-| 5 | 10 | 10 | 130 s | 10 × 77 = 770 s | 20 s | **~15.3 min** |
-| 6 | 6 | 6 | 80 s | 6 × 77 = 462 s | 20 s | **~9.4 min** |
-| 7 | 7 | 7 | 80 s | 7 × 77 = 539 s | 20 s | **~10.7 min** |
-| 8 | 8 | 8 | 80 s | 8 × 77 = 616 s | 20 s | **~11.9 min** |
+| 3 | 6 | 6 | 130 s | 6 × 77 = 462 s | 45 s | **~10.6 min** |
+| 4 | 8 | 8 | 130 s | 8 × 77 = 616 s | 45 s | **~13.2 min** |
+| 5 | 10 | 10 | 130 s | 10 × 77 = 770 s | 45 s | **~15.8 min** |
+| 6 | 6 | 6 | 80 s | 6 × 77 = 462 s | 45 s | **~9.8 min** |
+| 7 | 7 | 7 | 80 s | 7 × 77 = 539 s | 45 s | **~11.1 min** |
+| 8 | 8 | 8 | 80 s | 8 × 77 = 616 s | 45 s | **~12.4 min** |
 
-Five players is the longest game at ~15.3 minutes; every other table runs 9 to 13. `minutes: 13` in the `GameDefinition`, which is what the picker shows (`packages/sdk/src/types.ts:129`), is within 20% of both the longest game and a full table (`games/doodle-bluff/src/minutes.test.ts`).
+Five players is the longest game at ~15.8 minutes; every other table runs 10 to 13. `minutes: 13` in the `GameDefinition`, which is what the picker shows (`packages/sdk/src/types.ts:129`), is within 20% of both the longest game and a full table (`games/doodle-bluff/src/minutes.test.ts`).
 
 **The order drawings are shown.** Round-robin over `ctx.rng.shuffle(playerIds)`: pass one takes each player's first drawing, pass two takes each second one that was dealt, stopping at `TITLED_MAX`. So **every player's work is shown at least once** before anyone's is shown twice, and the order is deterministic from the seed.
 
 **What a player was dealt is read from `state.drawings`, never from the size of the room.** A table that shrinks from six to five mid-draw keeps one drawing each and its 80 s clock, and a game saved when every table drew two keeps both and its 130 s one.
 
 **Where two are dealt**, at 3–5 players, the second is also the **spare** when the first one never arrives (see Edge cases), and drawing both in one uninterrupted phase beats two short ones — nobody sits idle waiting for the slowest artist twice.
+
+In a *quick* room (#219) every table draws one each, with the one-drawing window of 80 s; at 6–8 players that is the normal game.
 
 ### Scoring
 
@@ -130,6 +132,21 @@ Numbers chosen to sit alongside Real or Nah's so the two games' scores stay comp
 
 This produces a clean symmetry worth preserving: **every vote pays exactly 500 to someone** — to the artist if the voter found the truth, to a forger if they were fooled, to nobody if they picked a house title — and a voter who found the truth also earns 1000 for themselves. Nothing else was added on top. An earlier draft proposed a bonus for a drawing everyone found; it is dropped, because at 8 players a perfectly clear drawing already pays its artist 7 × 500 = 3500, the largest single payout in the game, and a bonus would break the symmetry.
 
+**The last drawing pays double** (issue #214, "Final rounds" in `plan/0001-platform-mvp.md`): 2000 for the truth, 1000 per fooled player, 1000 to the artist per finder. The symmetry holds, at 1000 a vote. "Last" is the last drawing really played: blank drawings and a kicked artist's drawings do not count, so a kick can make the drawing on stage the last one, and it pays double from then on. A kick during the reveal changes nothing, because the points are already paid.
+
+The last artist gains from this in a big room. If a share `p` of `n - 1` voters find the truth, the artist averages `500 × ((n - 2) × p - 1)` more than a voter in a normal round, and twice that in the last. With half the room right, that extra is about 0 at four players and about 1000 at eight. The order is shuffled, so it is luck, not a choice.
+
+### Artist's Pick
+
+While the others vote, the artist picks their favourite of the fake titles (issue #216). Until then the artist had nothing to do for the whole vote.
+
+- **It is optional and nobody waits for it.** `settleRound` still looks only at the non-artists. A pick with voters missing does not close the vote, and a vote with no pick closes as before.
+- **It pays nothing.** The picked title gets an "Artist's Pick" stamp in the reveal, and its author counts towards the `muse` award.
+- **It locks in**, like a vote: tap a title, then "Lock in".
+- **The list is the ballot without the truth**, in ballot order, with no authors. House titles are in it and not marked, because leaving them out would tell the artist which titles the players wrote. A picked house title is stamped but credits nobody. It is shown in the reveal even if it fooled nobody.
+- **Only the artist's own view carries the pick before the reveal**, or says that one was made. Anyone else would learn that the title is a fake. The host view matters most here: in a no-TV room every phone gets it.
+- With no fakes on the ballot, the artist gets the old waiting card.
+
 ### TV versus phones
 
 Following `intent/0001-platform-mvp.md:63` — phones mirror the essentials, reveals live on the TV.
@@ -138,16 +155,17 @@ Following `intent/0001-platform-mvp.md:63` — phones mirror the essentials, rev
 |---|---|---|
 | `draw` | "Everyone is drawing", a timer, and who has finished. **No drawings.** | The pad, the player's own secret prompts (two, or one at 6–8 players), the palette, undo, clear, done |
 | `title` | The drawing, replaying stroke by stroke over ~2.2 s then held finished, plus who has written | The drawing (finished immediately), the title box; the artist sees "Your drawing — sit tight" |
-| `vote` | The drawing and the ballot, plus who has voted | The drawing and tappable options; the artist is a spectator |
+| `vote` | The drawing and the ballot, plus who has voted | The drawing and tappable options; the artist picks a favourite from the fakes (below) |
 | `reveal` | The full storyboard: fakes, who they fooled, the truth, the artist, standings | Personal result card, held back behind the TV beat (`plan/0002-game-feel.md:44`) |
-| `gallery` | Every drawing in a grid, each with its artist and the title that won, inking in as a staggered cascade | "Look up" |
+| `gallery` | Every drawing in a grid, each with its artist and the title that won, inking in as a staggered cascade | The same drawings two to a row, the player's own first; tapping one saves it as a picture |
 
 ### Awards
 
-Four, following the `games/most-likely-to/src/awards.ts` pattern — deterministic, derived from `state.history`, with `MAX_AWARDS = 3` published (`packages/protocol/src/index.ts:89`):
+Five, following the `games/most-likely-to/src/awards.ts` pattern — deterministic, derived from `state.history`, with `MAX_AWARDS = 3` published (`packages/protocol/src/index.ts:89`):
 
 - `pen-of-the-people` — the most people found your drawings' real titles.
 - `master-forger` — fooled the most people with fake titles.
+- `muse` — wrote the most Artist's Picks (at least two; ties share it). It is third in the order, ahead of `sharp-eye`: the first three awards are usually all won, so any lower and it would hardly ever show.
 - `sharp-eye` — found the most real titles.
 - `abstract-artist` — drew the one nobody guessed. Warm copy, not a punishment.
 
@@ -296,7 +314,7 @@ The rule from `plan/0001-platform-mvp.md:20` is full views, no diffs: after ever
 
 **Measured** (`apps/worker/src/doodle-payload.test.ts`, 5 players, real view builders, the game frame `{ id, view, stage, deadline, timerStartedAt }`; the room chrome around it — player list, code, settings — is not counted): the title-phase host frame carrying one typical drawing is **3,175 B**, so the game view around the drawing is about 0.5 KB, well under the 2 KB assumed here. With one drawing at the caps it is 9,618 B. The per-round figures above therefore hold or come in lower.
 
-**The gallery is the one place all drawings are on the wire at once, and it is affordable precisely because it happens once.** The gallery is a TV moment, so the **host view carries all of them and the player views carry none** ("look up"). At the most a game deals, one broadcast of 10 × 2.7 KB + 2 KB = **~29 KB to a single socket**, or ~165 KB at the caps. In no-TV mode the same payload goes to each phone socket instead, still once. **Measured** (`apps/worker/src/doodle-payload.test.ts`): the gallery host frame is **29,286 B** typical and **93,716 B** at the caps; a no-TV player frame (own view plus `stage`) is **29,711 B** typical and **94,141 B** at the caps, so ~149 KB and ~471 KB across 5 phones. A full room's eight drawings are fewer than that per phone. The typical case matches the estimate; the cap case is well under it, for the same small-delta reason as the single-doodle measurement.
+**The gallery is the one place all drawings are on the wire at once, and it is affordable precisely because it happens once.** The host view carries all of them, and since #218 so does each player view in a room with a shared screen (measured below); a no-TV phone reads them from its `stage`, so it is never sent them twice. At the most a game deals, one broadcast of 10 × 2.7 KB + 2 KB = **~29 KB to a single socket**, or ~165 KB at the caps. In no-TV mode the same payload goes to each phone socket instead, still once. **Measured** (`apps/worker/src/doodle-payload.test.ts`): the gallery host frame is **29,286 B** typical and **93,716 B** at the caps; a no-TV player frame (own view plus `stage`) is **29,726 B** typical and **94,156 B** at the caps, so ~149 KB and ~471 KB across 5 phones. A full room's eight drawings are fewer than that per phone. The typical case matches the estimate; the cap case is well under it, for the same small-delta reason as the single-doodle measurement.
 
 This is also why **live stroke mirroring is out of scope**. Mirroring means one accepted change per stroke — roughly 15 per player per drawing, 150 per draw phase at 5 players drawing two each — each a full snapshot write plus a full broadcast to 9 sockets. `intent/0001-platform-mvp.md:128` requires WebSocket volume per round to stay bounded, and `plan/0001-platform-mvp.md:299` names it a billing risk. Quick Sketch needs a different transport, not this one.
 
@@ -334,7 +352,7 @@ The palette control is a row of six swatches under the canvas, each a ≥44 px t
 
 **Undo and clear.** Undo pops the last stroke and repaints from the model — no pixel-level undo buffer, so it is exact and costs nothing. Clear empties the stroke list behind a confirm, since it is destructive and the phase is timed. Both ≥44 px.
 
-**Two prompts in one phase, at 3–5 players.** The pad shows prompt 1, and a "Next drawing" control switches to prompt 2 with its own canvas and its own undo stack. A progress marker ("Drawing 1 of 2") and the shared phase timer sit in the header. Switching back and forth is free — both models live in phone state. A player who only finishes one still has a valid drawing; see Edge cases. At 6–8 players there is one prompt, the marker reads "Drawing 1 of 1", and the control is not there.
+**Two prompts in one phase, at 3–5 players.** Two tabs, "Drawing 1" and "Drawing 2", switch between the prompts, each with its own canvas and its own undo stack; a finished one gets a tick. The prompt sits on a sticky note over the pad, and the shared phase timer is in the header. Switching back and forth is free — both models live in phone state. A player who only finishes one still has a valid drawing; see Edge cases. At 6–8 players there is one prompt and no tabs.
 
 **Rotate, resize, reconnect.**
 - The model is grid coordinates, independent of pixels, so a rotation or a keyboard opening is a `ResizeObserver` repaint from the model. Nothing is lost. This is the main reason not to keep pixels.
@@ -358,7 +376,7 @@ The gallery lays out up to 10 drawings in a grid (and still fits the 16 of a gam
 - `botDoodle(rng, drawingId)` returns a deterministic little scribble — 3 strokes of 8 points each, well under every cap, with `c` from the palette and plausible `d` / `g` values, all from `rng`, so the colour and replay-timing paths are exercised.
 - The bot submits it **through the real chunk action**, one chunk per `bot()` call, using `myStrokeCounts` from its own view to know what the server already has. So the chunk path, the `from` check and `doodle-done` are all covered by `runBotPlaythrough` (`packages/sdk/src/testing.ts:343`) — for **every** drawing it was dealt.
 - Titles: `"bot title <id> <n>"`, mirroring Real or Nah's `"bot lie <id> <factNumber>"` (`plan/0001-platform-mvp.md:131`) so titles never collide as duplicates.
-- Vote: a random option that is not the bot's own.
+- Vote: a random option that is not the bot's own. A bot artist picks a random fake, once.
 - **The bot must make progress on every call or return `null`** — never a repeatable no-op — because the harness only advances the fake clock when no bot acted (`packages/sdk/src/testing.ts:293`–`:308`), and `plan/0002-game-feel.md:57` records this exact trap.
 
 3-, 5-, 6- and 8-player playthroughs with `disconnectRejoin` (`packages/sdk/src/testing.ts:225`–`:246`) then cover: a bot dropping mid-draw with one finished drawing and a partial second one on the server and rejoining to finish it, and a bot dropping mid-title.
@@ -455,9 +473,21 @@ The gallery is an in-game `gallery` phase before `isOver`, not part of the platf
 
 - Drawings live **only** in the Durable Object snapshot at key `"room"` (`apps/worker/src/room-hub.ts:24`, written at `apps/worker/src/room.ts:146`).
 - Nothing is written to D1. `match_stats` records game id, player count, duration and completion only (`plan/0001-platform-mvp.md:197`), and this plan adds no column.
-- There is no export, no download, no share link and no data URL. The sandbox aside, `intent/0001-platform-mvp.md:141` is explicit that player content is visible only inside the room and is never persisted; a drawing is player content.
+- There is no upload, no share link and no server-side copy. A player can save a drawing as a picture on their own phone ("Keepsakes" below); where it goes after that is up to them. `intent/0001-platform-mvp.md:141` is explicit that player content is visible only inside the room and is never persisted; a drawing is player content.
 - When the room goes idle — no connections and no running game for `IDLE_MS = 2 hours` (`apps/worker/src/room-hub.ts:26`) — the hub closes every socket and calls `storage.deleteAll()` (`apps/worker/src/room-hub.ts:216`–`:226`). The drawings go with it.
 - Between games in the same room, the game state is replaced at the next `setup`, so last game's drawings do not survive into the next one.
+
+## Keepsakes
+
+People screenshot the worst drawings to send to the group chat, so since #218 a phone saves one as a picture: tap it in the gallery (`design/PhoneDoodleBluffGallery.dc.html`) and get a PNG of the drawing, its real title, who drew it and the site's address (`design/KeepsakeDoodleBluff.dc.html`).
+
+- **It never leaves the phone unless the player sends it.** `packages/ui/src/doodle/keepsake.ts` paints the strokes the phone already holds on a canvas that is never on the page, then opens the share sheet, or downloads the file where there is none. No upload, no storage, no new route.
+- **Closing the share sheet is a choice, not a failure**: nothing is downloaded and the button goes back to "Save". A sheet the browser refused to open falls back to the download.
+- **Fonts load before anything is painted**, each with the text it sets, for at most 1.5 s: a canvas silently paints a fallback face, and a browser opens the sheet only within a few seconds of the tap.
+- **Names, titles and words run in their own direction**, taken from their first letter; the game's own words follow the reader's language.
+- **`GALLERY_MS` is 45 s**, up from 20 s, and the strip shows the clock. The VIP moves on early with the same "Skip this part" as every other phase.
+- **On the wire**, a player view carries the gallery only in a room with a shared screen (`ViewContext.sharedScreen`). Measured in `apps/worker/src/doodle-payload.test.ts`, eight players, one drawing each: a phone's gallery frame goes from 532 B to **23,612 B** typical and **75,156 B** with every drawing at its caps, so ~185 KB and ~597 KB more across eight phones. That is sent when the gallery opens, and again only if somebody connects, drops or is kicked while it is up.
+- **No game state changed**, so a room saved before this loads as it is; one already in its gallery keeps the deadline it had.
 
 ## Edge cases
 
@@ -471,6 +501,8 @@ The gallery is an in-game `gallery` phase before `isOver`, not part of the platf
 | Artist kicked during their round | The round finishes. Finders and forgers still score; the artist's points are dropped, as `onPlayerRemoved` drops their score entry. Follow MLT's frozen-reveal rule so the ceremony keeps its tiles (`games/most-likely-to/src/state.ts:43`–`:46`) |
 | Player kicked during `title` | Their accepted title is removed before the ballot is built |
 | Player kicked during `vote` | The option stays (it is already on screen) but is **anonymized**, as Real or Nah does (`games/real-or-nah/src/index.ts:219`–`:237`). Their vote is dropped, as MLT's `survivingVotes` does (`games/most-likely-to/src/index.ts:177`–`:187`) |
+| Artist kicked during `vote`, after picking | The pick goes with them, as a kicked voter's vote does |
+| Author of the picked title kicked during `vote` | The pick stays, and the artist is not told: it would give away who wrote the title. The reveal stamps it "Written by Someone", and it credits nobody |
 | Player kicked during `reveal` | **The reveal is frozen**, like MLT's and Imposter's ceremonies: it is a staged storyboard the room is already watching, so it is not recomputed and keeps the tiles it had. The kicked player's score entry is dropped (they never score from it), and a name that no longer resolves on screen reads as "someone". Decided with the first build (`rules.test.ts` and `doodle-bluff.test.ts` encode it) and kept: the artist-kicked row above already says to follow MLT's frozen-reveal rule, and a recomputed reveal would move beats under the audience. Real or Nah recomputes only because its beat timing is held by a frozen `planLies` |
 | A title equal to the real prompt | `titleError: "truth"`, rejected, retry allowed, normalized comparison (`games/real-or-nah/src/index.ts:102`) |
 | A title duplicating another player's | `titleError: "duplicate"` (`games/real-or-nah/src/index.ts:422`) |
@@ -497,7 +529,7 @@ What each phone shows:
 - **`title`** — nearly unchanged. The phone already carries the drawing full-size, because a player cannot write a title without seeing it. Two changes: the replay moves to the phone (same schedule, same `timerStartedAt` anchor, same finished-on-late-join rule), and the TV's "4 of 8 have written" banner moves into the existing `PhoneStrip` (`packages/ui/src/index.ts:141`).
 - **`vote`** — unchanged. Options are already on the phone.
 - **`reveal`** — **this is the real cost.** Today the reveal is a TV storyboard and the phone deliberately holds back a personal card behind it (`EyesOnTv`, `packages/ui/src/index.ts:53`; the follow model is `plan/0002-game-feel.md:44`). With no TV, the phone must run the *whole* storyboard: the drawing, each fake title with who it fooled, the truth, the artist, the standings. That is a second component, not a re-skin.
-- **`gallery`** — the grid moves to every phone. At ten drawings that is a ~149 KB broadcast across 5 sockets, once, typical (~471 KB at the caps), measured in `apps/worker/src/doodle-payload.test.ts` at 29,711 B and 94,141 B per phone frame. That is in line with the estimate or under it, so the swipeable one-at-a-time fallback this line held in reserve is not needed on size grounds.
+- **`gallery`** — the grid moves to every phone. At ten drawings that is a ~149 KB broadcast across 5 sockets, once, typical (~471 KB at the caps), measured in `apps/worker/src/doodle-payload.test.ts` at 29,726 B and 94,156 B per phone frame. That is in line with the estimate or under it, so the swipeable one-at-a-time fallback this line held in reserve is not needed on size grounds.
 
 Cost to opt in:
 
@@ -605,7 +637,7 @@ The maintainer settled ink, drawings per player, replay, the gallery, house titl
 
 **D4 — Whether the replay carries per-stroke timing or is paced synthetically.** **Decided: per-stroke `d` and `g`, as specified above.** Synthetic pacing off point counts would cost zero bytes and is a real option — at 2.2 s nobody is auditing the rhythm. The reason to store timing is that a hesitation before the punchline detail is the thing that makes a replay feel like watching a person rather than a plotter, and 18% of a 2.7 KB payload is a cheap price. If slice 1's measurements come in worse than estimated, dropping `g` alone recovers half of it with most of the character intact.
 
-**D5 — Whether the gallery is host-only or mirrored to phones in TV mode.** **Decided: host-only in TV mode**, phones showing "look up". It keeps the largest message in the game down to a single socket (measured 29,286 B, rather than ~150 KB mirrored to 5 phones as well; `apps/worker/src/doodle-payload.test.ts`) and it is the right staging — a gallery is something a room looks at together. No-TV mode necessarily mirrors it to phones. The counter-argument is that a player might want to see their own drawing up close, which a "show me mine" tap could serve without putting them all in every view.
+**D5 — Whether the gallery is host-only or mirrored to phones in TV mode.** **Revised by #218: mirrored, so a drawing can be saved from the phone that wants it** ("Keepsakes" below). The first decision was host-only in TV mode, phones showing "look up". It keeps the largest message in the game down to a single socket (measured 29,286 B, rather than ~150 KB mirrored to 5 phones as well; `apps/worker/src/doodle-payload.test.ts`) and it is the right staging — a gallery is something a room looks at together. No-TV mode necessarily mirrors it to phones. The counter-argument is that a player might want to see their own drawing up close, which a "show me mine" tap could serve without putting them all in every view.
 
 **D6 — Mirroring in-progress strokes to `sessionStorage`.** **Decided: yes, on stroke end.** A phone reload mid-draw currently loses everything, and with up to two drawings and a phase of 80 to 130 s there is more to lose than in any other game. At most ~33 KB, keyed per room and drawing, dead when the tab closes, every access wrapped because a private window throws. The cost is one more thing that can go stale; the `drawingId` key makes staleness harmless.
 

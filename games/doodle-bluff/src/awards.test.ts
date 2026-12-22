@@ -31,6 +31,10 @@ function record(overrides: Partial<DoodleRoundRecord> = {}): DoodleRoundRecord {
   return { drawingId: "d1", artistId: "artist1", foundByIds: [], titles: [], ...overrides };
 }
 
+function museOf(state: DoodleState) {
+  return doodleBluffAwards(state).find((a) => a.id === "muse");
+}
+
 describe("doodleBluffAwards", () => {
   it("pen-of-the-people goes to the artist most people found", () => {
     const state = baseState({
@@ -82,6 +86,31 @@ describe("doodleBluffAwards", () => {
     const award = doodleBluffAwards(state).find((a) => a.id === "abstract-artist");
     expect(award?.playerIds).toEqual(["artist1"]);
     expect(award?.value).toBe(2);
+  });
+
+  function pickRound(drawingId: string, authorId: string | null, artistId = "artist1"): DoodleRoundRecord {
+    return record({ drawingId, artistId, titles: [{ authorId, fooledIds: [], picked: true }, { authorId: "voter2", fooledIds: [] }] });
+  }
+
+  it("muse goes to whoever's titles the artists picked most, shared on a tie", () => {
+    const history = [pickRound("a1", "voter1"), pickRound("a2", "voter1"), pickRound("a3", "artist2")];
+    expect(museOf(baseState({ history }))).toEqual({ id: "muse", playerIds: ["voter1"], value: 2 });
+    const tied = [...history, pickRound("a4", "artist2")];
+    expect(museOf(baseState({ history: tied }))?.playerIds).toEqual(["voter1", "artist2"]);
+  });
+
+  it("muse needs two picks, and none of them on a house title or by or for a player who left", () => {
+    expect(museOf(baseState({ history: [pickRound("a1", "voter1")] }))).toBeUndefined();
+    expect(museOf(baseState({ history: [pickRound("a1", null), pickRound("a2", null)] }))).toBeUndefined();
+    expect(museOf(baseState({ history: [pickRound("a1", "gone"), pickRound("a2", "gone")] }))).toBeUndefined();
+    expect(museOf(baseState({ history: [pickRound("a1", "voter1", "gone"), pickRound("a2", "voter1")] }))).toBeUndefined();
+  });
+
+  it("muse still shows when every other award is won", () => {
+    const foundByIds = ["voter2", "artist2"];
+    const history = [{ ...pickRound("a1", "voter1"), foundByIds }, { ...pickRound("a2", "voter1"), foundByIds }];
+    history.push(record({ drawingId: "a3", titles: [{ authorId: "artist2", fooledIds: ["voter1", "voter2"] }] }));
+    expect(doodleBluffAwards(baseState({ history })).map((a) => a.id)).toEqual(["pen-of-the-people", "master-forger", "muse"]);
   });
 
   it("excludes a kicked player's history from every award", () => {

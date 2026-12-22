@@ -1,27 +1,42 @@
 import { z, type ZodType } from "zod";
 // Imposter: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { contentItemId, pullInDeadline, restoreDeadline } from "@opg/sdk";
+import { contentItemId, inputMs, isQuick, pullInDeadline, restoreDeadline } from "@opg/sdk";
 import type {
   GameContext,
   GameDefinition,
   Rng,
   WordPairContent,
 } from "@opg/sdk";
-import type { PlayerId } from "@opg/protocol";
-import { isCaught, isStealingGuess, scoreWord, tallyVotes } from "./rules";
+import type { PlayerId, RoomOptions } from "@opg/protocol";
+import {
+  buildClueOrder,
+  currentMultiplier,
+  isCaught,
+  isStealingGuess,
+  lapsFor,
+  nextLapOrder,
+  scoreWord,
+  tallyVotes,
+} from "./rules";
 import {
   IMPOSTER_MAX_PLAYERS,
   IMPOSTER_MIN_PLAYERS,
   IMPOSTER_MINUTES,
+  IMPOSTER_QUICK_MINUTES,
   LAST_CHANCE_MS,
   MAX_GUESS_LENGTH,
+  QUICK_WORDS_PER_GAME,
+  REVEAL_LANDED_MS,
   REVEAL_MS,
   TYPING_MIN_INTERVAL_MS,
   CLUE_STALL_MS,
+  DISCUSS_MS,
   VOTE_MS,
   WORD_CHECK_MS,
   WORDS_PER_GAME,
   resultDurationMs,
+  resultLandedMs,
+  isReactPhase,
   type ImposterAction,
   type ImposterHostView,
   type ImposterPhase,
@@ -45,6 +60,7 @@ export type {
 export { imposterAwards } from "./awards";
 export {
   CLUE_STALL_MS,
+  DISCUSS_MS,
   IMPOSTER_MAX_PLAYERS,
   IMPOSTER_MIN_PLAYERS,
   IMPOSTER_MINUTES,
@@ -54,6 +70,7 @@ export {
   POINTS_LAST_CHANCE_STEAL,
   POINTS_PER_CORRECT_VOTE,
   POINTS_PER_WORD,
+  QUICK_WORDS_PER_GAME,
   RESULT_CANCELLED_MS,
   RESULT_CAUGHT_MS,
   RESULT_ESCAPED_MS,
@@ -66,7 +83,7 @@ export {
   imposterHostViewSchema,
   imposterPlayerViewSchema,
 } from "./state";
-export { isCloseGuess, normalizeAnswer } from "./rules";
+export { buildClueOrder, isCloseGuess, normalizeAnswer } from "./rules";
 
 type Ctx = GameContext<WordPairContent>;
 
@@ -84,24 +101,15 @@ function pickImposter(
   return rng.pick(playerIds);
 }
 
-/**
- * Rotates the speaking order by wordIndex. The imposter gets no special seat: if they were
- * kept out of first place, the first speaker would be proven innocent every word.
- */
-export function buildClueOrder(
-  playerIds: readonly PlayerId[],
-  wordIndex: number,
-): PlayerId[] {
-  if (playerIds.length === 0) return [];
-  const start = wordIndex % playerIds.length;
-  return [...playerIds.slice(start), ...playerIds.slice(0, start)];
+function wordsFor(options: RoomOptions | undefined): number {
+  return isQuick(options) ? QUICK_WORDS_PER_GAME : WORDS_PER_GAME;
 }
 
 export function setup(ctx: Ctx): ImposterState {
   const playerIds = ctx.players.map((p) => p.id);
   const picks = ctx.rng
     .shuffle(ctx.content.items)
-    .slice(0, Math.min(WORDS_PER_GAME, ctx.content.items.length));
+    .slice(0, Math.min(wordsFor(ctx.options), ctx.content.items.length));
   const words: ImposterWord[] = [];
   let previousImposter: PlayerId | null = null;
   for (const pair of picks) {
@@ -149,6 +157,7 @@ function usedContentIds(state: ImposterState): string[] {
 
 export const imposterActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("done") }),
+  z.object({ type: z.literal("open-vote") }),
   z.object({ type: z.literal("vote"), target: z.string().min(1).max(128) }),
   z.object({
     type: z.literal("guess"),
@@ -173,6 +182,8 @@ function startClues(state: ImposterState, ctx: Ctx): ImposterState {
   return {
     ...state,
     phase: "clues",
+    lap: 1,
+    lapCount: lapsFor(state.playerIds.length),
     clueIndex: index,
     doneSpeakerIds: [],
     turnStartedAt: ctx.now,
@@ -183,8 +194,13 @@ function startClues(state: ImposterState, ctx: Ctx): ImposterState {
   };
 }
 
+/** Table talk between the last clue and the ballot. The VIP ends it; the deadline is the backstop. */
+function startDiscuss(state: ImposterState, ctx: Ctx): ImposterState {
+  return { ...state, phase: "discuss", deadline: ctx.now + DISCUSS_MS };
+}
+
 function startVote(state: ImposterState, ctx: Ctx): ImposterState {
-  return { ...state, phase: "vote", deadline: ctx.now + VOTE_MS };
+  return { ...state, phase: "vote", deadline: ctx.now + inputMs(VOTE_MS, ctx) };
 }
 
 function startReveal(state: ImposterState, ctx: Ctx): ImposterState {
@@ -208,7 +224,7 @@ function startLastChance(state: ImposterState, ctx: Ctx): ImposterState {
   return {
     ...state,
     phase: "last-chance",
-    deadline: ctx.now + LAST_CHANCE_MS,
+    deadline: ctx.now + inputMs(LAST_CHANCE_MS, ctx),
     guessLength: 0,
     guessLengthAt: null,
   };
@@ -243,9 +259,10 @@ function addWordPoints(
   ctx: Ctx,
   word: ImposterWord,
 ): ImposterState {
+  const pointsMultiplier = currentMultiplier(state);
   const points = scoreWord(
     word,
-    { caught: state.caught, guessCorrect: state.guessCorrect },
+    { caught: state.caught, guessCorrect: state.guessCorrect, multiplier: pointsMultiplier },
     state.tally,
     state.playerIds,
   );
@@ -257,6 +274,7 @@ function addWordPoints(
     ...state,
     phase: "result",
     pointsThisWord: points,
+    pointsMultiplier,
     scores: nextScores,
     deadline: ctx.now + resultDurationMs(state.caught),
     history: recordWordHistory(state, word),
@@ -334,6 +352,30 @@ function findSpeaker(
   return -1;
 }
 
+/** Hands the turn to the speaker at `index`, with a fresh backstop. */
+function startTurn(state: ImposterState, index: number, ctx: Ctx): ImposterState {
+  return {
+    ...state,
+    clueIndex: index,
+    turnStartedAt: ctx.now,
+    deadline: ctx.now + CLUE_STALL_MS,
+  };
+}
+
+/** Nobody is left to speak this lap: start the next one, or let the table talk after the last. */
+function endLap(state: ImposterState, ctx: Ctx): ImposterState {
+  const lap = state.lap ?? 1;
+  if (lap >= (state.lapCount ?? 1)) return startDiscuss(state, ctx);
+  const nextLap: ImposterState = {
+    ...state,
+    lap: lap + 1,
+    clueOrder: nextLapOrder(state.clueOrder, state.doneSpeakerIds, ctx.connectedIds),
+    doneSpeakerIds: [],
+  };
+  const first = findSpeaker(nextLap, ctx, 0);
+  return first === -1 ? startDiscuss(nextLap, ctx) : startTurn(nextLap, first, ctx);
+}
+
 /** Ends the current speaker's turn (timeout counts as done) and moves on. */
 function advanceSpeaker(state: ImposterState, ctx: Ctx): ImposterState {
   const speaker = state.clueOrder[state.clueIndex];
@@ -346,14 +388,8 @@ function advanceSpeaker(state: ImposterState, ctx: Ctx): ImposterState {
     ctx,
     state.clueIndex + 1,
   );
-  if (next === -1) return startVote({ ...state, doneSpeakerIds }, ctx);
-  return {
-    ...state,
-    clueIndex: next,
-    doneSpeakerIds,
-    turnStartedAt: ctx.now,
-    deadline: ctx.now + CLUE_STALL_MS,
-  };
+  if (next === -1) return endLap({ ...state, doneSpeakerIds }, ctx);
+  return startTurn({ ...state, doneSpeakerIds }, next, ctx);
 }
 
 function allConnectedVoted(state: ImposterState, ctx: Ctx): boolean {
@@ -388,6 +424,15 @@ function applyDone(
   if (state.phase !== "clues") return state;
   if (state.clueOrder[state.clueIndex] !== playerId) return state;
   return advanceSpeaker(state, ctx);
+}
+
+function applyOpenVote(
+  state: ImposterState,
+  playerId: PlayerId,
+  ctx: Ctx,
+): ImposterState {
+  if (state.phase !== "discuss" || playerId !== ctx.vipId) return state;
+  return startVote(state, ctx);
 }
 
 function applyVote(
@@ -453,6 +498,7 @@ export function onAction(
 ): ImposterState {
   if (state.finished) return state;
   if (action.type === "done") return applyDone(state, playerId, ctx);
+  if (action.type === "open-vote") return applyOpenVote(state, playerId, ctx);
   if (action.type === "vote")
     return applyVote(state, playerId, action.target, ctx);
   if (action.type === "typing")
@@ -462,6 +508,12 @@ export function onAction(
 
 export function nextDeadline(state: ImposterState): number | null {
   return state.deadline;
+}
+
+/** When the reveal or result on stage has landed; null while anyone still has something to do. */
+function nextAfterMs(state: ImposterState): number | null {
+  if (state.phase === "reveal") return REVEAL_LANDED_MS;
+  return state.phase === "result" ? resultLandedMs(state.caught) : null;
 }
 
 function resumeAfterReveal(state: ImposterState, ctx: Ctx): ImposterState {
@@ -483,6 +535,7 @@ type DeadlineHandler = (state: ImposterState, ctx: Ctx) => ImposterState;
 const DEADLINE_HANDLERS = {
   "word-check": startClues,
   clues: advanceSpeaker,
+  discuss: startVote,
   vote: startReveal,
   reveal: resumeAfterReveal,
   "last-chance": resolveLastChance,
@@ -536,6 +589,7 @@ function cancelWord(base: ImposterState, ctx: Ctx): ImposterState {
     guess: null,
     guessCorrect: null,
     pointsThisWord: zero,
+    pointsMultiplier: 1,
     deadline: ctx.now + resultDurationMs(null),
   };
 }
@@ -557,8 +611,7 @@ function resumeClues(
     .slice(0, state.clueIndex)
     .filter((id) => id !== playerId).length;
   const next = findSpeaker(base, ctx, startIndex);
-  if (next === -1) return startVote(base, ctx);
-  return { ...base, clueIndex: next, turnStartedAt: ctx.now, deadline: ctx.now + CLUE_STALL_MS };
+  return next === -1 ? endLap(base, ctx) : startTurn(base, next, ctx);
 }
 
 function continueAfterRemoval(
@@ -698,13 +751,15 @@ export const imposter: GameDefinition<
   minPlayers: IMPOSTER_MIN_PLAYERS,
   maxPlayers: IMPOSTER_MAX_PLAYERS,
   minutes: IMPOSTER_MINUTES,
+  quickMinutes: () => IMPOSTER_QUICK_MINUTES,
   contentKind: "word-pairs",
-  itemsNeeded: () => WORDS_PER_GAME,
+  itemsNeeded: (_playerCount, options) => wordsFor(options),
   usedContentIds,
   setup,
   actionSchema: imposterActionSchema,
   onAction,
   nextDeadline,
+  nextAfterMs,
   onDeadline,
   onPlayerRemoved,
   onPlayersChanged,
@@ -714,4 +769,5 @@ export const imposter: GameDefinition<
   scores,
   bot,
   awards: imposterAwards,
+  canReact: (state) => isReactPhase(state.phase),
 };

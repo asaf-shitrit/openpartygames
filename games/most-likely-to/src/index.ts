@@ -1,16 +1,20 @@
 // Most Likely To: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 import { z, type ZodType } from "zod";
-import { pullInDeadline, restoreDeadline } from "@opg/sdk";
+import { inputMs, isQuick, pullInDeadline, restoreDeadline, revealMs } from "@opg/sdk";
 import type { GameContext, GameDefinition, Rng, SuperlativeContent } from "@opg/sdk";
-import type { PlayerId } from "@opg/protocol";
-import { addPoints, matchedVoters, revealOutcome, roundPoints, tallyVotes } from "./rules";
+import type { PlayerId, RoomOptions } from "@opg/protocol";
+import { addPoints, currentMultiplier, matchedVoters, revealOutcome, roundPoints, tallyVotes } from "./rules";
 import {
   MLT_MAX_PLAYERS,
   MLT_MIN_PLAYERS,
   MLT_MINUTES,
+  MLT_QUICK_MINUTES,
+  QUICK_ROUNDS_PER_GAME,
+  REVEAL_LANDED_MS,
   REVEAL_MS,
   ROUNDS_PER_GAME,
   VOTE_MS,
+  isReactPhase,
   type MltAction,
   type MltHostView,
   type MltPhase,
@@ -32,11 +36,14 @@ export type {
   MltState,
 } from "./state";
 export {
+  FINAL_ROUNDS,
   MIN_VOTES_FOR_PICK,
   MLT_MAX_PLAYERS,
   MLT_MIN_PLAYERS,
   MLT_MINUTES,
   POINTS_PER_MATCH,
+  QUICK_ROUNDS_PER_GAME,
+  REVEAL_LANDED_MS,
   REVEAL_MS,
   ROUNDS_PER_GAME,
   VOTE_MS,
@@ -52,11 +59,15 @@ type Ctx = GameContext<SuperlativeContent>;
 
 // ---------- Setup ----------
 
+function roundsFor(options: RoomOptions | undefined): number {
+  return isQuick(options) ? QUICK_ROUNDS_PER_GAME : ROUNDS_PER_GAME;
+}
+
 export function setup(ctx: Ctx): MltState {
   const playerIds = ctx.players.map((p) => p.id);
   const prompts = ctx.rng
     .shuffle(ctx.content.items)
-    .slice(0, ROUNDS_PER_GAME);
+    .slice(0, roundsFor(ctx.options));
   const initialScores: Record<PlayerId, number> = {};
   for (const id of playerIds) initialScores[id] = 0;
   const finished = prompts.length === 0;
@@ -70,7 +81,7 @@ export function setup(ctx: Ctx): MltState {
     pointsThisRound: {},
     scores: initialScores,
     finished,
-    deadline: finished ? null : ctx.now + VOTE_MS,
+    deadline: finished ? null : ctx.now + inputMs(VOTE_MS, ctx),
     history: [],
   };
 }
@@ -109,7 +120,8 @@ export function startReveal(state: MltState, ctx: Ctx): MltState {
   const tally = tallyVotes(state.votes, state.playerIds);
   const outcome = revealOutcome(tally, state.playerIds);
   const matchedIds = matchedVoters(state.votes, outcome, state.playerIds);
-  const points = roundPoints(state.playerIds, matchedIds);
+  const pointsMultiplier = currentMultiplier(state);
+  const points = roundPoints(state.playerIds, matchedIds, pointsMultiplier);
   return {
     ...state,
     phase: "reveal",
@@ -120,8 +132,9 @@ export function startReveal(state: MltState, ctx: Ctx): MltState {
       matchedIds,
     },
     pointsThisRound: points,
+    pointsMultiplier,
     scores: addPoints(state.scores, points),
-    deadline: ctx.now + REVEAL_MS,
+    deadline: ctx.now + revealMs(REVEAL_MS, ctx),
   };
 }
 
@@ -142,7 +155,7 @@ function endRound(state: MltState, ctx: Ctx): MltState {
     votes: {},
     reveal: null,
     pointsThisRound: {},
-    deadline: ctx.now + VOTE_MS,
+    deadline: ctx.now + inputMs(VOTE_MS, ctx),
   };
 }
 
@@ -267,13 +280,15 @@ export const mostLikelyTo: GameDefinition<
   minPlayers: MLT_MIN_PLAYERS,
   maxPlayers: MLT_MAX_PLAYERS,
   minutes: MLT_MINUTES,
+  quickMinutes: () => MLT_QUICK_MINUTES,
   contentKind: "superlatives",
-  itemsNeeded: () => ROUNDS_PER_GAME,
+  itemsNeeded: (_playerCount, options) => roundsFor(options),
   usedContentIds: (state) => state.prompts.map((prompt) => prompt.id),
   setup,
   actionSchema: mltActionSchema,
   onAction,
   nextDeadline,
+  nextAfterMs: (state) => (state.phase === "reveal" ? REVEAL_LANDED_MS : null),
   onDeadline,
   onPlayerRemoved,
   onPlayersChanged,
@@ -283,4 +298,5 @@ export const mostLikelyTo: GameDefinition<
   scores,
   bot,
   awards: mostLikelyToAwards,
+  canReact: (state) => isReactPhase(state.phase),
 };

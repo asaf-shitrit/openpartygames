@@ -28,7 +28,7 @@ export function statusLabel(t: Dictionary, phase: SketchPhase): string | null {
 }
 
 /** Whether nobody works on this round's links after it: the last one the room dealt. */
-function isLastRound(view: SketchPlayerView): boolean {
+export function isLastRound(view: SketchPlayerView): boolean {
   return view.roundNumber >= view.roundCount;
 }
 

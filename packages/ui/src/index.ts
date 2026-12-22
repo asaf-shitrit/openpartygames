@@ -3,6 +3,8 @@ export { Stage, PhoneScreen } from "./layout";
 export { SR_ONLY } from "./sr-only";
 export type { StageProps, PhoneScreenProps } from "./layout";
 export { phoneRoomCode } from "./room-code";
+export { FinalRoundBadge } from "./final-round";
+export type { FinalRoundBadgeProps } from "./final-round";
 export { PINNED_BAR_STYLE, usePinnedBarScrollPadding } from "./pinned-bar";
 
 export {
@@ -43,6 +45,7 @@ export { prefersReducedMotion, useReducedMotion } from "./reduced-motion";
 export {
   CUE_GRACE_MS,
   anchorAt,
+  phaseLengthMs,
   beatIndexAt,
   beatIndexOf,
   isFreshEntry,
@@ -143,6 +146,11 @@ export {
 export type { TimerStage } from "./timer-stage";
 export type { TimerProps } from "./Timer";
 
+export { ReactionBar, REACTION_SLOTS, ReactionStampsProvider } from "./reactions";
+export type { ReactionBarProps, ReactionStamp } from "./reactions";
+export { ReactionIcon } from "./ReactionIcon";
+export type { ReactionIconProps } from "./ReactionIcon";
+
 export { TvHeader, PhoneStrip, PlayerChip, HeaderChip } from "./chrome";
 export type {
   TvHeaderProps,
@@ -161,7 +169,7 @@ export {
 export { useFullscreen, useScreenWakeLock } from "./screen";
 export type { FullscreenControl } from "./screen";
 
-export type { ServerClock, GameUi, PreviewMoment } from "./game-ui";
+export type { ServerClock, GameUi, PreviewMoment, PreviewStep, WatchProps } from "./game-ui";
 
 export { doodleInkNames, DOODLE_INKS } from "./doodle/inks";
 export {
@@ -175,7 +183,7 @@ export type { ClientRectLike, DoodleBounds } from "./doodle/geometry";
 export { captureDuration, captureGap } from "./doodle/capture";
 export { paintDoodle } from "./doodle/paint";
 export type { DoodleBox, DoodleCanvasContext, DoodleUpTo } from "./doodle/paint";
-export { replaySchedule, replayStateAt } from "./doodle/replay";
+export { REPLAY_MS, replaySchedule, replayStateAt } from "./doodle/replay";
 export type { ReplayState, StrokeWindow } from "./doodle/replay";
 export { fitSquare, useFitSquare } from "./doodle/fit-square";
 export type { FitSquareInput } from "./doodle/fit-square";
@@ -183,6 +191,13 @@ export { DoodlePad } from "./doodle/DoodlePad";
 export type { DoodlePadProps } from "./doodle/DoodlePad";
 export { DoodleView } from "./doodle/DoodleView";
 export type { DoodleReplay, DoodleViewProps } from "./doodle/DoodleView";
+
+export { KEEPSAKE_BODY_WIDTH } from "./doodle/keepsake-layout";
+export type { Keepsake, KeepsakeBlock, KeepsakeDirection } from "./doodle/keepsake-layout";
+export { useKeepsake } from "./doodle/useKeepsake";
+export type { KeepsakeSaver, KeepsakeStatus } from "./doodle/useKeepsake";
+export { KeepsakeLabel } from "./doodle/KeepsakeLabel";
+export type { KeepsakeLabelProps } from "./doodle/KeepsakeLabel";
 
 export { fitTextSize, longestWordLength, MARKER_ADVANCE } from "./text-fit";
 export type { FitOptions } from "./text-fit";

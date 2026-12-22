@@ -1,9 +1,9 @@
 // Doodle Bluff: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 // The write -> vote -> reveal spine is real-or-nah's, almost unchanged (plan/0003-doodle-bluff.md);
 // what's new is the draw phase up front, the chunked stroke submit, and the artist's own score.
-import { emptyDoodle, pullInDeadline, restoreDeadline } from "@opg/sdk";
+import { emptyDoodle, inputMs, isQuick, pullInDeadline, restoreDeadline, revealMs } from "@opg/sdk";
 import type { DrawingPrompt, DrawingPromptContent, GameContext, GameDefinition, Rng } from "@opg/sdk";
-import type { PlayerId } from "@opg/protocol";
+import type { PlayerId, RoomOptions } from "@opg/protocol";
 import { doodleBluffAwards } from "./awards";
 import { botDoodle } from "./bot";
 import {
@@ -14,7 +14,9 @@ import {
   chunkFits,
   cleanTitle,
   computeReveal,
+  currentMultiplier,
   drawingIdsOf,
+  fakeOptions,
   isDoneDrawing,
   nextValidDrawing,
   nonArtistIds,
@@ -37,11 +39,15 @@ import {
   DOODLE_MAX_PLAYERS,
   DOODLE_MIN_PLAYERS,
   DOODLE_MINUTES,
+  GALLERY_LANDED_MS,
   GALLERY_MS,
+  quickMinutes,
+  REVEAL_LANDED_MS,
   REVEAL_MS,
   TITLE_MS,
   TITLED_MAX,
   VOTE_MS,
+  isReactPhase,
   type DoodleAction,
   type DoodleHostView,
   type DoodleOption,
@@ -54,6 +60,7 @@ import { buildHostView, buildPlayerView } from "./views";
 
 export type {
   DoodleAction,
+  DoodleArtistPick,
   DoodleFooledTitle,
   DoodleGalleryEntry,
   DoodleHostOption,
@@ -111,7 +118,7 @@ function slotFrom(item: DrawingPrompt): Pick<DrawingSlot, "promptId" | "prompt" 
 }
 
 function buildDrawings(playerIds: readonly PlayerId[], items: readonly DrawingPrompt[]) {
-  const each = drawingsPerPlayer(playerIds.length);
+  const each = items.length / playerIds.length;
   const drawings: Record<string, DrawingSlot> = {};
   const drawOrder: string[] = [];
   playerIds.forEach((playerId, i) => {
@@ -127,13 +134,13 @@ function buildDrawings(playerIds: readonly PlayerId[], items: readonly DrawingPr
 }
 
 /** One prompt per drawing dealt. Setup cannot run a game on fewer. */
-function itemsNeeded(playerCount: number): number {
-  return playerCount * drawingsPerPlayer(playerCount);
+function itemsNeeded(playerCount: number, options?: RoomOptions): number {
+  return playerCount * drawingsPerPlayer(playerCount, isQuick(options));
 }
 
 export function setup(ctx: Ctx): DoodleState {
   const playerIds = ctx.players.map((p) => p.id);
-  const needed = itemsNeeded(playerIds.length);
+  const needed = itemsNeeded(playerIds.length, ctx.options);
   const items = ctx.rng.shuffle(ctx.content.items).slice(0, needed);
   const empty = items.length < needed;
   const startingScores: Record<PlayerId, number> = {};
@@ -158,7 +165,7 @@ export function setup(ctx: Ctx): DoodleState {
     pointsThisRound: {},
     scores: startingScores,
     finished: empty,
-    deadline: empty ? null : ctx.now + drawMsFor(playerIds.length),
+    deadline: empty ? null : ctx.now + inputMs(drawMsFor(playerIds.length, isQuick(ctx.options)), ctx),
     history: [],
   };
 }
@@ -251,9 +258,10 @@ function startRound(state: DoodleState, found: { drawingId: string; queuePos: nu
     titleErrors: {},
     options: null,
     votes: {},
+    artistPickOptionId: null,
     reveal: null,
     pointsThisRound: {},
-    deadline: ctx.now + TITLE_MS,
+    deadline: ctx.now + inputMs(TITLE_MS, ctx),
   };
 }
 
@@ -266,6 +274,7 @@ function startGallery(state: DoodleState, ctx: Ctx): DoodleState {
     titleErrors: {},
     options: null,
     votes: {},
+    artistPickOptionId: null,
     reveal: null,
     pointsThisRound: {},
     deadline: ctx.now + GALLERY_MS,
@@ -317,7 +326,7 @@ function startVote(state: DoodleState, ctx: Ctx): DoodleState {
   // The round never reached a ballot, so it does not count toward TITLED_MAX: the plan's
   // "shown count holds" (plan/0003, edge cases) applies, and the room still gets a full set.
   if (others.length === 0) return startNextRound({ ...state, shownCount: state.shownCount - 1 }, ctx);
-  return { ...state, phase: "vote", options: buildOptions(state, drawing, ctx), deadline: ctx.now + VOTE_MS };
+  return { ...state, phase: "vote", options: buildOptions(state, drawing, ctx), deadline: ctx.now + inputMs(VOTE_MS, ctx) };
 }
 
 // ---------- Vote phase ----------
@@ -383,24 +392,51 @@ function applyVote(state: DoodleState, playerId: PlayerId, optionId: string, ctx
   return settleRound({ ...state, votes: { ...state.votes, [playerId]: option.id } }, ctx);
 }
 
+function isOnStageArtist(state: DoodleState, playerId: PlayerId): boolean {
+  return state.currentDrawingId !== null && state.drawings[state.currentDrawingId]?.artistId === playerId;
+}
+
+function mayPickFavourite(state: DoodleState, playerId: PlayerId): boolean {
+  return (
+    state.phase === "vote" &&
+    state.playerIds.includes(playerId) &&
+    isOnStageArtist(state, playerId) &&
+    (state.artistPickOptionId ?? null) === null
+  );
+}
+
+/**
+ * The artist's favourite of the fakes. Locks in like a vote, pays nothing, and never settles the
+ * round: the vote closes on the non-artists alone.
+ */
+function applyArtistPick(state: DoodleState, playerId: PlayerId, optionId: string): DoodleState {
+  if (!mayPickFavourite(state, playerId)) return state;
+  if (!fakeOptions(state.options).some((o) => o.id === optionId)) return state;
+  return { ...state, artistPickOptionId: optionId };
+}
+
 function startReveal(state: DoodleState, ctx: Ctx): DoodleState {
   const drawing = state.currentDrawingId === null ? undefined : state.drawings[state.currentDrawingId];
   if (drawing === undefined || state.currentDrawingId === null) return startNextRound(state, ctx);
+  const pointsMultiplier = currentMultiplier(state);
   const reveal = computeReveal({
     drawing,
     drawingId: state.currentDrawingId,
     options: state.options ?? [],
     votes: state.votes,
     playerIds: state.playerIds,
+    multiplier: pointsMultiplier,
+    artistPickId: state.artistPickOptionId,
   });
-  const pointsThisRound = pointsFor(reveal, state.playerIds);
+  const pointsThisRound = pointsFor(reveal, state.playerIds, pointsMultiplier);
   return {
     ...state,
     phase: "reveal",
     reveal,
     pointsThisRound,
+    pointsMultiplier,
     scores: addPoints(state.scores, pointsThisRound),
-    deadline: ctx.now + REVEAL_MS,
+    deadline: ctx.now + revealMs(REVEAL_MS, ctx),
   };
 }
 
@@ -422,11 +458,18 @@ export function onAction(state: DoodleState, playerId: PlayerId, action: DoodleA
   if (action.type === "truncate") return applyTruncate(state, playerId, action);
   if (action.type === "doodle-done") return applyDoodleDone(state, playerId, action.drawingId, ctx);
   if (action.type === "title") return applyTitle(state, playerId, action.text, ctx);
+  if (action.type === "artist-pick") return applyArtistPick(state, playerId, action.optionId);
   return applyVote(state, playerId, action.optionId, ctx);
 }
 
 export function nextDeadline(state: DoodleState): number | null {
   return state.deadline;
+}
+
+/** When the reveal or the gallery on stage has landed; null while anyone still has something to do. */
+function nextAfterMs(state: DoodleState): number | null {
+  if (state.phase === "reveal") return REVEAL_LANDED_MS;
+  return state.phase === "gallery" ? GALLERY_LANDED_MS : null;
 }
 
 type DeadlineHandler = (state: DoodleState, ctx: Ctx) => DoodleState;
@@ -460,6 +503,21 @@ export function onPlayersChanged(state: DoodleState, ctx: Ctx): DoodleState {
   return round === null ? state : graceRound(state, round.connected, ctx);
 }
 
+/**
+ * The vote on stage without a player who left: their title stays with no author, and their vote
+ * goes, or their favourite if the drawing was theirs. A favourite of *their* title stays put, or
+ * the artist would learn who wrote it.
+ */
+function withoutBallotOf(state: DoodleState, playerId: PlayerId): DoodleState {
+  if (state.phase !== "vote") return state;
+  return {
+    ...state,
+    options: anonymizeAuthor(state.options, playerId),
+    votes: withoutKey(state.votes, playerId),
+    artistPickOptionId: isOnStageArtist(state, playerId) ? null : state.artistPickOptionId,
+  };
+}
+
 export function onPlayerRemoved(state: DoodleState, playerId: PlayerId, ctx: Ctx): DoodleState {
   if (!state.playerIds.includes(playerId)) return state;
 
@@ -472,9 +530,7 @@ export function onPlayerRemoved(state: DoodleState, playerId: PlayerId, ctx: Ctx
     titleErrors: withoutKey(state.titleErrors, playerId),
   };
   for (const drawingId of drawingIdsOf(state, playerId)) next = removeDrawing(next, drawingId);
-  if (state.phase === "vote") {
-    next = { ...next, options: anonymizeAuthor(next.options, playerId), votes: withoutKey(next.votes, playerId) };
-  }
+  next = withoutBallotOf(next, playerId);
   if (state.phase !== "draw") next = { ...next, plannedRounds: plannedRoundsOf(next) };
   return advanceIfReady(next, ctx);
 }
@@ -498,8 +554,14 @@ function botVoteAction(view: DoodlePlayerView, rng: Rng): DoodleAction | null {
   return pickable.length > 0 ? { type: "vote", optionId: rng.pick(pickable).id } : null;
 }
 
+function botArtistPick(view: DoodlePlayerView, rng: Rng): DoodleAction | null {
+  const pick = view.artistPick ?? null;
+  if (pick === null || pick.pickedId !== null) return null;
+  return { type: "artist-pick", optionId: rng.pick(pick.options).id };
+}
+
 function botTitleOrVote(view: DoodlePlayerView, rng: Rng): DoodleAction | null {
-  if (view.isArtist) return null;
+  if (view.isArtist) return botArtistPick(view, rng);
   if (view.phase === "title") return botTitleAction(view, rng);
   if (view.phase === "vote") return botVoteAction(view, rng);
   return null;
@@ -533,6 +595,7 @@ export const doodleBluff: GameDefinition<
   minPlayers: DOODLE_MIN_PLAYERS,
   maxPlayers: DOODLE_MAX_PLAYERS,
   minutes: DOODLE_MINUTES,
+  quickMinutes,
   contentKind: "drawing-prompts",
   itemsNeeded,
   usedContentIds: (state) => Object.values(state.drawings).map((drawing) => drawing.promptId),
@@ -540,15 +603,17 @@ export const doodleBluff: GameDefinition<
   actionSchema: doodleActionSchema,
   onAction,
   nextDeadline,
+  nextAfterMs,
   onDeadline,
   onPlayerRemoved,
   onPlayersChanged,
   hostView: (state) => buildHostView(state),
-  playerView: (state, playerId) => buildPlayerView(state, playerId),
+  playerView: (state, playerId, ctx) => buildPlayerView(state, playerId, ctx.sharedScreen),
   isOver,
   scores,
   bot,
   awards: doodleBluffAwards,
+  canReact: (state) => isReactPhase(state.phase),
   // A drawing is data every phone already renders — the pad, the read-only view and the TV all
   // call the same paintDoodle — so nothing here needs a big screen to carry it. The reveal is a
   // weaker moment on eight separate screens than on one; that is a presentation cost, not a

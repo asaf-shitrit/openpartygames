@@ -110,6 +110,18 @@ describe("ScreenGallery", () => {
     expect(document.querySelector("svg.opg-qr")).not.toBeNull();
   });
 
+  it("puts the reaction buttons under a phone's reveal", async () => {
+    const reveal = SCREENS.find((each) => each.kind === "game" && each.surface === "phone" && each.room.game?.canReact);
+    renderGallery(`?id=${reveal?.id ?? ""}`);
+    expect(await screen.findByRole("button", { name: "Haha" })).toBeTruthy();
+  });
+
+  it("fills a TV reveal's header with reactions", async () => {
+    const tv = SCREENS.find((each) => each.kind === "app" && each.appId === "tv-reactions");
+    renderGallery(`?id=${tv?.id ?? ""}`);
+    expect(await screen.findAllByTestId("reaction-stamp")).toHaveLength(4);
+  });
+
   it("renders an app-owned phone screen (the join flow, the lobby, ...)", () => {
     expect(firstAppPhone).toBeDefined();
     renderGallery(`?id=${firstAppPhone?.id ?? ""}`);

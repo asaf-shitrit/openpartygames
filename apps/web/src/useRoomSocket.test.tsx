@@ -1,5 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_ROOM_OPTIONS } from "@opg/protocol";
 import type { RoomView } from "@opg/protocol";
 import { connectRoom, roomExistsOnServer, useRoomSocket } from "./useRoomSocket";
 import type { ConnectionEvents } from "./useRoomSocket";
@@ -77,6 +78,7 @@ function testView(): RoomView {
     sharedScreen: true,
     hostConnected: true,
     contentLanguage: "en",
+    options: DEFAULT_ROOM_OPTIONS,
     phase: "lobby",
     lobbyScreen: "join",
     players: [],
@@ -439,6 +441,28 @@ describe("useRoomSocket", () => {
     expect(joins).toEqual([JSON.stringify({ t: "join", name: "Priya" })]);
   });
 
+  it("holds the reactions that arrive, and drops a malformed one", () => {
+    const { result } = renderHook(() => useRoomSocket({ code: "BKTZ", role: "player" }));
+    act(() => lastSocket().open());
+    act(() => lastSocket().receive(JSON.stringify({ t: "reaction", playerId: "p2", reaction: "clap" })));
+    act(() => lastSocket().receive(JSON.stringify({ t: "reaction", playerId: "p2", reaction: "boo" })));
+    expect(result.current.reactions).toMatchObject([{ playerId: "p2", reaction: "clap" }]);
+  });
+
+  it("does not keep a reaction for the next socket: by then it is about something else", () => {
+    const { result } = renderHook(() => useRoomSocket({ code: "BKTZ", role: "player" }));
+    act(() => lastSocket().open());
+    act(() => result.current.send({ t: "react", reaction: "haha" }));
+    expect(lastSocket().sent).toContain(JSON.stringify({ t: "react", reaction: "haha" }));
+    act(() => lastSocket().serverClose());
+    act(() => result.current.send({ t: "react", reaction: "sus" }));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    act(() => lastSocket().open());
+    expect(lastSocket().sent.some((sent) => sent.includes('"react"'))).toBe(false);
+  });
+
   it("does nothing when disabled", () => {
     const { result } = renderHook(() =>
       useRoomSocket({ code: "BKTZ", role: "player", enabled: false }),
@@ -536,6 +560,7 @@ describe("useRoomSocket when the room is deleted", () => {
         onKicked: vi.fn<ConnectionEvents["onKicked"]>(),
         onGone: vi.fn<ConnectionEvents["onGone"]>(),
         onPlayer: vi.fn<ConnectionEvents["onPlayer"]>(),
+        onReaction: vi.fn<ConnectionEvents["onReaction"]>(),
       },
     });
     for (const delay of [500, 1000, 2000]) {

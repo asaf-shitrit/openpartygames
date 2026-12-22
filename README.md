@@ -62,6 +62,13 @@ Every screen is designed before it's built. The designs live in [`design/`](desi
 </details>
 
 <details>
+<summary><strong>Most Likely To</strong></summary>
+
+![Most Likely To on the TV and phones: vote, the reveal, a tie, and your own result](design/previews/most-likely-to.jpg)
+
+</details>
+
+<details>
 <summary><strong>Doodle Bluff</strong></summary>
 
 ![Doodle Bluff on phones and the TV: draw, write a title, vote, reveal and the gallery](design/previews/doodle-bluff.jpg)
@@ -152,6 +159,35 @@ OpenPartyGames runs on Cloudflare Workers, Durable Objects and D1.
     ```
 
 Deploys restart every Durable Object and drop open sockets. Clients reconnect with their token and get their view back, so players only see a short "Reconnecting…" message.
+
+### What a game costs to run
+
+Cloudflare bills a room's Durable Object only [while it handles something](https://developers.cloudflare.com/durable-objects/platform/pricing/#when-does-a-durable-object-incur-duration-charges): a message, a timer, a phone connecting. Each finished game records an estimate of that time in `match_stats.awake_estimate_ms`. This query shows the average per game next to the 112 GB-s worst case behind `DAILY_ROOM_CAP` (a room awake for a whole 15-minute game):
+
+```sql
+SELECT
+  game_id,
+  COUNT(awake_estimate_ms) AS games_measured,
+  SUM(awake_partial) AS games_partial,
+  ROUND(AVG(awake_estimate_ms) / 1000.0, 2) AS avg_awake_s,
+  ROUND(AVG(awake_estimate_ms) / 1000.0 * 0.128, 3) AS avg_gb_s,
+  ROUND(AVG(awake_estimate_ms) / 1000.0 * 0.128 / 112 * 100, 2) AS pct_of_worst_case
+FROM match_stats
+WHERE completed = 1 AND awake_partial IS NOT NULL
+GROUP BY game_id
+ORDER BY avg_gb_s DESC;
+```
+
+Run it with `pnpm --filter @opg/worker exec wrangler d1 execute openpartygames --remote --command "<query>"`.
+
+Read the result as an estimate:
+
+- **How it's worked out:** the clock time spent handling events, plus 10 ms for each event. A deployed Worker's [clock stands still while code runs](https://developers.cloudflare.com/workers/runtime-apis/performance/), so the 10 ms stands in for running code. It comes from Cloudflare's own pricing example, not from measuring this Worker.
+- **Where it reads high:** the 10 ms is probably generous. In local test runs, whole bot games finished in a fraction of the time the estimate gave them.
+- **What it misses:** loading the room when it wakes, saving the result at the end, and time in the lobby. Events that change nothing are also lost if the room goes to sleep right after them, so quiet games read low.
+- **Partial games:** a restart, such as a deploy, loses part of the count. So does a room that sleeps with nobody connected. Those games have `awake_partial = 1` and no number, and the averages leave them out. Long games are likelier to be partial. Games recorded before this was measured have neither value and are not counted at all.
+
+Before you change the cap, check the estimate against the real bill: the Durable Objects page in the Cloudflare dashboard shows billed duration for all rooms together. Requests are billed separately and are not in this number.
 
 ### Cloudflare zone settings
 

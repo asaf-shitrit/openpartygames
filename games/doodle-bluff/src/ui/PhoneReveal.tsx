@@ -7,8 +7,9 @@ import type { ServerClock } from "@opg/ui";
 import { anchorAt, Card, EyesOnTv, formatPoints, Marker, reached, StickerBurst, useBeatEntries, useBuzz, useMoment } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
-import { REVEAL_MS, type DoodleHostView, type DoodlePlayerView } from "../state";
+import { REVEAL_MS, type DoodleFooledTitle, type DoodleHostView, type DoodlePlayerView } from "../state";
 import { HostReveal } from "./HostReveal";
+import { PickStamp } from "./PickStamp";
 import type { PersonalReveal } from "./reveal-timeline";
 import { personalReveal, phoneRevealBeats } from "./reveal-timeline";
 
@@ -23,7 +24,30 @@ function buildPersonal(t: Dictionary, view: DoodlePlayerView): PersonalReveal {
   });
 }
 
-function ResultCard({ personal, live, total, t }: { personal: PersonalReveal; live: boolean; total: number; t: Dictionary }) {
+/** The viewer's own title, when it was the artist's favourite. */
+function pickedTitleOf(view: DoodlePlayerView, me: PlayerId): DoodleFooledTitle | null {
+  return view.reveal?.titles.find((title) => title.picked === true && title.authorId === me) ?? null;
+}
+
+function YourTitlePicked({ title, t }: { title: DoodleFooledTitle | null; t: Dictionary }) {
+  if (title === null) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+      <PickStamp title={title} size={24} />
+      <div style={{ fontSize: 17, fontWeight: 700 }}>{t.doodleBluff.artistPickYours}</div>
+    </div>
+  );
+}
+
+interface ResultCardProps {
+  personal: PersonalReveal;
+  picked: DoodleFooledTitle | null;
+  live: boolean;
+  total: number;
+  t: Dictionary;
+}
+
+function ResultCard({ personal, picked, live, total, t }: ResultCardProps) {
   return (
     <div style={{ flexGrow: 1, minWidth: 0, display: "flex" }}>
       <Card
@@ -60,6 +84,7 @@ function ResultCard({ personal, live, total, t }: { personal: PersonalReveal; li
         <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
           <Marker size={30} level={1}>{personal.headline}</Marker>
           <div style={{ fontSize: 19, fontWeight: 700 }}>{personal.sub}</div>
+          <YourTitlePicked title={picked} t={t} />
           <div style={{ fontSize: 17, color: "var(--opg-ink-secondary)" }}>{format(t.doodleBluff.totalPoints, { points: formatPoints(total) })}</div>
         </div>
       </Card>
@@ -127,7 +152,7 @@ function TvFollowingReveal({
   return (
     <div ref={cardRef} style={{ flexGrow: 1, minWidth: 0, display: "flex" }}>
       {personalReached ? (
-        <ResultCard personal={personal} live={moment.live} total={view.totals[me] ?? 0} t={t} />
+        <ResultCard personal={personal} picked={pickedTitleOf(view, me)} live={moment.live} total={view.totals[me] ?? 0} t={t} />
       ) : (
         <Waiting suspense={suspense} t={t} />
       )}

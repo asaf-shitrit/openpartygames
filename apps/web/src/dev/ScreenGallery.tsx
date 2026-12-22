@@ -5,10 +5,12 @@
 // measurement can never race a ticking timer. Without an id it lists what is there.
 import { useEffect } from "react";
 import { Stage } from "@opg/ui";
-import type { ServerClock } from "@opg/ui";
+import type { PreviewStep, ServerClock } from "@opg/ui";
 import { gameUiFor, preloadGameUi } from "../games";
 import { LOADING_ATTRIBUTE } from "../loading";
 import { appScreenById } from "./app-screens";
+import { GalleryReactions } from "./LiveScreen";
+import { playSteps } from "./play-steps";
 import { SCREENS, screenById, screenIdFromSearch, timingOf } from "./screens";
 import type { AppCase, HostCase, PhoneCase, ScreenCase } from "./screens";
 
@@ -64,15 +66,18 @@ function HostScreen({ screen, Ui }: { screen: HostCase; Ui: RegisteredUi }) {
 function PhoneScreenCase({ screen, Ui }: { screen: PhoneCase; Ui: RegisteredUi }) {
   const timing = timingOf(screen.room);
   return (
-    <Ui.Phone
-      view={screen.view}
-      room={screen.room}
-      deadline={timing.deadline}
-      timerStartedAt={timing.timerStartedAt}
-      clock={clockFor(timing.anchor)}
-      send={ignoreAction}
-      stage={timing.stage}
-    />
+    <>
+      <Ui.Phone
+        view={screen.view}
+        room={screen.room}
+        deadline={timing.deadline}
+        timerStartedAt={timing.timerStartedAt}
+        clock={clockFor(timing.anchor)}
+        send={ignoreAction}
+        stage={timing.stage}
+      />
+      <GalleryReactions room={screen.room} />
+    </>
   );
 }
 
@@ -92,12 +97,14 @@ function ScreenView({ screen }: { screen: ScreenCase }) {
   return <PhoneScreenCase screen={screen} Ui={Ui} />;
 }
 
+const NO_STEPS: readonly PreviewStep[] = [];
+
 /**
  * Marks the body once the screen is mounted. The route is lazy-loaded, so without a signal a
  * measurement can land on a blank page — and a blank page violates nothing, which would make
  * the layout suite pass by measuring nothing at all.
  */
-function useScreenReady(id: string | null, gameId: string | null): void {
+function useScreenReady(id: string | null, screen: ScreenCase | null): void {
   useEffect(() => {
     if (id === null) return undefined;
     let cancelled = false;
@@ -106,19 +113,29 @@ function useScreenReady(id: string | null, gameId: string | null): void {
     // until the screens are in, or the suite measures the fallback and calls it a screen.
     // App screens wait too: the lobby's QR code loads on demand behind an empty square.
     void (async () => {
-      await screensLoaded(gameId);
+      await bringUp(screen, () => cancelled);
       if (!cancelled) document.body.dataset.screen = id;
     })();
     return () => {
       cancelled = true;
       delete document.body.dataset.screen;
     };
-  }, [id, gameId]);
+  }, [id, screen]);
+}
+
+/**
+ * Loads the screen and leads it to the state it is named after. The preview's own steps are part
+ * of getting there, so they come before the ready signal.
+ */
+async function bringUp(screen: ScreenCase | null, cancelled: () => boolean): Promise<void> {
+  if (screen === null) return loadingMessageGone();
+  await screensLoaded(screen.gameId);
+  await playSteps(screen.steps ?? NO_STEPS, cancelled);
 }
 
 /** Resolves once the game's screens (or an app screen's QR code) are loaded and painted. */
-function screensLoaded(gameId: string | null): Promise<void> {
-  if (gameId === null || gameUiFor(gameId) === null) return loadingMessageGone();
+function screensLoaded(gameId: string): Promise<void> {
+  if (gameUiFor(gameId) === null) return loadingMessageGone();
   return preloadGameUi(gameId).then(loadingMessageGone);
 }
 
@@ -136,7 +153,7 @@ function loadingMessageGone(): Promise<void> {
 export function ScreenGallery({ search }: { search?: string }) {
   const id = screenIdFromSearch(search ?? window.location.search);
   const screen = id === null ? null : screenById(id);
-  useScreenReady(id, screen?.gameId ?? null);
+  useScreenReady(id, screen);
   if (id === null) return <ScreenIndex />;
   if (screen === null) return <Missing text={`No screen with id ${id}`} />;
   return <ScreenView screen={screen} />;

@@ -31,6 +31,7 @@ describe("screenKey", () => {
         id: "imposter",
         view: {},
         stage: null,
+        canReact: false,
         deadline: null,
         timerStartedAt: null,
       },
