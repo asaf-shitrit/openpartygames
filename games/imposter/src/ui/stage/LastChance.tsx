@@ -95,6 +95,7 @@ export function StageLastChance({
         live
         size={34}
         label={lettersLabel(t, guessLength, 0)}
+        style={{ flexWrap: "wrap", justifyContent: "center", rowGap: 6 }}
       />
       <div
         style={{

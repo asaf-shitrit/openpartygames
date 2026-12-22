@@ -25,6 +25,8 @@ const VOTE_DEADLINE = SERVER_NOW + 31000;
 const REVEAL_DEADLINE = SERVER_NOW + 1000;
 const REVEAL_HOLD_DEADLINE = SERVER_NOW + REVEAL_MS - 7000;
 const LAST_CHANCE_DEADLINE = SERVER_NOW + 12000;
+/** A few seconds on from the empty field, which is how long typing a guess takes. */
+const TYPED_DEADLINE = SERVER_NOW + 8000;
 const RESULT_DEADLINE = SERVER_NOW + 7000;
 
 /** A reveal already at its 11s mark, so previews and tests render the settled end state. */
@@ -1113,7 +1115,7 @@ export const imposterPreviews: Array<{
     surface: "phone",
     view: phoneLastChance,
     room: playerRoom(phoneLastChance, PRIYA, LAST_CHANCE_DEADLINE, {
-      stage: hostLastChance,
+      stage: { ...hostLastChance, guessLength: null },
     }),
   },
   {
@@ -1221,7 +1223,7 @@ export const imposterPreviews: Array<{
     label: "Phone: Priya last chance, typing",
     surface: "phone",
     view: phoneLastChance,
-    room: playerRoom(phoneLastChance, PRIYA, LAST_CHANCE_DEADLINE),
+    room: playerRoom(phoneLastChance, PRIYA, TYPED_DEADLINE),
     steps: [{ type: "horse" }],
   },
   {
@@ -1235,7 +1237,7 @@ export const imposterPreviews: Array<{
     label: "Phone (no-TV): Priya last chance, typing",
     surface: "phone",
     view: phoneLastChance,
-    room: playerRoom(phoneLastChance, PRIYA, LAST_CHANCE_DEADLINE, { stage: hostLastChance }),
+    room: playerRoom(phoneLastChance, PRIYA, TYPED_DEADLINE, { stage: hostLastChance }),
     steps: [{ type: "horse" }],
   },
   // The imposter's own side of a no-TV reveal and result, which is what the artboards draw.

@@ -24,6 +24,8 @@ import { ROOMY_TEXT_LIMIT } from "./vote-layout";
 
 const SERVER_NOW = 1735689600000;
 const WRITE_DEADLINE = SERVER_NOW + 38000;
+/** Some seconds on from the empty field, which is how long thinking up a lie takes. */
+const TYPED_DEADLINE = SERVER_NOW + 21000;
 const VOTE_DEADLINE = SERVER_NOW + 19000;
 
 /**
@@ -1125,7 +1127,7 @@ export const realOrNahPreviews: Array<{
     label: "Phone: Dov writing, lie typed",
     surface: "phone",
     view: phoneWrite,
-    room: playerRoom(phoneWrite, WRITE_DEADLINE),
+    room: playerRoom(phoneWrite, TYPED_DEADLINE),
     steps: [{ type: "cane toads" }],
   },
   {

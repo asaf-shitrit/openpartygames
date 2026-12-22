@@ -231,7 +231,7 @@ function VoterAvatars({
   const drawnVoters = voters.slice(0, shown);
   if (drawnVoters.length === 0) return null;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
       {drawnVoters.slice(0, VOTER_ROW_MAX).map((voterId) => (
         <Avatar
           key={voterId}
@@ -392,11 +392,11 @@ function DecoyFooter({
   const imposter = nameOf(players, view.imposterId, t.common.someone);
   return (
     <div style={DECOY_ROW} data-testid="stage-reveal-decoy">
-      <div style={{ fontSize: 16, fontWeight: 700 }}>
+      <div style={{ minWidth: 0, fontSize: 16, fontWeight: 700, overflowWrap: "anywhere" }}>
         {format(t.imposter.reveal.decoyWas, { name: imposter })}
       </div>
       <Highlight style={{ padding: "0 8px" }}>
-        <Marker size={22}>{view.decoyWord ?? "—"}</Marker>
+        <Marker size={22} style={{ overflowWrap: "anywhere" }}>{view.decoyWord ?? "—"}</Marker>
       </Highlight>
     </div>
   );

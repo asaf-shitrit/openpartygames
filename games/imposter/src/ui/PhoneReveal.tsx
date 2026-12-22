@@ -46,13 +46,14 @@ function ResultCard({ view, players, personal, live, cardRef }: ResultCardProps)
   return (
     // Never clipped: the tilt moves a tall card's corners a few px past its own box, and hiding
     // that cut the card's drawn edge off. The page's side padding is wide enough to hold them.
-    <div ref={cardRef} style={{ flexGrow: 1, minWidth: 0, display: "flex" }}>
+    <div ref={cardRef} style={{ flexGrow: 1, minWidth: 0, display: "flex", containerType: "inline-size" }}>
       <Card
         variant="L"
         tilt={-1}
         style={{
           flexGrow: 1,
-          padding: "28px 22px",
+          minWidth: 0,
+          padding: "28px min(22px, 6%)",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
@@ -85,6 +86,8 @@ function ResultCard({ view, players, personal, live, cardRef }: ResultCardProps)
           style={{
             position: "relative",
             zIndex: 1,
+            maxWidth: "100%",
+            overflowWrap: "break-word",
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
@@ -96,7 +99,10 @@ function ResultCard({ view, players, personal, live, cardRef }: ResultCardProps)
             size={120}
             alt={format(t.imposter.avatarAlt, { name: imposter })}
           />
-          <Marker size={30} level={1}>{personal.headline}</Marker>
+          {/* Shrinks with the card, so 200% text keeps its longest word whole. */}
+          <Marker level={1} style={{ maxWidth: "100%", fontSize: "min(30px, 16cqi)" }}>
+            {personal.headline}
+          </Marker>
           <div style={{ fontSize: 19, fontWeight: 700 }}>{personal.sub}</div>
         </div>
       </Card>

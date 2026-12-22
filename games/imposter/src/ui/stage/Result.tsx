@@ -37,7 +37,7 @@ import {
   standingsOrder,
 } from "../result-timeline";
 import type { ResultPath } from "../result-timeline";
-import { avatarOf, nameOf } from "./common";
+import { avatarOf, nameOf, ROOM_FOR_WORDS } from "./common";
 
 const CARD_STYLE: CSSProperties = {
   padding: "14px 16px",
@@ -133,6 +133,7 @@ const WORD_HEAD: CSSProperties = {
   // Holds the chip's height from the start, so the word does not drop when it is stamped.
   minHeight: 40,
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
   justifyContent: "space-between",
   gap: 8,
@@ -198,6 +199,7 @@ function GuessLine({
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 10px" }}>
       <div
         style={{
+          minWidth: 0,
           display: "flex",
           alignItems: "center",
           gap: 10,
@@ -206,7 +208,7 @@ function GuessLine({
           paddingBottom: verdictReached || suspenseStartedAt === null ? 0 : 22,
         }}
       >
-        <div style={{ fontSize: 16, fontWeight: 400 }}>
+        <div style={{ minWidth: 0, fontSize: 16, fontWeight: 400, overflowWrap: "anywhere" }}>
           {format(t.imposter.result.guessedNoEllipsis, { name: imposter })}
         </div>
         {verdictReached || suspenseStartedAt === null ? null : (
@@ -242,6 +244,7 @@ function summaryText(t: Dictionary, view: ImposterHostView, players: PlayerSumma
 
 const NOTE: CSSProperties = {
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
   gap: 10,
   padding: "10px 12px",
@@ -270,15 +273,27 @@ function SummaryNote({
           name: nameOf(players, view.imposterId, t.common.someone),
         })}
       />
-      <div style={{ fontSize: 16, fontWeight: 700 }}>{summaryText(t, view, players)}</div>
+      <div style={{ ...ROOM_FOR_WORDS, fontSize: 16, fontWeight: 700 }}>
+        {summaryText(t, view, players)}
+      </div>
     </div>
   );
 }
 
+/** A long name breaks beside its score; only 200% text leaves under 90px and drops a line. */
+const STANDINGS_NAME: CSSProperties = {
+  flex: "1 1 90px",
+  minWidth: 0,
+  fontSize: 17,
+  fontWeight: 700,
+  overflowWrap: "break-word",
+};
+
 const STANDINGS_ROW: CSSProperties = {
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
-  gap: 12,
+  gap: "2px 12px",
   minHeight: 40,
   // Out to the card's edge and back in, so the highlighted row is wider than its words.
   margin: "0 -8px",
@@ -314,8 +329,13 @@ function StandingsRow({ id, rank, players, me, from, to, live }: StandingsRowPro
         size={32}
         alt={format(t.imposter.avatarAlt, { name })}
       />
-      <div style={{ flexGrow: 1, minWidth: 0, fontSize: 17, fontWeight: 700 }}>{label}</div>
-      <CountUp from={from} to={to} live={live} style={{ fontSize: 18, fontWeight: 700 }} />
+      <div style={STANDINGS_NAME}>{label}</div>
+      <CountUp
+        from={from}
+        to={to}
+        live={live}
+        style={{ marginInlineStart: "auto", fontSize: 18, fontWeight: 700 }}
+      />
     </div>
   );
 }
@@ -333,7 +353,8 @@ function StandingsCard({ order, players, me, from, to, live }: StandingsCardProp
   const { t } = useLocale();
   return (
     <Card variant="M" tilt={-0.4} style={{ ...CARD_STYLE, gap: 2 }}>
-      <Tape left={120} top={-14} width={100} height={26} />
+      {/* 120px in, or as far as a card narrowed by 200% text allows without leaving the page. */}
+      <Tape left="min(120px, calc(100% - 108px))" top={-14} width={100} height={26} />
       <Marker size={22} style={{ marginBottom: 4 }}>
         {t.imposter.result.standings}
       </Marker>

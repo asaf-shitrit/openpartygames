@@ -33,6 +33,7 @@ import type {
 import { GuessView, GuessWaiting } from "./PhoneLastChance";
 import { PhoneReveal } from "./PhoneReveal";
 import { PhoneResult } from "./PhoneResult";
+import { ROOM_FOR_WORDS } from "./stage/common";
 import { StageClues } from "./stage/Clues";
 import { StageVote } from "./stage/Vote";
 import { StageWordCheck } from "./stage/WordCheck";
@@ -153,7 +154,8 @@ function YourTurnBadge({ view, size }: { view: ImposterPlayerView; size: number 
     <div
       style={{
         width: size,
-        height: size,
+        maxWidth: "100%",
+        aspectRatio: "1",
         flexShrink: 0,
         borderRadius: "50%",
         border: "4px solid var(--opg-ink)",
@@ -240,7 +242,15 @@ function HideButton({
 function MeTag({ me }: { me: PlayerSummary | null }) {
   const { t } = useLocale();
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        justifyContent: "flex-end",
+        alignItems: "center",
+        gap: "2px 8px",
+      }}
+    >
       <Avatar id={me?.avatar ?? null} size={44} alt={avatarAlt(t, me)} />
       <div style={{ fontSize: 20, fontWeight: 700 }}>{displayName(me)}</div>
     </div>
@@ -264,8 +274,8 @@ function MeRow({ me, tagged }: { me: PlayerSummary | null; tagged: boolean }) {
   const name = meName(t, me);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <Avatar id={meAvatarId(me)} size={50} alt={avatarAlt(t, me)} />
-      <div style={{ fontSize: 21, fontWeight: 700 }}>
+      <Avatar id={meAvatarId(me)} size={50} alt={avatarAlt(t, me)} style={{ flexShrink: 0 }} />
+      <div style={{ minWidth: 0, fontSize: 21, fontWeight: 700, overflowWrap: "break-word" }}>
         {tagged ? format(t.imposter.result.nameYou, { name }) : name}
       </div>
     </div>
@@ -559,10 +569,10 @@ function WordCard(props: SectionProps) {
           tilt={CARD_TILT}
           style={{ flexGrow: 1 }}
         />
-        {revealed ? null : <Tape left={24} top={-14} width={140} height={34} rotate={-3} />}
+        {revealed ? null : <Tape left={24} top={-14} width="min(140px, 75%)" height={34} rotate={-3} />}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div style={{ flexGrow: 1 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+        <div style={ROOM_FOR_WORDS}>
           <MeRow me={me} tagged={stage !== null} />
         </div>
         {everRevealed ? (
@@ -593,18 +603,21 @@ function WordPeek({
       variant="M"
       style={{
         minHeight: 64,
+        // Its own content may need more than that at 200% text, and must not spill out of it.
+        flexShrink: 0,
         paddingBlock: 6,
         paddingInlineStart: 16,
         paddingInlineEnd: 8,
         display: "flex",
+        flexWrap: "wrap",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: 12,
+        gap: "4px 12px",
       }}
     >
-      <div style={{ minWidth: 0 }}>
+      <div style={ROOM_FOR_WORDS}>
         <h2 style={{ margin: 0, fontSize: 16, fontWeight: 400, lineHeight: 1.25 }}>{label}</h2>
-        <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.2, overflowWrap: "anywhere" }}>
+        <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.2 }}>
           {hidden ? t.imposter.wordPanel.covered : (view.word ?? "—")}
         </div>
       </div>
@@ -628,10 +641,19 @@ function useOnceOnMount(effect: () => void): void {
   }, []);
 }
 
+/** 22px on any phone, and less once 200% text leaves the note no room to spare. */
+const NOTE_PADDING_INLINE = "min(22px, 6%)";
+
+/** The headline shrinks with the note, so its longest word never outgrows it at 200% text. */
+function turnHeadlineSize(staged: boolean): string {
+  return `min(${staged ? 32 : 48}px, 25cqi)`;
+}
+
 const TURN_NOTE: CSSProperties = {
   flexGrow: 1,
+  minWidth: 0,
   margin: "6px 4px 0",
-  padding: "28px 22px",
+  padding: `28px ${NOTE_PADDING_INLINE}`,
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
@@ -642,8 +664,9 @@ const TURN_NOTE: CSSProperties = {
 /** Under a no-TV stage the badge sits beside the words, or a small phone loses "I'm done". */
 const STAGED_TURN_NOTE: CSSProperties = {
   ...TURN_NOTE,
-  padding: "14px 22px",
+  padding: `14px ${NOTE_PADDING_INLINE}`,
   flexDirection: "row",
+  flexWrap: "wrap",
   justifyContent: "space-between",
   gap: 16,
   textAlign: "start",
@@ -676,13 +699,21 @@ function YourTurn(props: SectionProps) {
       {stage === null ? null : <StageClues view={stage} players={players} />}
       {/* Takes the slack, but never less than its own content needs: squeezed below that, it
           would paint over the word strip and "I'm done" at 200% text. */}
-      <div ref={noteRef} style={{ flex: "1 1 auto", minHeight: "min-content", display: "flex" }}>
+      <div
+        ref={noteRef}
+        style={{
+          flex: "1 1 auto",
+          minHeight: "min-content",
+          display: "flex",
+          containerType: "inline-size",
+        }}
+      >
         <StickyNote
           tilt={-1.5}
           style={stage === null ? TURN_NOTE : STAGED_TURN_NOTE}
         >
-          <div>
-            <Marker size={stage === null ? 48 : 32} level={1}>
+          <div style={stage === null ? undefined : ROOM_FOR_WORDS}>
+            <Marker level={1} style={{ fontSize: turnHeadlineSize(stage !== null) }}>
               {t.imposter.clues.yourTurnBang}
             </Marker>
             <div
@@ -736,8 +767,9 @@ function voteRowStyle(index: number, selected: boolean, size: VoteRowSize): CSSP
     paddingInlineStart: 12,
     paddingInlineEnd: selected ? 14 : 16,
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: 14,
+    gap: "4px 14px",
     width: "100%",
     textAlign: "start",
     color: "var(--opg-ink)",
@@ -756,7 +788,7 @@ function VotePickMark({ selected }: { selected: boolean }) {
   if (!selected)
     return <Icon name="circle" size={30} color="var(--opg-muted)" />;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+    <div style={{ marginInlineStart: "auto", display: "flex", alignItems: "center", gap: 4 }}>
       <Icon name="check" size={28} color="var(--opg-marker)" />
       <div style={{ fontSize: 17, fontWeight: 700 }}>{t.imposter.vote.yourPick}</div>
     </div>
@@ -791,7 +823,9 @@ function VoteRow({
         size={size.avatar}
         alt={format(t.imposter.avatarAlt, { name: nameOf(players, id, t.common.someone) })}
       />
-      <div style={{ flexGrow: 1, minWidth: 0, fontSize: 21, fontWeight: 700 }}>
+      <div
+        style={{ ...ROOM_FOR_WORDS, fontSize: 21, fontWeight: 700 }}
+      >
         {nameOf(players, id, t.common.someone)}
       </div>
       <VotePickMark selected={selected} />

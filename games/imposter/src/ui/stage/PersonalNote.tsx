@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode, RefObject } from "react";
 import type { PlayerSummary } from "@opg/protocol";
 import { Avatar, Marker, StickyNote } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
+import { ROOM_FOR_WORDS } from "./common";
 
 interface YouRowProps {
   me: PlayerSummary | null;
@@ -21,8 +22,9 @@ interface YouRowProps {
 const ROW: CSSProperties = {
   position: "relative",
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
-  gap: 12,
+  gap: "4px 12px",
 };
 
 const STICKY_ROW: CSSProperties = { ...ROW, padding: "12px 16px" };
@@ -56,7 +58,7 @@ function YouRow({ me, headline, sub, points, level, celebration }: YouRowProps) 
         alt={format(t.imposter.avatarAlt, { name })}
         style={{ position: "relative", flexShrink: 0 }}
       />
-      <div style={{ position: "relative", flex: "1 1 0", minWidth: 0, overflowWrap: "anywhere" }}>
+      <div style={{ ...ROOM_FOR_WORDS, position: "relative" }}>
         <div style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.25 }}>
           {format(t.imposter.result.nameYou, { name })}
         </div>
@@ -66,7 +68,7 @@ function YouRow({ me, headline, sub, points, level, celebration }: YouRowProps) 
         {sub === undefined ? null : <div style={{ fontSize: 16, lineHeight: 1.3 }}>{sub}</div>}
       </div>
       {points === undefined ? null : (
-        <Marker size={30} style={{ position: "relative", flexShrink: 0 }}>
+        <Marker size={30} style={{ position: "relative", flexShrink: 0, marginInlineStart: "auto" }}>
           {points}
         </Marker>
       )}
