@@ -130,10 +130,10 @@ class Driver {
     return doodleBluff.hostView(this.state, { now: this.now });
   }
 
-  playerView(): DoodlePlayerView {
+  playerView(sharedScreen: boolean): DoodlePlayerView {
     const [firstId] = this.playerIds;
     if (firstId === undefined) throw new Error("no players");
-    return doodleBluff.playerView(this.state, firstId, { now: this.now });
+    return doodleBluff.playerView(this.state, firstId, { now: this.now, sharedScreen });
   }
 }
 
@@ -146,6 +146,10 @@ interface Measured {
   titleHost: number;
   galleryHost: number;
   galleryNoTvPlayer: number;
+  /** A phone beside a TV, which gets the drawings in its own view. */
+  galleryPlayer: number;
+  /** The same frame without them: what that phone was sent before it could save one. */
+  galleryPlayerBefore: number;
 }
 
 function measure(ink: InkBudget, playerCount: number): Measured {
@@ -160,7 +164,9 @@ function measure(ink: InkBudget, playerCount: number): Measured {
   return {
     titleHost,
     galleryHost: frameBytes(game.hostView(), null, game.now),
-    galleryNoTvPlayer: frameBytes(game.playerView(), game.hostView(), game.now),
+    galleryNoTvPlayer: frameBytes(game.playerView(false), game.hostView(), game.now),
+    galleryPlayer: frameBytes(game.playerView(true), null, game.now),
+    galleryPlayerBefore: frameBytes({ ...game.playerView(true), gallery: null }, null, game.now),
   };
 }
 
@@ -170,7 +176,7 @@ function measure(ink: InkBudget, playerCount: number): Measured {
 describe("Doodle Bluff payload size", () => {
   it("measures five players' ten typical drawings", () => {
     const m = measure(TYPICAL, FULLEST_GALLERY);
-    // Observed: title host frame 3,175 B; gallery host frame 29,286 B; no-TV player frame 29,711 B.
+    // Observed: title host frame 3,175 B; gallery host frame 29,286 B; no-TV player frame 29,726 B.
     expect(m.titleHost).toBeGreaterThan(2_500);
     expect(m.titleHost).toBeLessThan(4_500);
     expect(m.galleryHost).toBeGreaterThan(24_000);
@@ -181,7 +187,7 @@ describe("Doodle Bluff payload size", () => {
 
   it("measures five players' ten drawings at every cap", () => {
     const m = measure(AT_CAPS, FULLEST_GALLERY);
-    // Observed: title host frame 9,618 B; gallery host frame 93,716 B; no-TV player frame 94,141 B.
+    // Observed: title host frame 9,618 B; gallery host frame 93,716 B; no-TV player frame 94,156 B.
     expect(m.titleHost).toBeGreaterThan(8_000);
     expect(m.titleHost).toBeLessThan(12_000);
     expect(m.galleryHost).toBeGreaterThan(78_000);
@@ -195,5 +201,18 @@ describe("Doodle Bluff payload size", () => {
     const ten = measure(TYPICAL, FULLEST_GALLERY);
     expect(eight.galleryHost).toBeGreaterThan(19_000);
     expect(eight.galleryHost).toBeLessThan(ten.galleryHost);
+  });
+
+  it("measures what the gallery adds to each of eight phones beside a TV", () => {
+    const typical = measure(TYPICAL, FULL_ROOM);
+    // Observed: 532 B before, 23,612 B with eight typical drawings.
+    expect(typical.galleryPlayerBefore).toBeLessThan(1_000);
+    expect(typical.galleryPlayer).toBeGreaterThan(19_000);
+    expect(typical.galleryPlayer).toBeLessThan(29_000);
+
+    const atCaps = measure(AT_CAPS, FULL_ROOM);
+    // Observed: 75,156 B.
+    expect(atCaps.galleryPlayer).toBeGreaterThan(62_000);
+    expect(atCaps.galleryPlayer).toBeLessThan(91_000);
   });
 });

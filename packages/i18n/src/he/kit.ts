@@ -24,6 +24,18 @@ export const kit: Dictionary["kit"] = {
     screen: "תסתכלו על הטלוויזיה",
     room: "תסתכלו על החדר",
   },
+  reactions: {
+    group: "תגובות",
+    haha: "חחח",
+    whoa: "וואו",
+    clap: "כפיים",
+    sus: "חשד",
+  },
+  finalRound: {
+    last: "סיבוב אחרון!",
+    several: "סיבובים אחרונים!",
+    pointsDoubled: "כל הנקודות כפולות.",
+  },
   playerAvatarAlt: "האווטאר של {name}",
   crowns: { one: "כתר אחד", two: "שני כתרים", other: "{count} כתרים" },
   doodle: {
@@ -41,6 +53,12 @@ export const kit: Dictionary["kit"] = {
     keyboardInstructions:
       "השתמשו בחצים כדי להזיז את העט. הקישו על רווח או Enter כדי להוריד או להרים אותו. הקישו Escape כדי לבטל קו שטרם הושלם.",
     keyboardDrawing: "מציירים קו. הקישו על רווח או Enter כדי להרים את העט.",
+  },
+  keepsake: {
+    save: "שמירה",
+    saving: "בשמירה…",
+    done: "בוצע",
+    failed: "לא נשמר. לנסות שוב?",
   },
   ink: {
     ink: "דיו",

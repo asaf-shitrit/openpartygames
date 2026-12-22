@@ -1,6 +1,14 @@
 import { z, type ZodType } from "zod";
 // Real or Nah: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { answersMatch, normalizeAnswer, pullInDeadline, restoreDeadline } from "@opg/sdk";
+import {
+  answersMatch,
+  inputMs,
+  isQuick,
+  normalizeAnswer,
+  pullInDeadline,
+  restoreDeadline,
+  roundMultiplier,
+} from "@opg/sdk";
 import type {
   Fact,
   FactContent,
@@ -8,18 +16,22 @@ import type {
   GameDefinition,
   Rng,
 } from "@opg/sdk";
-import type { PlayerId } from "@opg/protocol";
+import type { PlayerId, RoomOptions } from "@opg/protocol";
 import {
   FACTS_PER_GAME,
   LIE_MAX_LENGTH,
   MIN_OPTIONS,
+  POINTS_PER_AUTO_FOOL,
   POINTS_PER_FOOL,
   POINTS_TRUTH,
+  QUICK_FACTS_PER_GAME,
   RON_MAX_PLAYERS,
   RON_MIN_PLAYERS,
   RON_MINUTES,
+  RON_QUICK_MINUTES,
   VOTE_MS,
   WRITE_MS,
+  isReactPhase,
   type RonAction,
   type RonFactRecord,
   type RonFooledLie,
@@ -33,7 +45,7 @@ import {
   type RonState,
   planLiesOf,
 } from "./types";
-import { revealDurationMs } from "./reveal-plan";
+import { revealDurationMs, revealLandedMs } from "./reveal-plan";
 import { realOrNahAwards } from "./awards";
 
 export type {
@@ -56,8 +68,10 @@ export {
   FACTS_PER_GAME,
   LIE_MAX_LENGTH,
   MIN_OPTIONS,
+  POINTS_PER_AUTO_FOOL,
   POINTS_PER_FOOL,
   POINTS_TRUTH,
+  QUICK_FACTS_PER_GAME,
   RON_MAX_PLAYERS,
   RON_MIN_PLAYERS,
   RON_MINUTES,
@@ -69,6 +83,7 @@ export {
 } from "./types";
 export {
   revealDurationMs,
+  revealLandedMs,
   revealPlan,
   RON_REVEAL,
   type RevealSegment,
@@ -91,13 +106,37 @@ function isTruthText(fact: Fact, cleaned: string): boolean {
   return [fact.answer, ...fact.alternates].some((truth) => answersMatch(cleaned, truth));
 }
 
+/**
+ * Whether two lies would read as the same answer on the ballot. Emoji-only and
+ * punctuation-only lies normalize to ""; two of them are different lies unless the text is
+ * identical (#147).
+ */
+function sameLie(a: string, b: string): boolean {
+  if (normalizeLie(a) === "") return a === b;
+  return answersMatch(a, b);
+}
+
+/** The fact's house decoys that match neither the truth, nor a taken text, nor each other. */
+function unusedDecoys(fact: Fact | undefined, taken: readonly string[]): string[] {
+  const unused: string[] = [];
+  for (const decoy of fact?.decoys ?? []) {
+    const used = [...taken, ...unused].some((text) => sameLie(text, decoy));
+    if (!used && fact !== undefined && !isTruthText(fact, decoy)) unused.push(decoy);
+  }
+  return unused;
+}
+
 // ---------- Setup ----------
+
+function factsFor(options: RoomOptions | undefined): number {
+  return isQuick(options) ? QUICK_FACTS_PER_GAME : FACTS_PER_GAME;
+}
 
 export function setup(ctx: Ctx): RonState {
   const playerIds = ctx.players.map((p) => p.id);
   const facts = ctx.rng
     .shuffle(ctx.content.items)
-    .slice(0, Math.min(FACTS_PER_GAME, ctx.content.items.length));
+    .slice(0, Math.min(factsFor(ctx.options), ctx.content.items.length));
   const startScores: Record<PlayerId, number> = {};
   for (const id of playerIds) startScores[id] = 0;
   const empty = facts.length === 0;
@@ -114,7 +153,7 @@ export function setup(ctx: Ctx): RonState {
     pointsThisFact: {},
     scores: startScores,
     finished: empty,
-    deadline: empty ? null : ctx.now + WRITE_MS,
+    deadline: empty ? null : ctx.now + inputMs(WRITE_MS, ctx),
   };
 }
 
@@ -122,6 +161,7 @@ export function setup(ctx: Ctx): RonState {
 
 export const ronActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("lie"), text: z.string().max(200) }),
+  z.object({ type: z.literal("auto-lie") }),
   z.object({ type: z.literal("pick"), optionId: z.string().min(1).max(64) }),
 ]) satisfies ZodType<RonAction>;
 
@@ -149,20 +189,10 @@ function lieEntries(state: RonState): OptionEntry[] {
 
 /** Tops the list up to MIN_OPTIONS with house decoys nobody has used yet. */
 function addDecoys(entries: OptionEntry[], fact: Fact | undefined): void {
-  if (fact === undefined) return;
-  const seen = entries.map((entry) => normalizeLie(entry.text));
-  for (const decoy of fact.decoys) {
-    if (entries.length >= MIN_OPTIONS) return;
-    const normalized = normalizeLie(decoy);
-    if (seen.includes(normalized)) continue;
-    seen.push(normalized);
-    entries.push({
-      text: decoy,
-      authorId: null,
-      isTruth: false,
-      isDecoy: true,
-    });
-  }
+  const missing = Math.max(0, MIN_OPTIONS - entries.length);
+  const taken = entries.map((entry) => entry.text);
+  for (const text of unusedDecoys(fact, taken).slice(0, missing))
+    entries.push({ text, authorId: null, isTruth: false, isDecoy: true });
 }
 
 function buildOptions(state: RonState, ctx: Ctx): RonOption[] {
@@ -175,18 +205,25 @@ function buildOptions(state: RonState, ctx: Ctx): RonOption[] {
   return options;
 }
 
-function fooledLie(
-  option: RonOption,
-  votes: Record<PlayerId, string>,
-  playerIds: readonly PlayerId[],
-): RonFooledLie {
-  const fooledIds = playerIds.filter((id) => votes[id] === option.id);
+/** What the fact being played multiplies its awards by: 2 on the last one. */
+function currentMultiplier(state: RonState): number {
+  return roundMultiplier({ number: state.factIndex + 1, count: state.facts.length });
+}
+
+/** What each fooled player pays this lie's author: nothing to nobody, half for "Lie for me". */
+function pointsPerFool(state: RonState, authorId: PlayerId | null): number {
+  if (authorId === null) return 0;
+  return (state.autoLieIds ?? []).includes(authorId) ? POINTS_PER_AUTO_FOOL : POINTS_PER_FOOL;
+}
+
+function fooledLie(state: RonState, option: RonOption, multiplier: number): RonFooledLie {
+  const fooledIds = state.playerIds.filter((id) => state.votes[id] === option.id);
   return {
     optionId: option.id,
     text: option.text,
     authorId: option.authorId,
     fooledIds,
-    points: fooledIds.length * POINTS_PER_FOOL,
+    points: fooledIds.length * pointsPerFool(state, option.authorId) * multiplier,
   };
 }
 
@@ -207,34 +244,28 @@ function revealSource(fact: Fact | undefined): Fact["source"] {
  * is kept once it fooled someone; a departed player's anonymized lie is not, so it is
  * never mistaken for a decoy.
  */
-function revealedLies(
-  options: readonly RonOption[],
-  votes: Record<PlayerId, string>,
-  playerIds: readonly PlayerId[],
-): RonFooledLie[] {
+function revealedLies(state: RonState, multiplier: number): RonFooledLie[] {
   const lies: RonFooledLie[] = [];
-  for (const option of options) {
+  for (const option of state.options ?? []) {
     if (option.isTruth) continue;
-    const lie = fooledLie(option, votes, playerIds);
+    const lie = fooledLie(state, option, multiplier);
     const decoyFooled = option.isDecoy === true && lie.fooledIds.length > 0;
     if (lie.authorId !== null || decoyFooled) lies.push(lie);
   }
   return lies;
 }
 
-function computeReveal(
-  options: readonly RonOption[],
-  votes: Record<PlayerId, string>,
-  playerIds: readonly PlayerId[],
-  fact: Fact | undefined,
-): RonReveal {
+function computeReveal(state: RonState, multiplier: number): RonReveal {
+  const { votes, playerIds } = state;
+  const options = state.options ?? [];
+  const fact = state.facts[state.factIndex];
   const truthId = truthOptionId(options);
   return {
     truthOptionId: truthId,
     answer: revealAnswer(fact),
     source: revealSource(fact),
     foundByIds: playerIds.filter((id) => votes[id] === truthId),
-    lies: revealedLies(options, votes, playerIds),
+    lies: revealedLies(state, multiplier),
   };
 }
 
@@ -245,15 +276,16 @@ function startVote(state: RonState, ctx: Ctx): RonState {
     ...state,
     phase: "vote",
     options: buildOptions(state, ctx),
-    deadline: ctx.now + VOTE_MS,
+    deadline: ctx.now + inputMs(VOTE_MS, ctx),
   };
 }
 
 function addTruthPoints(
   points: Record<PlayerId, number>,
   foundByIds: readonly PlayerId[],
+  multiplier: number,
 ): void {
-  for (const id of foundByIds) points[id] = (points[id] ?? 0) + POINTS_TRUTH;
+  for (const id of foundByIds) points[id] = (points[id] ?? 0) + POINTS_TRUTH * multiplier;
 }
 
 function addLiePoints(
@@ -267,10 +299,10 @@ function addLiePoints(
   }
 }
 
-function factPoints(reveal: RonReveal, playerIds: readonly PlayerId[]) {
+function factPoints(reveal: RonReveal, playerIds: readonly PlayerId[], multiplier: number) {
   const points: Record<PlayerId, number> = {};
   for (const id of playerIds) points[id] = 0;
-  addTruthPoints(points, reveal.foundByIds);
+  addTruthPoints(points, reveal.foundByIds, multiplier);
   addLiePoints(points, reveal.lies);
   return points;
 }
@@ -286,22 +318,19 @@ function addPoints(
 }
 
 function startReveal(state: RonState, ctx: Ctx): RonState {
-  const computed = computeReveal(
-    state.options ?? [],
-    state.votes,
-    state.playerIds,
-    state.facts[state.factIndex],
-  );
+  const pointsMultiplier = currentMultiplier(state);
+  const computed = computeReveal(state, pointsMultiplier);
   // Freeze the plan input now: a later kick recomputes `lies`/`foundByIds`, but the
   // timeline (segment order, duration, and deadline) must not move underneath it.
   const planLies = planLiesOf(computed);
   const reveal: RonReveal = { ...computed, planLies };
-  const pointsThisFact = factPoints(reveal, state.playerIds);
+  const pointsThisFact = factPoints(reveal, state.playerIds, pointsMultiplier);
   return {
     ...state,
     phase: "reveal",
     reveal,
     pointsThisFact,
+    pointsMultiplier,
     scores: addPoints(state.scores, pointsThisFact),
     deadline: ctx.now + revealDurationMs({ lies: planLies }),
   };
@@ -338,12 +367,13 @@ function startNextFact(state: RonState, ctx: Ctx): RonState {
     phase: "write",
     factIndex: next,
     lies: {},
+    autoLieIds: [],
     lieErrors: {},
     options: null,
     votes: {},
     reveal: null,
     pointsThisFact: {},
-    deadline: ctx.now + WRITE_MS,
+    deadline: ctx.now + inputMs(WRITE_MS, ctx),
     history,
   };
 }
@@ -420,20 +450,18 @@ function mayVote(state: RonState, playerId: PlayerId): boolean {
   );
 }
 
-/** Same lie as someone else's once both sides are normalized. */
+/**
+ * Same lie as someone else's. A "Lie for me" lie is compared exactly like a typed one, so a
+ * rejection never says which of the two it ran into.
+ */
 function isDuplicateLie(
   state: RonState,
   playerId: PlayerId,
   cleaned: string,
 ): boolean {
-  const normalized = normalizeLie(cleaned);
-  // Emoji-only and punctuation-only lies normalize to ""; two of them are
-  // different lies unless the cleaned text is identical (#147).
   return Object.keys(state.lies).some((otherId) => {
-    if (otherId === playerId) return false;
     const other = state.lies[otherId];
-    if (other === undefined) return false;
-    return normalized === "" ? other === cleaned : normalizeLie(other) === normalized;
+    return otherId !== playerId && other !== undefined && sameLie(other, cleaned);
   });
 }
 
@@ -475,6 +503,20 @@ function applyLie(
   return settlePhase(acceptLie(state, playerId, cleaned), ctx);
 }
 
+/** The decoys "Lie for me" could still hand this player; none once they have a lie. */
+function autoLieChoices(state: RonState, playerId: PlayerId): string[] {
+  if (!mayWrite(state, playerId)) return [];
+  return unusedDecoys(state.facts[state.factIndex], Object.values(state.lies));
+}
+
+/** "Lie for me": locks in an unused decoy as this player's own lie. A stale tap does nothing. */
+function applyAutoLie(state: RonState, playerId: PlayerId, ctx: Ctx): RonState {
+  const choices = autoLieChoices(state, playerId);
+  if (choices.length === 0) return state;
+  const next = acceptLie(state, playerId, ctx.rng.pick(choices));
+  return settlePhase({ ...next, autoLieIds: [...(state.autoLieIds ?? []), playerId] }, ctx);
+}
+
 /** The chosen option, when it exists and is not the player's own lie. */
 function pickedOption(
   state: RonState,
@@ -511,11 +553,18 @@ export function onAction(
 ): RonState {
   if (state.finished) return state;
   if (action.type === "lie") return applyLie(state, playerId, action.text, ctx);
+  if (action.type === "auto-lie") return applyAutoLie(state, playerId, ctx);
   return applyPick(state, playerId, action.optionId, ctx);
 }
 
 export function nextDeadline(state: RonState): number | null {
   return state.deadline;
+}
+
+/** Where the truth's finders land in the reveal on stage; null outside a reveal. */
+function nextAfterMs(state: RonState): number | null {
+  if (state.phase !== "reveal" || state.reveal === null) return null;
+  return revealLandedMs({ lies: planLiesOf(state.reveal) });
 }
 
 export function onDeadline(state: RonState, ctx: Ctx): RonState {
@@ -581,6 +630,7 @@ export function onPlayerRemoved(
     ...state,
     playerIds,
     lies: withoutPlayer(state.lies, playerId),
+    autoLieIds: (state.autoLieIds ?? []).filter((id) => id !== playerId),
     lieErrors: withoutPlayer(state.lieErrors, playerId),
     votes,
     options,
@@ -637,12 +687,18 @@ function optionsVisible(state: RonState): boolean {
   return state.phase !== "write";
 }
 
-/** The prompt plus which fact of how many, shared by both views. */
+/** What a reveal paid is settled when it starts; before that, what the fact is due to pay. */
+function shownMultiplier(state: RonState): number {
+  return state.phase === "reveal" ? (state.pointsMultiplier ?? 1) : currentMultiplier(state);
+}
+
+/** The prompt, which fact of how many and what it pays, shared by both views. */
 function factMeta(state: RonState) {
   const fact = state.facts[state.factIndex];
   return {
     factNumber: Math.min(state.factIndex + 1, state.facts.length),
     factCount: state.facts.length,
+    pointsMultiplier: shownMultiplier(state),
     prompt: fact?.prompt ?? "",
   };
 }
@@ -703,6 +759,7 @@ export function buildPlayerView(
     ...factMeta(state),
     myLie: state.lies[playerId] ?? null,
     lieError: state.lieErrors[playerId] ?? null,
+    canAutoLie: autoLieChoices(state, playerId).length > 0,
     submittedCount: submittedIds(state).length,
     playerCount: state.playerIds.length,
     myPick: state.votes[playerId] ?? null,
@@ -726,13 +783,15 @@ export const realOrNah: GameDefinition<
   minPlayers: RON_MIN_PLAYERS,
   maxPlayers: RON_MAX_PLAYERS,
   minutes: RON_MINUTES,
+  quickMinutes: () => RON_QUICK_MINUTES,
   contentKind: "facts",
-  itemsNeeded: () => FACTS_PER_GAME,
+  itemsNeeded: (_playerCount, options) => factsFor(options),
   usedContentIds: (state) => state.facts.map((fact) => fact.id),
   setup,
   actionSchema: ronActionSchema,
   onAction,
   nextDeadline,
+  nextAfterMs,
   onDeadline,
   onPlayerRemoved,
   onPlayersChanged,
@@ -742,4 +801,5 @@ export const realOrNah: GameDefinition<
   scores,
   bot,
   awards: realOrNahAwards,
+  canReact: (state) => isReactPhase(state.phase),
 };

@@ -7,6 +7,7 @@
 // never break a replay.
 import {
   chainHeldBy,
+  inputMs,
   pullInDeadline,
   restoreDeadline,
   wordsEndingChainLength,
@@ -39,6 +40,7 @@ import {
   DESCRIBE_MS,
   dealRounds,
   DRAW_MS,
+  FAVOURITE_LANDED_MS,
   FAVOURITE_MS,
   kindOfStep,
   linkIdOf,
@@ -52,6 +54,7 @@ import {
   TEXT_MAX_LENGTH,
   VOTE_MS,
   WRITE_MS,
+  isReactPhase,
   type ChainLink,
   type SketchAction,
   type SketchPhase,
@@ -195,7 +198,7 @@ export function setup(ctx: Ctx): SketchState {
     pointsThisChain: {},
     scores,
     finished: false,
-    deadline: ctx.now + WRITE_MS,
+    deadline: ctx.now + inputMs(WRITE_MS, ctx),
   };
 }
 
@@ -207,7 +210,7 @@ function startRound(state: SketchState, ctx: Ctx, round: number): SketchState {
     phase: phaseOfRound(round),
     round,
     doneIds: {},
-    deadline: ctx.now + roundDuration(round),
+    deadline: ctx.now + inputMs(roundDuration(round), ctx),
   };
 }
 
@@ -299,7 +302,7 @@ function advanceReplay(state: SketchState, ctx: Ctx): SketchState {
   if (state.revealed < chainLinks(state, chain).length) {
     return graceReplay({ ...state, revealed: state.revealed + 1, deadline: ctx.now + PRESENT_MS }, ctx);
   }
-  return { ...state, phase: "vote", votes: {}, deadline: ctx.now + VOTE_MS };
+  return { ...state, phase: "vote", votes: {}, deadline: ctx.now + inputMs(VOTE_MS, ctx) };
 }
 
 function mayVote(state: SketchState, playerId: PlayerId): boolean {
@@ -597,6 +600,8 @@ export const sketchPhone: GameDefinition<
   onAction,
   onDeadline,
   nextDeadline: (state) => state.deadline,
+  // Not the replay: its presenter already has the Next button, on their own phone.
+  nextAfterMs: (state) => (state.phase === "favourite" ? FAVOURITE_LANDED_MS : null),
   onPlayerRemoved,
   onPlayersChanged,
   hostView: buildHostView,
@@ -605,6 +610,7 @@ export const sketchPhone: GameDefinition<
   scores: (state) => ({ ...state.scores }),
   bot: botAction,
   awards: sketchPhoneAwards,
+  canReact: (state) => isReactPhase(state.phase),
 };
 
 export type { SketchState, SketchAction, SketchPhase };

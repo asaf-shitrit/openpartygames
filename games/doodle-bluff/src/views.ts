@@ -2,8 +2,9 @@
 // view never carries another player's prompt, title or vote. Each field is its own small helper
 // so buildHostView/buildPlayerView stay a flat object literal with no branching of their own.
 import type { PlayerId } from "@opg/protocol";
-import { doneDrawingCount, doneDrawingIds, drawingIdsOf, galleryEntries } from "./rules";
+import { currentMultiplier, doneDrawingCount, doneDrawingIds, drawingIdsOf, fakeOptions, galleryEntries } from "./rules";
 import {
+  type DoodleArtistPick,
   type DoodleHostOption,
   type DoodleHostView,
   type DoodlePlayerOption,
@@ -58,6 +59,15 @@ function galleryFor(state: DoodleState) {
   return state.phase === "gallery" ? galleryEntries(state) : null;
 }
 
+/**
+ * What a reveal paid is settled when it starts, so a kick that drops the drawings after it cannot
+ * relabel it. No round is on stage while everyone draws, or in the gallery.
+ */
+function shownMultiplier(state: DoodleState): number {
+  if (state.phase === "reveal") return state.pointsMultiplier ?? 1;
+  return state.phase === "title" || state.phase === "vote" ? currentMultiplier(state) : 1;
+}
+
 export function buildHostView(state: DoodleState): DoodleHostView {
   const drawing = currentDrawing(state);
   return {
@@ -68,6 +78,7 @@ export function buildHostView(state: DoodleState): DoodleHostView {
     dealtCounts: dealtCountsFor(state),
     roundNumber: state.shownCount,
     roundCount: state.plannedRounds,
+    pointsMultiplier: shownMultiplier(state),
     artistId: drawing === null ? null : drawing.artistId,
     doodle: drawing === null ? null : drawing.doodle,
     writtenIds: writtenIdsFor(state),
@@ -123,11 +134,23 @@ function myVoteFor(state: DoodleState, playerId: PlayerId): string | null {
   return state.votes[playerId] ?? null;
 }
 
+/**
+ * The artist's list of fakes: no authors, and nothing to tell a house title from a player's. The
+ * pick goes to nobody else, not even as "a pick was made": it would mark that title as a fake.
+ * Null when there is nothing to choose from.
+ */
+function artistPickFor(state: DoodleState, playerId: PlayerId): DoodleArtistPick | null {
+  if (state.phase !== "vote" || currentDrawing(state)?.artistId !== playerId) return null;
+  const options = fakeOptions(state.options).map((o) => ({ id: o.id, text: o.text }));
+  return options.length === 0 ? null : { options, pickedId: state.artistPickOptionId ?? null };
+}
+
 function myPointsFor(state: DoodleState, playerId: PlayerId): number | null {
   return state.phase === "reveal" ? (state.pointsThisRound[playerId] ?? 0) : null;
 }
 
-export function buildPlayerView(state: DoodleState, playerId: PlayerId): DoodlePlayerView {
+/** `sharedScreen` false leaves the gallery out: a no-TV phone already has it on its stage. */
+export function buildPlayerView(state: DoodleState, playerId: PlayerId, sharedScreen = true): DoodlePlayerView {
   const drawing = currentDrawing(state);
   return {
     phase: state.phase,
@@ -139,6 +162,7 @@ export function buildPlayerView(state: DoodleState, playerId: PlayerId): DoodleP
     drawnCount: doneDrawingIds(state).length,
     roundNumber: state.shownCount,
     roundCount: state.plannedRounds,
+    pointsMultiplier: shownMultiplier(state),
     currentDrawingId: state.currentDrawingId,
     isArtist: drawing !== null && drawing.artistId === playerId,
     doodle: drawing === null ? null : drawing.doodle,
@@ -148,8 +172,10 @@ export function buildPlayerView(state: DoodleState, playerId: PlayerId): DoodleP
     options: playerOptions(state, playerId),
     myVote: myVoteFor(state, playerId),
     votedCount: Object.keys(state.votes).length,
+    artistPick: artistPickFor(state, playerId),
     reveal: revealFor(state),
     myPoints: myPointsFor(state, playerId),
     totals: { ...state.scores },
+    gallery: sharedScreen ? galleryFor(state) : null,
   };
 }

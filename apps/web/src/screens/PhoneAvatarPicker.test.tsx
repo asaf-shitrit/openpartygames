@@ -27,18 +27,10 @@ function setup(patch: Parameters<typeof makePlayerView>[0] = {}) {
 afterEach(cleanup);
 
 describe("PhoneAvatarPicker", () => {
-  it("greets the player and stamps their name", () => {
+  it("greets the player by name, once", () => {
     setup();
     expect(screen.getByText("Hi, Priya!")).toBeTruthy();
-    expect(screen.getByText("Priya", { selector: ".opg-marker" })).toBeTruthy();
-  });
-
-  it("lets the name stamp break inside a one-word name, so 200% text stays on the phone", () => {
-    // happy-dom lays nothing out; e2e/layout's 200% pass measures the real width.
-    setup();
-    const stamp = screen.getByText("Priya", { selector: ".opg-marker" });
-    expect(stamp.style.overflowWrap).toBe("anywhere");
-    expect(stamp.style.maxWidth).toBe("100%");
+    expect(screen.getAllByText(/Priya/)).toHaveLength(1);
   });
 
   it("marks another player's avatar as taken and unpickable", () => {
@@ -80,7 +72,6 @@ describe("PhoneAvatarPicker", () => {
   it("falls back when the player is not in the room view", () => {
     setup({ you: "ghost", players: [SAM] });
     expect(screen.getByText("Hi, player!")).toBeTruthy();
-    expect(screen.getByText("You")).toBeTruthy();
     expect(screen.queryByText("Picked")).toBeNull();
   });
 

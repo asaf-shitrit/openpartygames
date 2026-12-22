@@ -4,6 +4,7 @@ import {
   parseClientMessage,
   ROOM_CODE_RE,
   type ContentLanguage,
+  type ReactionId,
   type RoomInfoResponse,
   type ServerMessage,
 } from "@opg/protocol";
@@ -15,12 +16,14 @@ import {
   type ContentSource,
   type HandleResult,
   type PackMeta,
+  type RoomCommand,
   type RoomCore,
   type RoomEffect,
   type RoomSnapshot,
 } from "@opg/sdk";
 import { AwakeMeter, type AwakeTally } from "./awake-meter";
 import { newBudget, spend, type Budget } from "./message-budget";
+import { takeReaction, type ReactionTimes } from "./reaction-cooldown";
 import type { MatchStats } from "./stats";
 
 /** Snapshot key inside Durable Object storage. */
@@ -151,6 +154,8 @@ export class RoomHub {
    * rate limits, and costs an honest player nothing.
    */
   private readonly budgets: Map<HubSocket, Budget>;
+  /** Who reacted within the last cooldown. Never stored: see reaction-cooldown.ts. */
+  private readonly reactionTimes: ReactionTimes;
   /**
    * When a restored room stops waiting for phones and reconciles seats against live sockets;
    * null for a room that was not restored, or once it has. It lives in storage too, because
@@ -172,6 +177,7 @@ export class RoomHub {
       : null;
     this.resumed = snapshot === undefined;
     this.budgets = new Map();
+    this.reactionTimes = new Map();
     this.reconcileAt = null;
   }
 
@@ -286,13 +292,30 @@ export class RoomHub {
 
   // ---------- internals ----------
 
+  /**
+   * A reaction leaves before anything here can write: not only `apply`, but `resumeIfNeeded`
+   * too, which stores a grace window and sets the alarm on the first wake after hibernation. A
+   * reaction can be that wake, and the next real message or alarm still does the resuming.
+   */
   private async handleFrame(
     socket: HubSocket,
     raw: string | ArrayBuffer,
   ): Promise<void> {
+    const affordable = this.affords(socket, this.options.now());
+    const parsed = affordable ? parseClientMessage(raw) : null;
+    if (parsed?.t === "react") {
+      this.relayReaction(socket.caller(), parsed.reaction);
+      return;
+    }
     await this.resumeIfNeeded();
-    if (!this.affords(socket, this.options.now())) return;
-    const parsed = parseClientMessage(raw);
+    if (affordable) await this.command(socket, parsed);
+  }
+
+  /** Runs a parsed message through the room; null is a frame that did not parse. */
+  private async command(
+    socket: HubSocket,
+    parsed: RoomCommand | null,
+  ): Promise<void> {
     if (!parsed) {
       socket.send(BAD_MESSAGE);
       return;
@@ -309,6 +332,23 @@ export class RoomHub {
       if (reply.t === "welcome") socket.setCaller(callerForWelcome(reply));
     }
     await this.apply(result, socket);
+  }
+
+  /**
+   * Passes a reaction on to the screens that draw the stage, and forgets it. No snapshot, no
+   * storage, no alarm and no view broadcast: a dozen people tapping must cost the room nothing
+   * but the frames themselves. One that comes too soon, or after the reveal has closed, is
+   * dropped without a word, since a tap racing the end of a phase is nobody's mistake.
+   */
+  private relayReaction(caller: Caller, reaction: ReactionId): void {
+    const room = this.room;
+    if (!room || caller.kind !== "player") return;
+    const { playerId } = caller;
+    if (!room.canReact(playerId)) return;
+    if (!takeReaction(this.reactionTimes, playerId, this.options.now())) return;
+    for (const socket of this.options.sockets.all()) {
+      if (room.drawsStage(socket.caller())) socket.send({ t: "reaction", playerId, reaction });
+    }
   }
 
   private async handleClose(socket: HubSocket): Promise<void> {

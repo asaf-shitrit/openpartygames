@@ -5,7 +5,7 @@
 import type { CSSProperties } from "react";
 import type { PlayerSummary } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
-import { anchorAt, Card, LetterTiles, Marker, Suspense, Timer } from "@opg/ui";
+import { anchorAt, Card, LetterTiles, Marker, phaseLengthMs, Suspense, Timer } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import { lettersLabel } from "../letters-label";
 import { LAST_CHANCE_MS, POINTS_LAST_CHANCE_STEAL, type ImposterHostView } from "../../state";
@@ -25,8 +25,9 @@ const CARD_STYLE: CSSProperties = {
 
 const RING_WRAP: CSSProperties = {
   position: "relative",
-  // Suspense hangs its 16px caption ~25px below the ring; clear it so the tiles don't cover it.
-  marginBottom: 14,
+  // Suspense hangs its dots and 16px caption below the ring; clear them so the tiles don't
+  // cover either.
+  marginBottom: 34,
   width: 168,
   height: 168,
   display: "flex",
@@ -48,6 +49,8 @@ export interface StageLastChanceProps {
   deadline: number | null;
   timerStartedAt: number | null;
   clock: ServerClock;
+  /** Buzzes the last seconds, on the phone of the player who is guessing. */
+  haptics?: boolean;
 }
 
 /** The stage region during last-chance: the drain everyone watches, with no letters. */
@@ -57,6 +60,7 @@ export function StageLastChance({
   deadline,
   timerStartedAt,
   clock,
+  haptics,
 }: StageLastChanceProps) {
   const { t } = useLocale();
   const imposter = nameOf(players, view.imposterId, t.common.someone);
@@ -70,14 +74,20 @@ export function StageLastChance({
       <div style={RING_WRAP}>
         <Suspense
           startedAt={startedAt}
-          durationMs={LAST_CHANCE_MS}
+          durationMs={phaseLengthMs(timerStartedAt, deadline, LAST_CHANCE_MS)}
           clock={clock}
           size={168}
           variant="drain"
           label={t.imposter.lastChance.guessingEllipsis}
         />
         <div style={TIMER_OVERLAY}>
-          <Timer deadline={deadline} clock={clock} size={120} startedAt={timerStartedAt} />
+          <Timer
+            deadline={deadline}
+            clock={clock}
+            size={120}
+            startedAt={timerStartedAt}
+            haptics={haptics}
+          />
         </div>
       </div>
       <LetterTiles
@@ -85,6 +95,7 @@ export function StageLastChance({
         live
         size={34}
         label={lettersLabel(t, guessLength, 0)}
+        style={{ flexWrap: "wrap", justifyContent: "center", rowGap: 6 }}
       />
       <div
         style={{
@@ -96,7 +107,7 @@ export function StageLastChance({
       >
         {format(t.imposter.lastChance.stageDesc, {
           name: imposter,
-          points: money(POINTS_LAST_CHANCE_STEAL),
+          points: money(POINTS_LAST_CHANCE_STEAL * (view.pointsMultiplier ?? 1)),
         })}
       </div>
     </Card>

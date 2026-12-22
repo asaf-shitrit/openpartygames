@@ -85,9 +85,7 @@ describe("the phone screens", () => {
     expect(screen.getByText(en.sketchPhone.whatIsThis)).toBeTruthy();
     expect(screen.getByText(en.sketchPhone.describeHint)).toBeTruthy();
     // The drawing's own label is what a screen reader announces where the picture is.
-    // The drawing's own label is what a screen reader announces where the picture is.
     expect(screen.getAllByText(/'s drawing$/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/^It came from · .*'s drawing$/)).toBeTruthy();
   });
 
   it("draws, offers a squiggle, and hands the drawing in", () => {
@@ -100,7 +98,8 @@ describe("the phone screens", () => {
 
   it("says who it went to and how many are still going", () => {
     renderPhone("Phone: Maya sent");
-    expect(screen.getByText(en.sketchPhone.sent)).toBeTruthy();
+    expect(screen.getByText("Sent to Dov")).toBeTruthy();
+    expect(screen.getByText("Now it's in Dov's hands.")).toBeTruthy();
     expect(screen.getByText("Waiting for 7 more")).toBeTruthy();
     expect(screen.getByText(en.sketchPhone.nextUpDrawing)).toBeTruthy();
 
@@ -115,6 +114,18 @@ describe("the phone screens", () => {
     cleanup();
     renderPhone("Phone: Maya sent the first line");
     expect(screen.getByText(en.sketchPhone.nextUpWords)).toBeTruthy();
+  });
+
+  it("promises a drawing, not more writing, once words are sent", () => {
+    renderPhone("Phone: Maya sent the first line");
+    expect(screen.getByText("Next up: words to draw")).toBeTruthy();
+    expect(screen.queryByText(/words to write/)).toBeNull();
+  });
+
+  it("names no chain while waiting: none is on stage until the replay", () => {
+    renderPhone("Phone: Maya sent");
+    expect(screen.getByText("Sent to Dov")).toBeTruthy();
+    expect(screen.queryByText(/^Chain \d/)).toBeNull();
   });
 
   it("tells the last describer that their words end the chain", () => {
@@ -250,6 +261,23 @@ describe("the phone screens", () => {
     expect(screen.getByText(/\+0/)).toBeTruthy();
   });
 
+  it.each(["Phone: Priya favourite", "Phone (no-TV): Priya favourite"])("offers to save the chain: %s", async (label) => {
+    // happy-dom has no 2D canvas, so the picture cannot be made: the button says so.
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    renderPhone(label);
+    fireEvent.click(screen.getByRole("button", { name: en.sketchPhone.saveChain }));
+    expect(await screen.findByRole("button", { name: en.kit.keepsake.failed })).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+
+  it.each(["Phone: Priya presenting", "Phone: Sam watching", "Phone: Sam voting"])(
+    "does not offer it before the chain's favourite: %s",
+    (label) => {
+      renderPhone(label);
+      expect(screen.queryByRole("button", { name: en.sketchPhone.saveChain })).toBeNull();
+    },
+  );
+
   it("says so plainly when nobody voted for a favourite", () => {
     const preview = previewOf("Phone: Priya favourite");
     render(
@@ -311,5 +339,47 @@ describe("the phone screens", () => {
     );
     expect(screen.getByText(en.sketchPhone.startChain)).toBeTruthy();
     expect(screen.queryByText(en.sketchPhone.itCameFrom.replace("{label}", ""))).toBeNull();
+  });
+
+  it("shows the words that went, and lists who is still going with what they are doing", () => {
+    renderPhone("Phone: Maya sent the first line");
+    expect(screen.getByText("“a cat riding a skateboard”")).toBeTruthy();
+    cleanup();
+    renderPhone("Phone: Maya sent round 4");
+    expect(screen.getByText("Maya's drawing")).toBeTruthy();
+    expect(screen.getAllByText(en.sketchPhone.drawing)).toHaveLength(3);
+    expect(screen.queryByText(/BKTZ/)).toBeNull();
+  });
+
+  it("drops the waiting list when everyone is in, and the name when nobody has the link", () => {
+    const { preview } = renderPhone("Phone: Maya sent", CLOCK, { sentToId: null });
+    expect(screen.getByText(en.sketchPhone.sent)).toBeTruthy();
+    cleanup();
+    renderPhone("Phone: Maya sent", CLOCK, { doneIds: preview.view.playerIds });
+    expect(screen.queryByText(/^Waiting for/)).toBeNull();
+  });
+
+  it("counts who is done on a phone with no TV to show it", () => {
+    renderPhone("Phone (no-TV): Sam drawing round 4");
+    expect(screen.getByText("5 / 8")).toBeTruthy();
+    cleanup();
+    renderPhone("Phone: Sam drawing round 4");
+    expect(screen.queryByText("5 / 8")).toBeNull();
+  });
+
+  it("marks the picked link in words as well as colour", () => {
+    renderPhone("Phone: Sam voting");
+    expect(screen.queryByText(en.sketchPhone.picked)).toBeNull();
+    const leo = screen.getAllByRole("button").find((button) => button.textContent?.includes("Leo"));
+    if (leo === undefined) throw new Error("no link by Leo");
+    fireEvent.click(leo);
+    expect(within(leo).getByText(en.sketchPhone.picked)).toBeTruthy();
+    expect(leo.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("tells a watcher with no TV who has the Next button", () => {
+    renderPhone("Phone (no-TV): Sam watching");
+    expect(screen.getByText("Priya has the Next button")).toBeTruthy();
+    expect(screen.getByText("Moves on by itself in 25")).toBeTruthy();
   });
 });

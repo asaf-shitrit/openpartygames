@@ -21,10 +21,10 @@ describe("doodleBluffAwardCopy", () => {
 
   it("pen-of-the-people in Hebrew: nothing plural is asked to agree with a single person", () => {
     expect(doodleBluffAwardCopy(award("pen-of-the-people", 1), he)?.detail).toBe(
-      "מה שציירתם זוהה על ידי אדם אחד",
+      "מה שצויר זוהה על ידי אדם אחד",
     );
     expect(doodleBluffAwardCopy(award("pen-of-the-people", 4), he)?.detail).toBe(
-      "מה שציירתם זוהה על ידי 4 אנשים",
+      "מה שצויר זוהה על ידי 4 אנשים",
     );
   });
 
@@ -48,6 +48,15 @@ describe("doodleBluffAwardCopy", () => {
       title: "Sharp eye",
       detail: "Found the real title 5 times",
     });
+  });
+
+  it("muse: singular and plural, in both languages", () => {
+    expect(doodleBluffAwardCopy(award("muse", 1), en)?.detail).toBe("Got the Artist's Pick stamp 1 time");
+    expect(doodleBluffAwardCopy(award("muse", 2), en)).toEqual({
+      title: "The muse",
+      detail: "Got the Artist's Pick stamp 2 times",
+    });
+    expect(doodleBluffAwardCopy(award("muse", 2), he)?.detail).toBe("הכותרות זכו בבחירת המכחול 2 פעמים");
   });
 
   it("abstract-artist: singular and plural", () => {

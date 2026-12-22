@@ -38,7 +38,7 @@ async function squiggleActive(page: Page): Promise<void> {
 }
 
 async function nextDrawing(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Next drawing" }).click();
+  await page.getByRole("button", { name: "Drawing 2", exact: true }).click();
 }
 
 /** The artist's first drawing, made for real with the mouse; the second, squiggled. */
@@ -86,10 +86,12 @@ async function voteIfNotArtist(phone: Phone): Promise<void> {
   await expect(
     phone.page
       .getByText("Which title is real?")
-      .or(phone.page.getByText("Your drawing — no peeking at your own title")),
+      .or(phone.page.getByText("Pick your favourite")),
   ).toBeVisible({ timeout: 45_000 });
   await assertLayout(phone.page, "phone", `doodle-bluff vote phase (${phone.name})`);
-  if (await phone.page.getByText("Your drawing — no peeking at your own title").isVisible()) return;
+  // The artist's pick is optional and holds nothing up, and the last vote takes this screen away,
+  // so clicking through it here would race the reveal.
+  if (await phone.page.getByText("Pick your favourite").isVisible()) return;
   await phone.page.locator("button[aria-pressed]").first().click();
   await phone.page.getByRole("button", { name: "Lock in" }).click();
 }

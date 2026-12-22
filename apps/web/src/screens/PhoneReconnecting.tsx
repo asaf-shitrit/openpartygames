@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { AvatarId } from "@opg/protocol";
 import { useLocale } from "@opg/i18n";
-import { Button, Highlight, Marker, PhoneScreen, PlayerChip } from "@opg/ui";
+import { Button, Card, Highlight, Marker, PhoneScreen, PlayerChip } from "@opg/ui";
 import { Icon } from "@opg/ui";
 
 /**
@@ -69,6 +69,29 @@ export function PhoneReconnectingBanner() {
   );
 }
 
+function ReconnectingLoop() {
+  return (
+    <svg width="170" height="170" viewBox="0 0 78 78" aria-hidden="true">
+      <path
+        d="M40 5c19 1 33 15 33 34 0 19-15 34-35 33C19 71 5 57 6 38 7 20 22 5 42 6"
+        fill="#FFFFFF"
+        stroke="#2B2B2B"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeDasharray="7 6"
+      />
+      <path
+        d="M35 1l8 5-6 7"
+        fill="none"
+        stroke="#2B2B2B"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export interface PhoneReconnectingProps {
   name?: string;
   avatar?: AvatarId | null;
@@ -99,24 +122,7 @@ export function PhoneReconnecting({
           textAlign: "center",
         }}
       >
-        <svg width="170" height="170" viewBox="0 0 78 78" aria-hidden="true">
-          <path
-            d="M40 5c19 1 33 15 33 34 0 19-15 34-35 33C19 71 5 57 6 38 7 20 22 5 42 6"
-            fill="#FFFFFF"
-            stroke="#2B2B2B"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeDasharray="7 6"
-          />
-          <path
-            d="M35 1l8 5-6 7"
-            fill="none"
-            stroke="#2B2B2B"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <ReconnectingLoop />
         <Highlight style={{ padding: "0 10px", maxWidth: "100%" }}>
           <Marker
             level={1}
@@ -133,7 +139,9 @@ export function PhoneReconnecting({
         <div style={{ maxWidth: 300, fontSize: 21, lineHeight: 1.4 }}>
           {t.status.phoneReconnectingBody}
         </div>
-        <PlayerChip name={name ?? t.status.youFallback} avatar={avatar} size={50} />
+        <Card variant="M" style={{ maxWidth: "100%", padding: "6px 16px 6px 12px", borderWidth: 3 }}>
+          <PlayerChip name={name ?? t.status.youFallback} avatar={avatar} size={50} />
+        </Card>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>

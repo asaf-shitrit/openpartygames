@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { tapGame, tapGameDealing, tapGameNoTv, TAP_POINTS, TAP_ROUNDS } from "./fixtures/tap-game";
+import { tapGame, tapGameDealing, tapGameNoTv, TAP_POINTS, TAP_ROUND_MS, TAP_ROUNDS } from "./fixtures/tap-game";
+import type { TapAction, TapHostView, TapPlayerView, TapState } from "./fixtures/tap-game";
 import {
   createMemoryContentSource,
   minutesMatchLength,
+  phaseLengths,
   runBotPlaythrough,
   startGamesInARow,
   viewsOfPlaythrough,
 } from "./testing";
-import type { AnyGame, FactContent, WordPairContent } from "./types";
+import type { AnyGame, FactContent, GameDefinition, WordPairContent } from "./types";
 
 const wordPairs: WordPairContent = {
   kind: "word-pairs",
@@ -341,5 +343,53 @@ describe("viewsOfPlaythrough", () => {
     expect(() =>
       viewsOfPlaythrough({ game: stuckTap, content: wordPairs, players: 3, seed: 1 }),
     ).toThrow("tap-stuck did not finish");
+  });
+});
+
+interface Phased extends TapState {
+  phase: string;
+}
+
+/** The tap game's state with its round named, so each round is a phase of its own. */
+function named(state: TapState): Phased {
+  return { ...state, phase: `round-${state.round}` };
+}
+
+describe("phaseLengths", () => {
+  type TapDefinition<S> = GameDefinition<S, TapAction, TapHostView, TapPlayerView, WordPairContent>;
+  const phasedTap: TapDefinition<Phased> = {
+    ...tapGame,
+    setup: (ctx) => named(tapGame.setup(ctx)),
+    onAction: (state, id, action, ctx) => named(tapGame.onAction(state, id, action, ctx)),
+    onDeadline: (state, ctx) => named(tapGame.onDeadline(state, ctx)),
+    onPlayerRemoved: (state) => state,
+    onPlayersChanged: undefined,
+    nextAfterMs: (state) => (state.round === 2 ? 3000 : null),
+  };
+  const base = { content: wordPairs, players: 3, seed: 1 };
+
+  it("lists each phase once, with its timer and its beat", () => {
+    expect(phaseLengths({ ...base, game: phasedTap })).toEqual([
+      { phase: "round-1", ms: TAP_ROUND_MS, nextMs: null },
+      { phase: "round-2", ms: TAP_ROUND_MS, nextMs: 3000 },
+      { phase: "round-3", ms: TAP_ROUND_MS, nextMs: null },
+    ]);
+  });
+
+  it("hands the game the options it was given, and says when a phase has no timer", () => {
+    const untimed: typeof phasedTap = {
+      ...phasedTap,
+      setup: (ctx) => ({ ...named(tapGame.setup(ctx)), phase: ctx.options?.pace ?? "none", deadline: null }),
+    };
+    expect(phaseLengths({ ...base, game: untimed, options: { pace: "relaxed" } })[0]).toEqual({
+      phase: "relaxed",
+      ms: null,
+      nextMs: null,
+    });
+  });
+
+  it("throws when the game never finishes", () => {
+    const stuck: typeof phasedTap = { ...phasedTap, bot: () => null, nextDeadline: () => null };
+    expect(() => phaseLengths({ ...base, game: stuck })).toThrow("did not finish");
   });
 });

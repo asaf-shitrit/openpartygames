@@ -11,12 +11,14 @@ import {
   Card,
   Confetti,
   CountUp,
+  fitTextSize,
   FxIn,
   Highlight,
   LetterTiles,
   Marker,
   SlamStamp,
   StickyNote,
+  Tape,
   formatPoints,
   msUntilNextSecond,
   rankChanges,
@@ -35,6 +37,7 @@ import {
   hostResultBeats,
   lettersRevealed,
   previousTotals,
+  rankOf,
   resultPath,
   standingsOrder,
 } from "./result-timeline";
@@ -147,11 +150,11 @@ function StampContent({ correct }: { correct: boolean }) {
 
 const HERO_TILE_MAX_WIDTH = 1000;
 const HERO_TILE_SIZE = 110;
-const COMPACT_TILE_SIZE = 64;
+const COMPACT_TILE_SIZE = 56;
 /** The smallest tile whose letter still clears the 28px TV text floor (glyphs are 0.62 of it). */
 const MIN_TV_TILE_SIZE = 48;
 const HERO_STAMP_SIZE = 88;
-const COMPACT_STAMP_SIZE = 56;
+const COMPACT_STAMP_SIZE = 46;
 const HERO_NAME_SIZE = 64;
 const COMPACT_NAME_SIZE = 40;
 
@@ -285,10 +288,11 @@ function GuessAndVerdict({
       style={{
         minHeight: hero ? GUESS_VERDICT_HEIGHT : undefined,
         display: "flex",
-        flexDirection: "column",
+        flexDirection: hero ? "column" : "row",
+        flexWrap: hero ? undefined : "wrap",
         justifyContent: hero ? "center" : "flex-start",
-        alignItems: hero ? "center" : "flex-start",
-        gap: hero ? 24 : 18,
+        alignItems: "center",
+        gap: hero ? 24 : "14px 28px",
       }}
     >
       <GuessLine
@@ -308,25 +312,49 @@ function GuessAndVerdict({
   );
 }
 
+/** The result's left column, less the highlighter's own padding. */
+const WORD_WIDTH = 1030;
+const WORD_SIZE = 150;
+/** The word's size and width when it shares a row with "The word was". */
+const INLINE_WORD_SIZE = 84;
+const INLINE_WORD_WIDTH = 540;
+
+/** Both rows' box: stacked as designed, or side by side to give a long guess its height back. */
+const WORD_STACKED: CSSProperties = { order: -1 };
+const WORD_INLINE: CSSProperties = {
+  order: -1,
+  display: "flex",
+  alignItems: "center",
+  gap: 24,
+};
+
 function WordLine({
   stage,
   crewWord,
+  inline,
 }: {
   stage: Stage;
   crewWord: string | null;
+  inline: boolean;
 }) {
   const { t } = useLocale();
   if (!stage.word) return null;
+  const word = crewWord ?? "—";
+  const max = inline ? INLINE_WORD_SIZE : WORD_SIZE;
+  const widthPx = inline ? INLINE_WORD_WIDTH : WORD_WIDTH;
   return (
-    <FxIn live={stage.wordLive} preset="fadeIn">
-      <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-        <div style={{ fontSize: 44, fontWeight: 700 }}>{t.imposter.result.theWordWas}</div>
-        <Highlight style={{ padding: "0 18px" }}>
-          <Marker size={68} style={{ letterSpacing: "0.02em" }}>
-            {crewWord ?? "—"}
-          </Marker>
-        </Highlight>
-      </div>
+    // The answer is what the room came for, so it is drawn above the guess that led to it. It
+    // stays after the guess in the document, which is the order the two were read out in.
+    <FxIn live={stage.wordLive} preset="fadeIn" style={inline ? WORD_INLINE : WORD_STACKED}>
+      <Marker size={64}>{t.imposter.result.theWordWas}</Marker>
+      <Highlight style={{ padding: "0 18px" }}>
+        <Marker
+          size={fitTextSize(word, { max, min: 60, widthPx })}
+          style={{ letterSpacing: "0.02em" }}
+        >
+          {word}
+        </Marker>
+      </Highlight>
     </FxIn>
   );
 }
@@ -377,7 +405,11 @@ function CaughtLeft({
         stage={stage}
         shakeRef={shakeRef}
       />
-      <WordLine stage={stage} crewWord={view.crewWord} />
+      <WordLine
+        stage={stage}
+        crewWord={view.crewWord}
+        inline={Array.from(view.guess ?? "").length > COMPACT_ROOMY_MAX}
+      />
     </>
   );
 }
@@ -506,12 +538,41 @@ function pointRows(
   return rows;
 }
 
+/** Past this many names in one row the card tightens up, so a full room still fits. */
+const ROOMY_NAMES_MAX = 4;
+
+interface PointsDensity {
+  avatar: number;
+  avatarsWidth: number;
+  name: number;
+  gap: number;
+  padding: string;
+}
+
+const ROOMY_POINTS: PointsDensity = {
+  avatar: 62,
+  avatarsWidth: 312,
+  name: 34,
+  gap: 14,
+  padding: "30px 40px 32px",
+};
+/** Names at the TV's text floor, and the space the smaller avatars free up given to them. */
+const DENSE_POINTS: PointsDensity = {
+  avatar: 44,
+  avatarsWidth: 236,
+  name: 28,
+  gap: 6,
+  padding: "18px 32px 20px",
+};
+
 function PointRowView({
   row,
   players,
+  density,
 }: {
   row: PointRow;
   players: PlayerSummary[];
+  density: PointsDensity;
 }) {
   const { t } = useLocale();
   return (
@@ -524,13 +585,13 @@ function PointRowView({
       }}
     >
       <div
-        style={{ display: "flex", alignItems: "center", gap: 4, width: 312, flexShrink: 0 }}
+        style={{ display: "flex", alignItems: "center", gap: 4, width: density.avatarsWidth, flexShrink: 0 }}
       >
         {row.ids.slice(0, 4).map((id) => (
           <Avatar
             key={id}
             id={avatarOf(players, id)}
-            size={62}
+            size={density.avatar}
             alt={avatarLabel(t, players, id)}
           />
         ))}
@@ -540,8 +601,15 @@ function PointRowView({
           </div>
         ) : null}
       </div>
-      <div style={{ flexGrow: 1, display: "flex", flexDirection: "column" }}>
-        <div style={{ fontSize: 34, fontWeight: 700, lineHeight: 1.2 }}>
+      <div style={{ flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column" }}>
+        <div
+          style={{
+            fontSize: density.name,
+            fontWeight: 700,
+            lineHeight: 1.2,
+            overflowWrap: "anywhere",
+          }}
+        >
           {row.ids.map((id) => nameOf(t, players, id)).join(", ")}
         </div>
         <div
@@ -554,7 +622,7 @@ function PointRowView({
           {row.reason}
         </div>
       </div>
-      <Marker size={46} style={{ lineHeight: 1 }}>
+      <Marker size={46} style={{ lineHeight: 1, flexShrink: 0, whiteSpace: "nowrap" }}>
         {format(
           row.ids.length > 1 ? t.imposter.result.pointsEach : t.imposter.result.pointsSingle,
           { points: formatPoints(row.points) },
@@ -578,15 +646,17 @@ function PointsCard({
   const { t } = useLocale();
   if (!stage.points) return null;
   const rows = pointRows(t, view, players);
+  const crowded = rows.some((row) => row.ids.length > ROOMY_NAMES_MAX);
+  const density = crowded ? DENSE_POINTS : ROOMY_POINTS;
   return (
     <Card
       variant="M"
       style={{
         marginTop: 10,
-        padding: "30px 40px 32px",
+        padding: density.padding,
         display: "flex",
         flexDirection: "column",
-        gap: 14,
+        gap: density.gap,
       }}
     >
       <Marker size={48} level={2}>{t.imposter.result.pointsThisWord}</Marker>
@@ -597,7 +667,7 @@ function PointsCard({
           preset="pop"
           delayMs={index * POINTS_STEP_MS}
         >
-          <PointRowView row={row} players={players} />
+          <PointRowView row={row} players={players} density={density} />
         </FxIn>
       ))}
     </Card>
@@ -632,7 +702,7 @@ export function standingsDensity(rows: number): StandingsDensity {
 
 function StandingsRow({
   id,
-  index,
+  rank,
   players,
   view,
   stage,
@@ -642,7 +712,7 @@ function StandingsRow({
   registerRef,
 }: {
   id: PlayerId;
-  index: number;
+  rank: number;
   players: PlayerSummary[];
   view: ImposterHostView;
   stage: Stage;
@@ -662,7 +732,7 @@ function StandingsRow({
         minHeight: density.rowHeight,
       }}
     >
-      <div style={{ width: 36, fontSize: 32, ...SECONDARY }}>{index + 1}</div>
+      <div style={{ width: 36, fontSize: 32, ...SECONDARY }}>{rank}</div>
       <Avatar
         id={avatarOf(players, id)}
         size={density.avatar}
@@ -743,14 +813,15 @@ function StandingsCard({
         gap: density.gap,
       }}
     >
+      <Tape left={220} top={-24} width={190} height={46} />
       <Marker size={56} level={2} style={{ marginBottom: 8 }}>
         {t.imposter.result.standings}
       </Marker>
-      {order.map((id, index) => (
+      {order.map((id) => (
         <StandingsRow
           key={id}
           id={id}
-          index={index}
+          rank={rankOf(order, stage.reorder ? view.totals : previous, id)}
           players={players}
           view={view}
           stage={stage}

@@ -43,6 +43,13 @@ const ACTIONS: PrimaryAction[] = [
     atLeast: 2,
   },
   {
+    what: "table talk on the VIP's phone",
+    gameId: "imposter",
+    matches: (label) => label.includes("discuss, VIP"),
+    name: (dictionary) => dictionary.imposter.discuss.openVote,
+    atLeast: 3,
+  },
+  {
     what: "drawing pad",
     gameId: "doodle-bluff",
     matches: (label) => /^Phone( \(no-TV\))?: Dov drawing$/.test(label),
@@ -54,6 +61,21 @@ const ACTIONS: PrimaryAction[] = [
       { role: "radiogroup", name: dictionary.kit.doodle.penColorGroup },
     ],
     canvas: true,
+    atLeast: 2,
+  },
+  {
+    // Up for six seconds a chain: no time to scroll for it.
+    what: "chain to save",
+    gameId: "sketch-phone",
+    matches: (label) => /^Phone( \(no-TV\))?: \w+ favourite$/.test(label),
+    name: (dictionary) => dictionary.sketchPhone.saveChain,
+    atLeast: 3,
+  },
+  {
+    what: "lie form",
+    gameId: "real-or-nah",
+    matches: (label) => /^Phone: (Dov|final round,) writing$/.test(label),
+    name: (dictionary) => dictionary.realOrNah.submitLie,
     atLeast: 2,
   },
 ];

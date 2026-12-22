@@ -15,6 +15,8 @@ export const realOrNah = {
   votedOfTotalTv: "{voted} of {total} voted",
   yourLie: "Your lie",
   submitLie: "Submit lie",
+  lieForMe: "Lie for me",
+  lieForMeHint: "Stuck? We'll pick a lie. It earns half points.",
   lieHint: "Make it believable. Don't write the real answer.",
   liePlaceholder: "flying cats",
   lieLockedIn: "Lie locked in",

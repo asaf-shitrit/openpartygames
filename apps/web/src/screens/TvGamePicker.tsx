@@ -26,7 +26,7 @@ import {
 import type { CardProps } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
-import { gameIconFor } from "../games";
+import { GameIcon, takesWholeRow } from "../games";
 import { TvPage } from "./shared";
 import { formatPlayerCount } from "./PhoneVipControls";
 
@@ -65,112 +65,59 @@ function cardLook(selected: boolean): CardLook {
 }
 
 /**
- * The card grid earns one row for up to four games — the roster today — and only wraps to a
- * second once a fifth game ships. `wide` is the roomy two-up look for a fresh room with one or
- * two games offered; `compact` fits three or four games across a single row; `dense` caps the
- * row at four and clips each card's blurb to two lines so a wrapped second row still lands
- * inside the stage rather than growing without bound as the roster keeps growing.
+ * Two columns, whatever the count. `wide` is the roomy look for one or two games. From three
+ * on, `dense` puts the icon beside the name, so three rows with every blurb in full fit the
+ * 700px the stage leaves for them.
  */
-type CardDensity = "wide" | "compact" | "dense";
+type CardDensity = "wide" | "dense";
 
 function cardDensity(gameCount: number): CardDensity {
-  if (gameCount <= 2) return "wide";
-  if (gameCount <= 4) return "compact";
-  return "dense";
-}
-
-/** One row for up to four games; beyond that, wrap at four columns rather than keep widening. */
-function gridColumns(gameCount: number): number {
-  if (gameCount <= 2) return 2;
-  return Math.min(gameCount, 4);
-}
-
-/** The gap between cards: widest for two, tightest for the two rows five games need. */
-function gridGap(density: CardDensity): number {
-  if (density === "wide") return 40;
-  return density === "dense" ? 20 : 28;
+  return gameCount <= 2 ? "wide" : "dense";
 }
 
 interface CardMetrics {
+  gridGap: number;
   padding: string;
   gap: number;
   icon: number;
   name: number;
   blurb: number;
-  blurbLines: number | undefined;
   meta: number;
   stamp: number;
+  /** Where the stamp sits: clear in the roomy card's corner, across the dense card's edge. */
+  stampTop: number;
 }
 
-/** Roomier metrics for two games, denser ones once a third has to share the row. */
-function cardMetrics(density: CardDensity): CardMetrics {
-  if (density === "dense") {
-    return {
-      // Five games wrap onto a second row, and in Hebrew that row's bottom met the picker
-      // footer with 11px to spare on the stage's 1080px edge. A few pixels off the card and
-      // the row gap is all it takes; the copy itself is unchanged.
-      padding: "14px 20px 16px",
-      gap: 6,
-      icon: 56,
-      name: 38,
-      blurb: 28,
-      blurbLines: 2,
-      meta: 28,
-      stamp: 28,
-    };
-  }
-  if (density === "compact") {
-    return {
-      padding: "22px 24px 24px",
-      gap: 8,
-      icon: 72,
-      // 40, not 46. Four games share one row, which leaves each card about 190px of inner
-      // width, and the names are wrapped in `overflow-wrap: break-word` so nothing can escape
-      // the card. That containment turns a name too wide to fit into a word broken across two
-      // lines rather than an overflow — "Imposter" rendered as "Imposte" / "r" on the screen
-      // the whole room is looking at, and no layout invariant objects, because technically
-      // nothing left its box.
-      //
-      // Wrapping *between* words is fine and unavoidable: measured in Permanent Marker, "Most
-      // Likely To" is 210px on one line even at the 28px TV floor, so it was always going to
-      // take two. What has to hold is that the longest single *word* fits: "Imposter" measures
-      // 205px at 46 and 178px at 40, against that 190px box. If a future game ships a longer
-      // single word, or this grid gains a fifth column, re-measure — do not assume.
-      name: 40,
-      blurb: 28,
-      blurbLines: undefined,
-      meta: 28,
-      stamp: 30,
-    };
-  }
-  return {
+const CARD_METRICS = {
+  wide: {
+    gridGap: 40,
     padding: "32px 32px 34px",
     gap: 14,
     icon: 120,
     name: 64,
     blurb: 34,
-    blurbLines: undefined,
     meta: 30,
     stamp: 38,
-  };
-}
+    stampTop: 22,
+  },
+  dense: {
+    gridGap: 18,
+    padding: "14px 22px 14px",
+    gap: 4,
+    icon: 56,
+    name: 40,
+    blurb: 28,
+    meta: 28,
+    stamp: 28,
+    // Stamped over the border: inside the card it would cover the end of a long name.
+    stampTop: -26,
+  },
+} satisfies Record<CardDensity, CardMetrics>;
 
-/**
- * Roomy densities let the blurb wrap freely; `dense` (five-plus games, two rows of cards)
- * clips it to a fixed number of lines instead, so a long blurb cannot grow the card past the
- * row height the layout budgeted for it.
- */
-function blurbStyle(metrics: CardMetrics): CSSProperties {
-  const base: CSSProperties = { fontSize: metrics.blurb, lineHeight: 1.3 };
-  if (metrics.blurbLines === undefined) return base;
-  return {
-    ...base,
-    display: "-webkit-box",
-    WebkitBoxOrient: "vertical",
-    WebkitLineClamp: metrics.blurbLines,
-    overflow: "hidden",
-  };
-}
+const TITLE_STYLE = {
+  wide: { display: "flex", flexDirection: "column", gap: 14 },
+  dense: { display: "flex", alignItems: "center", gap: 14 },
+} satisfies Record<CardDensity, CSSProperties>;
 
 function UnavailableNote({ t, size }: { t: Dictionary; size: number }) {
   return (
@@ -181,18 +128,39 @@ function UnavailableNote({ t, size }: { t: Dictionary; size: number }) {
   );
 }
 
+function PickedStamp({ t, metrics }: { t: Dictionary; metrics: CardMetrics }) {
+  return (
+    <Stamp
+      size={metrics.stamp}
+      tilt={6}
+      style={{
+        position: "absolute",
+        insetInlineEnd: 22,
+        top: metrics.stampTop,
+        // Opaque, so the border it is stamped across does not strike the word through.
+        background: "var(--opg-highlight-soft)",
+      }}
+    >
+      <Icon name="check" size={metrics.stamp - 4} />
+      <span>{t.picker.picked}</span>
+    </Stamp>
+  );
+}
+
 function GameCard({
   t,
   game,
   selected,
   justPicked,
   density,
+  wholeRow,
 }: {
   t: Dictionary;
   game: GameSummary;
   selected: boolean;
   justPicked: boolean;
   density: CardDensity;
+  wholeRow: boolean;
 }) {
   const reduced = useReducedMotion();
   const cue = useCue();
@@ -202,13 +170,16 @@ function GameCard({
     playFx(cardRef.current, "pop", reduced);
     cue("tape");
   }, [justPicked, reduced, cue]);
-  const metrics = cardMetrics(density);
+  const metrics = CARD_METRICS[density];
   const unavailable = !game.hasContentInLanguage;
   return (
     <div
       ref={cardRef}
       data-unavailable={unavailable ? "" : undefined}
-      style={unavailable ? { opacity: 0.55 } : undefined}
+      style={{
+        gridColumn: wholeRow ? "1 / -1" : undefined,
+        opacity: unavailable ? 0.55 : undefined,
+      }}
     >
       <Card
         {...cardLook(selected)}
@@ -219,37 +190,30 @@ function GameCard({
           gap: metrics.gap,
         }}
       >
-        {selected ? (
-          <Stamp
-            size={metrics.stamp}
-            tilt={6}
-            style={{ position: "absolute", insetInlineEnd: 22, top: 22 }}
-          >
-            <Icon name="check" size={metrics.stamp - 4} />
-            <span>{t.picker.picked}</span>
-          </Stamp>
-        ) : null}
-        <Icon
-          name={gameIconFor(game.id)}
-          size={metrics.icon}
-          color="var(--opg-ink)"
-        />
-        <Marker size={metrics.name}>{game.name}</Marker>
-        <div style={blurbStyle(metrics)}>{game.blurb}</div>
-        <div
-          style={{
-            fontSize: metrics.meta,
-            fontWeight: 700,
-            color: "var(--opg-ink-secondary)",
-          }}
-        >
-          {format(t.picker.playersAboutMinutes, {
-            min: game.minPlayers,
-            max: game.maxPlayers,
-            minutes: game.minutes,
-          })}
+        {selected ? <PickedStamp t={t} metrics={metrics} /> : null}
+        <div style={TITLE_STYLE[density]}>
+          <GameIcon id={game.id} size={metrics.icon} />
+          <Marker size={metrics.name}>{game.name}</Marker>
         </div>
-        {unavailable ? <UnavailableNote t={t} size={metrics.meta} /> : null}
+        <div style={{ fontSize: metrics.blurb, lineHeight: 1.3 }}>{game.blurb}</div>
+        {/* In place of the player range: the card stays one height, and nobody can play it yet. */}
+        {unavailable ? (
+          <UnavailableNote t={t} size={metrics.meta} />
+        ) : (
+          <div
+            style={{
+              fontSize: metrics.meta,
+              fontWeight: 700,
+              color: "var(--opg-ink-secondary)",
+            }}
+          >
+            {format(t.picker.playersAboutMinutes, {
+              min: game.minPlayers,
+              max: game.maxPlayers,
+              minutes: game.minutes,
+            })}
+          </div>
+        )}
       </Card>
     </div>
   );
@@ -284,7 +248,7 @@ function PackRow({
       >
         {pack.name}
       </div>
-      <Chip height={42} fontSize={28}>
+      <Chip height={42} fontSize={28} style={{ fontWeight: 700, borderWidth: 3 }}>
         {ratingLabel(t, pack.rating)}
       </Chip>
       {/*
@@ -421,7 +385,7 @@ function PickerFooter({
         fontWeight: 700,
       }}
     >
-      <Icon name="monitor" size={36} />
+      <Icon name="phone" size={36} />
       <div>
         {format(t.picker.startsFromPhone, {
           vip: vipName,
@@ -458,7 +422,6 @@ export function TvGamePicker({ view }: { view: HostRoomView }) {
   const active = countActivePlayers(view.players);
   const justPicked = useJustPicked(view.selectedGameId);
   const density = cardDensity(view.games.length);
-  const columns = gridColumns(view.games.length);
 
   return (
     <TvPage>
@@ -478,13 +441,13 @@ export function TvGamePicker({ view }: { view: HostRoomView }) {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-            gap: gridGap(density),
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+            gap: CARD_METRICS[density].gridGap,
             paddingTop: 8,
             alignContent: "start",
           }}
         >
-          {view.games.map((game) => (
+          {view.games.map((game, index) => (
             <GameCard
               key={game.id}
               t={t}
@@ -492,6 +455,7 @@ export function TvGamePicker({ view }: { view: HostRoomView }) {
               selected={game.id === view.selectedGameId}
               justPicked={game.id === justPicked}
               density={density}
+              wholeRow={takesWholeRow(index, view.games.length)}
             />
           ))}
         </div>

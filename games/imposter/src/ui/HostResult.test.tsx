@@ -285,8 +285,8 @@ describe("HostResult, a long guess in a full room (#198)", () => {
   it("keeps tiles big enough to read and wraps them instead of running off", () => {
     expect(heroTileSize(5)).toBe(110);
     expect(heroTileSize(40)).toBe(48);
-    expect(compactTileSize(5)).toBe(64);
-    expect(compactTileSize(12)).toBe(64);
+    expect(compactTileSize(5)).toBe(56);
+    expect(compactTileSize(12)).toBe(56);
     expect(compactTileSize(40)).toBe(48);
   });
 

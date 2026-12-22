@@ -8,6 +8,7 @@ import type {
   PlayerSummary,
   RoomViewBase,
 } from "@opg/protocol";
+import { DEFAULT_ROOM_OPTIONS } from "@opg/protocol";
 
 export function makePlayer(patch: Partial<PlayerSummary> = {}): PlayerSummary {
   return {
@@ -30,6 +31,7 @@ export function makeGame(patch: Partial<GameSummary> = {}): GameSummary {
     minPlayers: 3,
     maxPlayers: 8,
     minutes: 15,
+    hasQuick: true,
     noTv: false,
     hasContentInLanguage: true,
     ...patch,
@@ -132,6 +134,7 @@ const BASE_VIEW: RoomViewBase = {
   sharedScreen: true,
   hostConnected: true,
   contentLanguage: "en",
+  options: DEFAULT_ROOM_OPTIONS,
 };
 
 /**

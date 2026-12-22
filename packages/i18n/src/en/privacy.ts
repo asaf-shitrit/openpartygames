@@ -12,7 +12,7 @@ export const privacy = {
     "We count games started and finished, how many players joined, how long a game ran, and roughly how much server time it used. No names, no personal information.",
   roomTextTitle: "Your name and answers stay in the room",
   roomTextBody:
-    "Player text is only shown to people in your room while you play, and it is never saved.",
+    "Only your room sees player text and drawings, and we never save them. Players can keep a picture, made on their own phone.",
   rateLimitsTitle: "Room codes and rate limits",
   rateLimitsBody:
     "When a room is created and when someone joins, we briefly count requests per IP address to stop abuse.",

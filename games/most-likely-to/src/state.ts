@@ -5,15 +5,21 @@ import type { GraceRestore, Superlative } from "@opg/sdk";
 
 // Timing constants (the UI imports these).
 export const ROUNDS_PER_GAME = 10;
+export const QUICK_ROUNDS_PER_GAME = 6;
 export const VOTE_MS = 30000;
 /** The same for every outcome, so the TV and phones anchor one fixed storyboard. */
 export const REVEAL_MS = 12000;
+/** The points beat: the reveal has said everything, so the VIP may move on. */
+export const REVEAL_LANDED_MS = 9000;
 
 export const MLT_MIN_PLAYERS = 3;
 export const MLT_MAX_PLAYERS = 8;
 export const MLT_MINUTES = 7;
+export const MLT_QUICK_MINUTES = 4;
 
 export const POINTS_PER_MATCH = 500;
+/** How many closing rounds pay double. */
+export const FINAL_ROUNDS = 2;
 /**
  * A player needs at least this many votes to be a top pick, so an all-different
  * round pays nobody.
@@ -23,6 +29,11 @@ export const MIN_VOTES_FOR_PICK = 2;
 export const mltPhaseSchema = z.enum(["vote", "reveal"]);
 
 export type MltPhase = z.infer<typeof mltPhaseSchema>;
+
+/** The phases the room may react to: the reveal. */
+export function isReactPhase(phase: MltPhase): boolean {
+  return phase === "reveal";
+}
 
 /**
  * How a round's vote landed.
@@ -74,6 +85,8 @@ export interface MltState {
   /** Set when the vote closes; null during the vote. */
   reveal: MltReveal | null;
   pointsThisRound: Record<PlayerId, number>;
+  /** What the reveal on stage multiplied its awards by. Absent on saves from before 2× rounds. */
+  pointsMultiplier?: number;
   scores: Record<PlayerId, number>;
   finished: boolean;
   /** Epoch ms of the current phase timeout; null once finished. */
@@ -94,6 +107,8 @@ export const mltHostViewSchema = z.object({
   phase: mltPhaseSchema,
   roundNumber: z.number(),
   roundCount: z.number(),
+  /** 2 while this round pays double. Absent in views from before it existed. */
+  pointsMultiplier: z.number().optional(),
   /** Completes "Who's most likely to …?", e.g. "adopt a dozen cats". */
   prompt: z.string(),
   playerIds: z.array(z.string()),
@@ -112,6 +127,8 @@ export const mltPlayerViewSchema = z.object({
   phase: mltPhaseSchema,
   roundNumber: z.number(),
   roundCount: z.number(),
+  /** 2 while this round pays double. Absent in views from before it existed. */
+  pointsMultiplier: z.number().optional(),
   prompt: z.string(),
   /** Every player in the roster, the viewer included (self-votes are allowed). */
   voteCandidates: z.array(z.string()),

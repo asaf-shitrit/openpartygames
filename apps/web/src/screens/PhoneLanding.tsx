@@ -6,35 +6,22 @@ import { ApiError, createRoom } from "../api";
 import { LANDING_GAMES, fewestPlayers } from "../games";
 import { navigate } from "../router";
 import { PhoneBrandHeader } from "./PhoneBrandHeader";
-import { Button, Icon, Marker, PhoneScreen, PRESSABLE_CLASS } from "@opg/ui";
+import { Button, Highlight, Icon, Marker, PhoneScreen, PRESSABLE_CLASS } from "@opg/ui";
 
 function Hero({ t }: { t: Dictionary["landing"] }) {
   return (
-    // The headline is split across two Markers (one highlighted) so the highlight can wrap
+    // The headline is split across two Markers (one highlighted) so the highlight can take
     // its own line; the real heading tag wraps both, so a screen reader reads them as the one
     // heading they form together rather than as two.
     <h1 style={{ margin: 0, display: "flex", flexDirection: "column", gap: 2 }}>
       <Marker size={40} style={{ lineHeight: 1.15 }}>
         {t.heroLine1}
       </Marker>
-      <div style={{ alignSelf: "flex-start", position: "relative", padding: "0 10px" }}>
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            insetInlineStart: 0,
-            insetInlineEnd: 0,
-            top: "44%",
-            height: "50%",
-            background: "var(--opg-highlight)",
-            borderRadius: 8,
-            transform: "rotate(-2deg)",
-          }}
-        />
-        <Marker size={40} style={{ position: "relative", lineHeight: 1.15 }}>
+      <Highlight style={{ alignSelf: "flex-start", padding: "0 10px" }}>
+        <Marker size={40} style={{ lineHeight: 1.15 }}>
           {t.heroPhones}
         </Marker>
-      </div>
+      </Highlight>
     </h1>
   );
 }
@@ -52,9 +39,9 @@ function JoinButton({ label }: { label: string }) {
         alignItems: "center",
         justifyContent: "center",
         gap: 12,
-        background: "var(--opg-paper)",
+        background: "var(--opg-card)",
         border: "4px solid var(--opg-ink)",
-        borderRadius: "var(--opg-radius-l)",
+        borderRadius: "var(--opg-radius-button)",
         fontSize: 21,
         fontWeight: 700,
       }}
@@ -75,8 +62,14 @@ interface StartSectionProps {
 function StartSection({ busy, error, onStart, t }: StartSectionProps) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 8 }}>
-      <Button size="lg" fullWidth disabled={busy} onClick={onStart}>
-        <Icon name="plus" size={24} color="var(--opg-paper)" />
+      <Button
+        size="xl"
+        fullWidth
+        disabled={busy}
+        onClick={onStart}
+        style={{ minHeight: 68, fontSize: 23, borderRadius: "var(--opg-radius-l)" }}
+      >
+        <Icon name="plus" size={26} color="var(--opg-paper)" />
         <span>{busy ? t.starting : t.startRoom}</span>
       </Button>
       <div
@@ -121,8 +114,8 @@ function TvHintNote({ hint }: { hint: string }) {
         alignItems: "center",
         gap: 10,
         padding: "12px 14px",
-        background: "var(--opg-paper)",
-        border: "3px solid var(--opg-ink-secondary)",
+        background: "var(--opg-card)",
+        border: "3px solid var(--opg-muted)",
         borderRadius: "var(--opg-radius-l)",
       }}
     >

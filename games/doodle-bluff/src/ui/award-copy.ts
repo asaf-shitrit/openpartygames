@@ -11,6 +11,7 @@ export function doodleBluffAwardCopy(
   const copy = t.doodleBluff.awards;
   const count = { count: award.value };
   const people = format(pickPluralByCount(award.value, copy.people), count);
+  const times = format(pickPluralByCount(award.value, copy.times), count);
   switch (award.id) {
     case "pen-of-the-people":
       return {
@@ -22,13 +23,10 @@ export function doodleBluffAwardCopy(
         title: copy.masterForger,
         detail: format(copy.masterForgerDetail, { people }),
       };
+    case "muse":
+      return { title: copy.muse, detail: format(copy.museDetail, { times }) };
     case "sharp-eye":
-      return {
-        title: copy.sharpEye,
-        detail: format(copy.sharpEyeDetail, {
-          times: format(pickPluralByCount(award.value, copy.times), count),
-        }),
-      };
+      return { title: copy.sharpEye, detail: format(copy.sharpEyeDetail, { times }) };
     case "abstract-artist":
       return {
         title: copy.abstractArtist,

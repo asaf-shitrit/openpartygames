@@ -8,7 +8,6 @@ import {
   Marker,
   PhoneScreen,
   PRESSABLE_CLASS,
-  Stamp,
 } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
@@ -98,10 +97,9 @@ function PickedArt({ id, t }: { id: AvatarId; t: Dictionary }) {
         style={{
           fontSize: 16,
           fontWeight: 700,
-          // The checkmark above already carries the marker red; on the tile's highlight
-          // background that red reads at 4.29:1 for text, under the 4.5:1 floor for body
-          // text, so the label itself uses the ink colour instead.
-          color: "var(--opg-ink)",
+          // The darker red: the brand one reads at 4.29:1 on this tile, under the 4.5:1 floor
+          // for body text, and this one at 4.88:1.
+          color: "var(--opg-marker-text)",
         }}
       >
         {t.avatarPicker.picked}
@@ -270,7 +268,6 @@ export function PhoneAvatarPicker({
   const me = view.players.find((p) => p.id === view.you) ?? null;
   const taken = buildTaken(view);
   const greeting = playerName(me, t.avatarPicker.fallbackPlayer);
-  const stamp = playerName(me, t.avatarPicker.fallbackYou);
 
   return (
     <PhoneScreen fit>
@@ -286,20 +283,6 @@ export function PhoneAvatarPicker({
           <Icon name="check" size={24} color="var(--opg-paper)" />
         </Button>
       </div>
-      <Stamp
-        size={20}
-        tilt={-4}
-        // Your own name, up to 12 letters in one word: it breaks rather than leave the phone.
-        style={{
-          alignSelf: "center",
-          maxWidth: "100%",
-          borderWidth: 3,
-          padding: "2px 12px",
-          overflowWrap: "anywhere",
-        }}
-      >
-        {stamp}
-      </Stamp>
     </PhoneScreen>
   );
 }

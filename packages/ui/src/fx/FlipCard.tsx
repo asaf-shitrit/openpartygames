@@ -27,6 +27,11 @@ export interface FlipCardProps {
   /** Hold duration before a press flips it. Default 400ms. A quick tap also flips. */
   holdMs?: number;
   label: string;
+  /** Classes for each face's paper, e.g. "opg-card-back" and "opg-lined". */
+  backClassName?: string;
+  frontClassName?: string;
+  /** Tilts the whole card, whichever face is up. */
+  tilt?: number;
   style?: CSSProperties;
 }
 
@@ -41,6 +46,9 @@ const ROOT_STYLE: CSSProperties = {
   padding: 0,
   border: "none",
   background: "transparent",
+  // A button takes the browser's own font and ink unless told otherwise.
+  font: "inherit",
+  color: "inherit",
   cursor: "pointer",
   perspective: "1200px",
 };
@@ -57,7 +65,7 @@ const FACE_STYLE: CSSProperties = {
   // screen that was the word panel's description landing on top of "Hide word" and "I'm done",
   // where it swallowed the taps meant for them.
   overflow: "hidden",
-  background: "var(--opg-card)",
+  backgroundColor: "var(--opg-card)",
   border: "4px solid var(--opg-ink)",
   borderRadius: "var(--opg-radius-l)",
 };
@@ -218,6 +226,9 @@ export function FlipCard({
   onFlip,
   holdMs = DEFAULT_HOLD_MS,
   label,
+  backClassName,
+  frontClassName,
+  tilt,
   style,
 }: FlipCardProps) {
   const reduced = useReducedMotion();
@@ -233,6 +244,7 @@ export function FlipCard({
       aria-label={label}
       style={{
         ...ROOT_STYLE,
+        transform: tilt === undefined ? undefined : `rotate(${tilt}deg)`,
         scale: hold.pressing ? "0.97" : "1",
         ...style,
       }}
@@ -242,8 +254,11 @@ export function FlipCard({
       onKeyDown={(event) => handleKeyDown(event, flipped, onFlip)}
     >
       <div ref={innerRef} style={innerStyle(flipped, reduced)}>
-        <div style={faceTransitionStyle(reduced, !showFront, true)}>{back}</div>
+        <div className={backClassName} style={faceTransitionStyle(reduced, !showFront, true)}>
+          {back}
+        </div>
         <div
+          className={frontClassName}
           style={faceTransitionStyle(reduced, showFront, false)}
           aria-hidden={!showFront}
           aria-live="polite"

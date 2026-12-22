@@ -62,6 +62,13 @@ Every screen is designed before it's built. The designs live in [`design/`](desi
 </details>
 
 <details>
+<summary><strong>Most Likely To</strong></summary>
+
+![Most Likely To on the TV and phones: vote, the reveal, a tie, and your own result](design/previews/most-likely-to.jpg)
+
+</details>
+
+<details>
 <summary><strong>Doodle Bluff</strong></summary>
 
 ![Doodle Bluff on phones and the TV: draw, write a title, vote, reveal and the gallery](design/previews/doodle-bluff.jpg)

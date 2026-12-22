@@ -100,6 +100,19 @@ describe("PhoneReveal, TV mode", () => {
     expect(screen.getByText("They found you!")).toBeTruthy();
   });
 
+  it("tells the author, and only the author, that the artist picked their title", () => {
+    vi.useFakeTimers();
+    const mine = { optionId: "o2", text: "a duck on a unicycle", authorId: "maya", fooledIds: [], points: 0, picked: true };
+    const lost = { myVote: "o3", myPoints: 0 };
+    setup(playerView({ ...lost, reveal: { ...REVEAL, titles: [mine] } }), null, 9000);
+    expect(screen.getByText("Not this time")).toBeTruthy();
+    expect(screen.getByText("Artist's Pick")).toBeTruthy();
+    expect(screen.getByText("Your title got the artist's stamp.")).toBeTruthy();
+    cleanup();
+    setup(playerView({ ...lost, reveal: { ...REVEAL, titles: [{ ...mine, authorId: "dov" }] } }), null, 9000);
+    expect(screen.queryByText("Artist's Pick")).toBeNull();
+  });
+
   it("still renders before the reveal has arrived on this device", () => {
     vi.useFakeTimers();
     setup(playerView({ reveal: null, myVote: null, myPoints: null }), null, 0);

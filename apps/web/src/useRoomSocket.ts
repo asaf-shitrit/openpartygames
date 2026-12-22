@@ -1,17 +1,20 @@
 // WebSocket room connection: hello/join, reconnect backoff, ping, latest view.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { ERROR_CODES } from "@opg/protocol";
+import { ERROR_CODES, REACTIONS } from "@opg/protocol";
 import type {
   ClientMessage,
   ErrorCode,
   PlayerId,
+  ReactionId,
   RoomView,
   ServerMessage,
 } from "@opg/protocol";
 import { clockOffsetFrom, createServerClock, nextClockSamples } from "@opg/ui";
 import type { ServerClock } from "@opg/ui";
 import { ApiError, getRoomInfo } from "./api";
+import { useLiveReactions } from "./useLiveReactions";
+import type { LiveReaction } from "./useLiveReactions";
 
 export type RoomSocketStatus =
   | "connecting"
@@ -44,6 +47,8 @@ export interface RoomSocket {
   playerId: PlayerId | null;
   /** Server-corrected clock; its offset is sampled as each state frame arrives. */
   clock: ServerClock;
+  /** Reactions on the stage right now. Always empty on a phone in a shared-screen room. */
+  reactions: readonly LiveReaction[];
   send: (message: ClientMessage) => void;
   join: (name: string) => void;
   clearError: () => void;
@@ -99,6 +104,11 @@ const serverMessageSchema = z.union([
     code: z.enum(ERROR_CODES),
     message: z.string(),
   }),
+  z.object({
+    t: z.literal("reaction"),
+    playerId: z.string(),
+    reaction: z.enum(REACTIONS),
+  }),
   z.object({ t: z.literal("kicked") }),
 ]);
 
@@ -147,6 +157,7 @@ export interface ConnectionEvents {
   onKicked: () => void;
   onGone: () => void;
   onPlayer: (playerId: PlayerId) => void;
+  onReaction: (playerId: PlayerId, reaction: ReactionId) => void;
 }
 
 /** Resolves false only when the server says the room does not exist. */
@@ -254,6 +265,8 @@ function flushPending(state: ConnectionState): void {
 function sendMessage(state: ConnectionState, message: ClientMessage): void {
   const data = JSON.stringify(message);
   if (sendRaw(state, data)) return;
+  // A laugh that lands seconds late is about something else by then, so it is not kept.
+  if (message.t === "react") return;
   bufferMessage(state, message, data);
 }
 
@@ -286,23 +299,29 @@ function handleError(state: ConnectionState, error: RoomSocketError): void {
   else state.events.onError(error);
 }
 
+function handleWelcome(state: ConnectionState, welcome: Extract<ServerMessage, { t: "welcome" }>): void {
+  state.events.onError(null);
+  if (welcome.role !== "player") return;
+  state.token = welcome.token;
+  writePlayerToken(state.code, welcome.token);
+  state.events.onPlayer(welcome.playerId);
+}
+
 function handleMessage(state: ConnectionState, raw: ClientFrame): void {
   const message = parseServerMessage(raw);
   if (!message) return;
   switch (message.t) {
     case "welcome":
-      state.events.onError(null);
-      if (message.role === "player") {
-        state.token = message.token;
-        writePlayerToken(state.code, message.token);
-        state.events.onPlayer(message.playerId);
-      }
+      handleWelcome(state, message);
       break;
     case "state":
       state.events.onView(message.view);
       break;
     case "error":
       handleError(state, { code: message.code, message: message.message });
+      break;
+    case "reaction":
+      state.events.onReaction(message.playerId, message.reaction);
       break;
     case "kicked":
       state.kicked = true;
@@ -484,6 +503,7 @@ export function useRoomSocket({
   const connectionRef = useRef<RoomConnection | null>(null);
   const [sampler] = useState(createClockSampler);
   const clock = sampler.clock;
+  const { reactions, add: addReaction } = useLiveReactions();
 
   const clearError = useCallback(() => setLastError(null), []);
   const send = useCallback((message: ClientMessage) => {
@@ -513,6 +533,7 @@ export function useRoomSocket({
         onKicked: () => setKicked(true),
         onGone: () => setGone(true),
         onPlayer: setPlayerId,
+        onReaction: addReaction,
       },
     });
     connectionRef.current = connection;
@@ -520,7 +541,7 @@ export function useRoomSocket({
       connectionRef.current = null;
       connection.stop();
     };
-  }, [code, role, hostToken, name, enabled, sampler]);
+  }, [code, role, hostToken, name, enabled, sampler, addReaction]);
 
   return {
     status: enabled ? status : "closed",
@@ -530,6 +551,7 @@ export function useRoomSocket({
     gone,
     playerId,
     clock,
+    reactions,
     send,
     join,
     clearError,

@@ -34,8 +34,9 @@ import {
   ronPlayerViewSchema,
 } from "@opg/game-real-or-nah/views";
 import type { Award, AvatarId } from "@opg/protocol";
-import type { GameUi, IconName } from "@opg/ui";
-import { lazy, Suspense, type ComponentProps } from "react";
+import { Icon } from "@opg/ui";
+import type { GameUi, IconName, WatchProps } from "@opg/ui";
+import { lazy, Suspense, type ComponentProps, type ComponentType } from "react";
 import type { z, ZodType } from "zod";
 import { LOADING_ATTRIBUTE } from "./loading";
 
@@ -47,6 +48,8 @@ export interface LandingGame {
   maxPlayers: number;
   minutes: number;
   icon: IconName;
+  /** The icon's colour, from the avatar palette: two games share the pencil and differ by it. */
+  iconFill: string;
   avatar: AvatarId;
 }
 
@@ -67,8 +70,9 @@ export const LANDING_GAMES: LandingGame[] = [
     blurb: "One of you has a decoy word. Talk it out, vote them out.",
     minPlayers: 3,
     maxPlayers: 8,
-    minutes: 15,
+    minutes: 20,
     icon: "mask",
+    iconFill: "#CDB8FF",
     avatar: "drop",
   },
   {
@@ -80,6 +84,7 @@ export const LANDING_GAMES: LandingGame[] = [
     maxPlayers: 8,
     minutes: 12,
     icon: "cards",
+    iconFill: "#FFE45C",
     avatar: "toast",
   },
   {
@@ -90,6 +95,7 @@ export const LANDING_GAMES: LandingGame[] = [
     maxPlayers: 8,
     minutes: 7,
     icon: "point",
+    iconFill: "#FFBE7A",
     avatar: "cat",
   },
   {
@@ -100,6 +106,7 @@ export const LANDING_GAMES: LandingGame[] = [
     maxPlayers: 8,
     minutes: 15,
     icon: "pencil",
+    iconFill: "#A3CCFF",
     avatar: "ghost",
   },
   {
@@ -110,6 +117,7 @@ export const LANDING_GAMES: LandingGame[] = [
     maxPlayers: 8,
     minutes: 13,
     icon: "pencil",
+    iconFill: "#FFA8A8",
     avatar: "star",
   },
 ];
@@ -119,14 +127,31 @@ export function gameIconFor(id: string): IconName {
   return LANDING_GAMES.find((game) => game.id === id)?.icon ?? "cards";
 }
 
+/** In a two-column list of three or more games, an odd one out at the end takes the whole row. */
+export function takesWholeRow(index: number, count: number): boolean {
+  return count > 2 && count % 2 === 1 && index === count - 1;
+}
+
+/** A game's own icon, coloured in; an unknown game gets the plain cards. */
+export function GameIcon({ id, size }: { id: string; size: number }) {
+  const fill = LANDING_GAMES.find((game) => game.id === id)?.iconFill;
+  return <Icon name={gameIconFor(id)} size={size} color="var(--opg-ink)" fill={fill} />;
+}
+
 type AnyGameUi = GameUi<unknown, unknown, z.core.util.JSONType>;
 type HostProps = ComponentProps<AnyGameUi["Host"]>;
 type PhoneProps = ComponentProps<AnyGameUi["Phone"]>;
+type AnyWatchProps = WatchProps<unknown>;
+
+/** What a game with no `Watch` shows someone waiting: nothing beyond the waiting screen. */
+function NothingToWatch() {
+  return null;
+}
 
 /** The heavy half of a game's UI: the components, loaded on demand. */
 type GameScreens<HostView, PlayerView, Action> = Pick<
   GameUi<HostView, PlayerView, Action>,
-  "Host" | "Phone"
+  "Host" | "Phone" | "Watch"
 >;
 
 export interface GameEntry<HostView, PlayerView, Action extends z.core.util.JSONType> {
@@ -190,6 +215,22 @@ export function registerGame<
   const load = once(entry.loadScreens);
   const LazyHost = lazy(async () => ({ default: (await load()).Host }));
   const LazyPhone = lazy(async () => ({ default: (await load()).Phone }));
+  const LazyWatch = lazy<ComponentType<WatchProps<HostView>>>(async () => ({ default: (await load()).Watch ?? NothingToWatch }));
+  function RegisteredWatch(props: AnyWatchProps) {
+    const parsed = hostViewSchema.safeParse(props.view);
+    if (!parsed.success) return <ViewMismatch />;
+    return (
+      <Suspense fallback={<GameLoading />}>
+        <LazyWatch
+          view={parsed.data}
+          room={props.room}
+          deadline={props.deadline}
+          timerStartedAt={props.timerStartedAt}
+          clock={props.clock}
+        />
+      </Suspense>
+    );
+  }
   function RegisteredHost(props: HostProps) {
     const parsed = hostViewSchema.safeParse(props.view);
     if (!parsed.success) return <ViewMismatch />;
@@ -233,6 +274,7 @@ export function registerGame<
     ui: {
       Host: RegisteredHost,
       Phone: RegisteredPhone,
+      Watch: RegisteredWatch,
       awardCopy: entry.awardCopy,
     },
     preload: () => load().then(() => undefined),

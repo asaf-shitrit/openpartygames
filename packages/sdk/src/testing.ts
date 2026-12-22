@@ -6,6 +6,7 @@ import type {
   ActiveGameView,
   GameResultSummary,
   PlayerId,
+  RoomOptions,
   ServerMessage,
 } from "@opg/protocol";
 import type { z } from "zod";
@@ -177,6 +178,7 @@ function openBotSession(options: PlaythroughOptions): BotSession {
   if (vipId === undefined) throw new Error("no bot joined the room");
   const vip: Caller = { kind: "player", playerId: vipId };
   room.handle(vip, { t: "pick-game", gameId: options.game.id }, 0);
+  room.handle(vip, { t: "set-room-options", ...options.options }, 0);
   const startRes = room.handle(vip, { t: "start-game" }, 0);
   if (!startRes.effects.some((e) => e.type === "load-content")) {
     throw new Error(
@@ -457,6 +459,51 @@ export function viewsOfPlaythrough(options: PlaythroughOptions): string[] {
   const { finished } = runBotPlaythrough({ ...options, game: recording, sharedScreen: false });
   if (!finished) throw new Error(`${game.id} did not finish, so its last views were never built`);
   return views;
+}
+
+// ---------- Phase timers ----------
+
+export interface PhaseLength {
+  phase: string;
+  /** How long the phase's timer gives, or null when it has none. */
+  ms: number | null;
+  /** When its main beat has landed (`GameDefinition.nextAfterMs`). */
+  nextMs: number | null;
+}
+
+export interface PhaseLengthsOptions<State extends { phase: string }, Action extends z.core.util.JSONType, HostView, PlayerView, C extends GameContent> {
+  game: GameDefinition<State, Action, HostView, PlayerView, C>;
+  content: C;
+  players: number;
+  seed: number;
+  options?: Partial<RoomOptions>;
+}
+
+/** Every phase a bot playthrough enters, in order, with the timer it was given on the way in. */
+export function phaseLengths<State extends { phase: string }, Action extends z.core.util.JSONType, HostView, PlayerView, C extends GameContent>(
+  options: PhaseLengthsOptions<State, Action, HostView, PlayerView, C>,
+): PhaseLength[] {
+  const { game } = options;
+  const phases: PhaseLength[] = [];
+  const note = (state: State, now: number): State => {
+    if (game.isOver(state) || phases.at(-1)?.phase === state.phase) return state;
+    const deadline = game.nextDeadline(state);
+    phases.push({
+      phase: state.phase,
+      ms: deadline === null ? null : deadline - now,
+      nextMs: game.nextAfterMs?.(state) ?? null,
+    });
+    return state;
+  };
+  const recording: typeof game = {
+    ...game,
+    setup: (ctx) => note(game.setup(ctx), ctx.now),
+    onAction: (state, playerId, action, ctx) => note(game.onAction(state, playerId, action, ctx), ctx.now),
+    onDeadline: (state, ctx) => note(game.onDeadline(state, ctx), ctx.now),
+  };
+  const { finished } = runBotPlaythrough({ ...options, game: recording, maxSteps: 6000 });
+  if (!finished) throw new Error(`${game.id} did not finish, so its last phases were never reached`);
+  return phases;
 }
 
 // ---------- Advertised length ----------

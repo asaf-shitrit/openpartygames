@@ -1,6 +1,8 @@
 // Fixed 1920x1080 TV stage and the phone column.
-import type { CSSProperties, ReactNode } from "react";
-import { useLayoutEffect, useState } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FinalRoundContext, useFinalRoundStart } from "./final-round";
+import { useBuzz } from "./haptics";
 import { RoomCodeContext } from "./room-code";
 
 export interface StageProps {
@@ -67,12 +69,52 @@ export interface PhoneScreenProps {
    * the rejoin path is on screen at every moment. Omit on a shared screen.
    */
   roomCode?: string;
+  /**
+   * Doubled rounds left, this one included; null in a normal round. Every PhoneStrip inside then
+   * shows the "2× Final Round!" badge, and the phone buzzes as the round starts. Omit it on a
+   * screen that has no rounds.
+   */
+  finalRoundsLeft?: number | null;
 }
 
-/** Max-width 480px phone column on the paper grid. */
-export function PhoneScreen({ children, style, fit = false, roomCode }: PhoneScreenProps) {
+interface FinalRoundBuzzProps {
+  roundsLeft: number | null;
+  badgeRef: RefObject<HTMLDivElement | null>;
+}
+
+/** The buzz, with its pulse on the badge, as a doubled round starts. Draws nothing. */
+function FinalRoundBuzz({ roundsLeft, badgeRef }: FinalRoundBuzzProps) {
+  const buzz = useBuzz();
+  useFinalRoundStart(roundsLeft, () => buzz("award", badgeRef.current));
+  return null;
+}
+
+/** What every PhoneStrip on the screen reads: the room code and the final round. */
+function PhoneScreenContext({
+  roomCode,
+  finalRoundsLeft,
+  children,
+}: Pick<PhoneScreenProps, "roomCode" | "finalRoundsLeft" | "children">) {
+  const badgeRef = useRef<HTMLDivElement>(null);
+  const roundsLeft = finalRoundsLeft ?? null;
+  const finalRound = useMemo(() => (roundsLeft === null ? null : { roundsLeft, badgeRef }), [roundsLeft]);
   return (
     <RoomCodeContext.Provider value={roomCode}>
+      <FinalRoundContext.Provider value={finalRound}>
+        {finalRoundsLeft === undefined ? null : <FinalRoundBuzz roundsLeft={finalRoundsLeft} badgeRef={badgeRef} />}
+        {children}
+      </FinalRoundContext.Provider>
+    </RoomCodeContext.Provider>
+  );
+}
+
+/** The viewport, less the bars pinned above and below the column. */
+const SCREEN_HEIGHT = "calc(100dvh - var(--opg-banner-h, 0px) - var(--opg-reactions-h, 0px) - var(--opg-next-bar-h, 0px))";
+
+/** Max-width 480px phone column on the paper grid. */
+export function PhoneScreen({ children, style, fit = false, roomCode, finalRoundsLeft }: PhoneScreenProps) {
+  return (
+    <PhoneScreenContext roomCode={roomCode} finalRoundsLeft={finalRoundsLeft}>
       <main
         className="opg-root opg-grid-phone"
         style={{
@@ -80,8 +122,9 @@ export function PhoneScreen({ children, style, fit = false, roomCode }: PhoneScr
           // here; the screen starts below it and gives that much of its own height up, so a
           // `fit` screen's flexible middle absorbs the banner instead of the page growing past
           // the viewport and pushing the bottom action below the fold.
-          minHeight: "calc(100dvh - var(--opg-banner-h, 0px))",
-          height: fit ? "calc(100dvh - var(--opg-banner-h, 0px))" : undefined,
+          // The reaction bar (reactions.tsx) and the VIP's "Next" bar do the same at the bottom.
+          minHeight: SCREEN_HEIGHT,
+          height: fit ? SCREEN_HEIGHT : undefined,
           // A clamped screen works by having a flexible middle that gives up space. At 200% text
           // there comes a point where the middle has nothing left to give, and then the choice is
           // between an action pushed off the bottom edge and a column that scrolls. Scrolling
@@ -101,6 +144,6 @@ export function PhoneScreen({ children, style, fit = false, roomCode }: PhoneScr
       >
         {children}
       </main>
-    </RoomCodeContext.Provider>
+    </PhoneScreenContext>
   );
 }
