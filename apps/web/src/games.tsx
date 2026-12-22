@@ -67,7 +67,7 @@ export const LANDING_GAMES: LandingGame[] = [
     blurb: "One of you has a decoy word. Talk it out, vote them out.",
     minPlayers: 3,
     maxPlayers: 8,
-    minutes: 15,
+    minutes: 20,
     icon: "mask",
     avatar: "drop",
   },

@@ -75,7 +75,8 @@ For the two games that opt in:
 | Most Likely To | vote | prompt, who has voted | your ballot |
 | | reveal | tally, outcome, standings | your result line |
 | Imposter | word-check | **nothing** (see §4) | your face-down card |
-| | clues | the clue order, whose turn, who has spoken | "I'm done" on your turn |
+| | clues | the clue order, whose turn, who has spoken, which lap | "I'm done" on your turn |
+| | discuss | who is at the table | your covered word; the VIP's "Open vote" |
 | | vote | who has voted (never whom) | your ballot |
 | | reveal | tally marks, verdict, 12s | your personal line |
 | | last-chance | blank tiles from `guessLength`, timer | imposter: keyboard. crew: nothing |

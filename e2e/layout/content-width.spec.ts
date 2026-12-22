@@ -71,7 +71,9 @@ interface GameContent {
   visibleTexts: (item: PackItem) => Array<string | undefined>;
 }
 
-// Every field here renders as plain body copy (Atkinson Hyperlegible) EXCEPT imposter's
+// Every field here renders as plain body copy (Atkinson Hyperlegible) EXCEPT two. Most Likely
+// To's prompt is a card title in Permanent Marker (PromptTitle in
+// games/most-likely-to/src/ui/common.tsx) on every screen but the TV reveal. And imposter's
 // crew/decoy: those are the secret word, shown through WordCardFront in the Permanent Marker
 // face via fitTextSize (games/imposter/src/ui/Phone.tsx), so they are measured in that face.
 const GAMES: GameContent[] = [
@@ -97,7 +99,7 @@ const GAMES: GameContent[] = [
   {
     id: "most-likely-to",
     stress: mostLikelyToStress,
-    face: "body",
+    face: "marker",
     metric: "value",
     visibleTexts: (item) => [item.prompt],
   },

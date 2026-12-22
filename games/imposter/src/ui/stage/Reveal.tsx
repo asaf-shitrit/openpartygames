@@ -208,7 +208,7 @@ const FOCUS_ROW: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: 8,
-  background: "var(--opg-highlight)",
+  background: "var(--opg-highlight-soft)",
   border: "4px solid var(--opg-ink)",
   borderRadius: "26px 8px 24px 10px / 10px 24px 8px 26px",
   transform: "rotate(-0.6deg)",
@@ -246,6 +246,15 @@ function VoterAvatars({
     </div>
   );
 }
+
+/** On white, like a stamp on paper: that also gives the red its contrast on the yellow row. */
+const BADGE_STAMP: CSSProperties = {
+  maxWidth: "100%",
+  whiteSpace: "normal",
+  overflowWrap: "anywhere",
+  textAlign: "center",
+  background: "var(--opg-card)",
+};
 
 interface FocusRowProps {
   id: PlayerId;
@@ -285,37 +294,36 @@ function FocusRow({ id, shown, total, voters, badge, suspenseStartedAt, clock, p
           <div style={{ fontSize: 18, fontWeight: 700 }}>{voteLabel(t, shown)}</div>
         </div>
       </div>
-      <VoterAvatars voters={voters} shown={shown} players={players} />
-      {badge === null ? null : (
-        // `tilt={0}`: `Stamp`'s default -6deg tilt widens its rotated bounding box past the
-        // un-rotated one -- but even un-rotated, "Imposter!" at 200% text is simply wider than
-        // this focus row. `alignSelf: "stretch"` (instead of "flex-end") gives the stamp's
-        // own containing block the row's real width, so `maxWidth: "100%"` below has something
-        // to shrink against and the text wraps onto a second line instead of spilling past the
-        // row's left edge (the row is right-to-left safe already: `justifyContent: "flex-end"`
-        // keeps the stamp pinned to the name-and-tally side in both directions).
-        <div
-          style={{ alignSelf: "stretch", display: "flex", justifyContent: "flex-end" }}
-          data-testid="stage-reveal-badge"
-        >
-          <SlamStamp
-            live={badge.live}
-            shake={badge.shake}
-            size={24}
-            tilt={0}
-            // `--opg-marker` is 3.69:1 against this row's highlight background -- below the
-            // 4.5:1 body-text floor. `--opg-marker-text` is the same ink family sized for body
-            // text, but even that only clears 4.20:1 against this particular yellow, still short
-            // of 4.5. `size={24}` crosses into WCAG's large-text bracket (24px, regular weight),
-            // whose floor is 3:1 -- comfortably cleared by either color, so 24px is the one
-            // change that actually closes the gap.
-            color="var(--opg-marker-text)"
-            style={{ maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "center" }}
+      {/* The voters and the stamp share a line, and part onto two when the text is too big for
+          one: the stamp may then use the whole row, and wraps inside it. */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "10px 12px",
+        }}
+      >
+        <VoterAvatars voters={voters} shown={shown} players={players} />
+        {badge === null ? null : (
+          <div
+            style={{ maxWidth: "100%", marginInlineStart: "auto", display: "flex" }}
+            data-testid="stage-reveal-badge"
           >
-            {badge.text}
-          </SlamStamp>
-        </div>
-      )}
+            <SlamStamp
+              live={badge.live}
+              shake={badge.shake}
+              size={20}
+              tilt={-4}
+              color="var(--opg-marker-text)"
+              style={BADGE_STAMP}
+            >
+              {badge.text}
+            </SlamStamp>
+          </div>
+        )}
+      </div>
       {suspenseStartedAt === null ? null : (
         <div style={{ alignSelf: "center" }}>
           <Suspense
@@ -385,11 +393,11 @@ function DecoyFooter({
   const imposter = nameOf(players, view.imposterId, t.common.someone);
   return (
     <div style={DECOY_ROW} data-testid="stage-reveal-decoy">
-      <div style={{ fontSize: 16, fontWeight: 700 }}>
+      <div style={{ minWidth: 0, fontSize: 16, fontWeight: 700, overflowWrap: "anywhere" }}>
         {format(t.imposter.reveal.decoyWas, { name: imposter })}
       </div>
       <Highlight style={{ padding: "0 8px" }}>
-        <Marker size={22}>{view.decoyWord ?? "—"}</Marker>
+        <Marker size={22} style={{ overflowWrap: "anywhere" }}>{view.decoyWord ?? "—"}</Marker>
       </Highlight>
     </div>
   );

@@ -108,6 +108,8 @@ export interface RonState {
  /** Set when the vote closes; null before then. */
  reveal: RonReveal | null;
  pointsThisFact: Record<PlayerId, number>;
+ /** What the reveal on stage multiplied its awards by. Absent on saves from before 2× rounds. */
+ pointsMultiplier?: number;
  scores: Record<PlayerId, number>;
  finished: boolean;
  /** Epoch ms of the current phase timeout; null once finished. */
@@ -162,6 +164,8 @@ export const ronHostViewSchema = z.object({
  phase: ronPhaseSchema,
  factNumber: z.number(),
  factCount: z.number(),
+ /** 2 while this fact pays double. Absent in views from before it existed. */
+ pointsMultiplier: z.number().optional(),
  prompt: z.string(),
  playerIds: z.array(z.string()),
  submittedIds: z.array(z.string()),
@@ -181,6 +185,8 @@ export const ronPlayerViewSchema = z.object({
  phase: ronPhaseSchema,
  factNumber: z.number(),
  factCount: z.number(),
+ /** 2 while this fact pays double. Absent in views from before it existed. */
+ pointsMultiplier: z.number().optional(),
  prompt: z.string(),
  /** The player's own accepted lie for this fact, or null. */
  myLie: z.string().nullable(),

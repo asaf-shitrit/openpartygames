@@ -3,6 +3,8 @@ export { Stage, PhoneScreen } from "./layout";
 export { SR_ONLY } from "./sr-only";
 export type { StageProps, PhoneScreenProps } from "./layout";
 export { phoneRoomCode } from "./room-code";
+export { FinalRoundBadge } from "./final-round";
+export type { FinalRoundBadgeProps } from "./final-round";
 export { PINNED_BAR_STYLE, usePinnedBarScrollPadding } from "./pinned-bar";
 
 export {
@@ -166,7 +168,7 @@ export {
 export { useFullscreen, useScreenWakeLock } from "./screen";
 export type { FullscreenControl } from "./screen";
 
-export type { ServerClock, GameUi, PreviewMoment, WatchProps } from "./game-ui";
+export type { ServerClock, GameUi, PreviewMoment, PreviewStep, WatchProps } from "./game-ui";
 
 export { doodleInkNames, DOODLE_INKS } from "./doodle/inks";
 export {

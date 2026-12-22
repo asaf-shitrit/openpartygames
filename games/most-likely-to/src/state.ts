@@ -14,6 +14,8 @@ export const MLT_MAX_PLAYERS = 8;
 export const MLT_MINUTES = 7;
 
 export const POINTS_PER_MATCH = 500;
+/** How many closing rounds pay double. */
+export const FINAL_ROUNDS = 2;
 /**
  * A player needs at least this many votes to be a top pick, so an all-different
  * round pays nobody.
@@ -79,6 +81,8 @@ export interface MltState {
   /** Set when the vote closes; null during the vote. */
   reveal: MltReveal | null;
   pointsThisRound: Record<PlayerId, number>;
+  /** What the reveal on stage multiplied its awards by. Absent on saves from before 2× rounds. */
+  pointsMultiplier?: number;
   scores: Record<PlayerId, number>;
   finished: boolean;
   /** Epoch ms of the current phase timeout; null once finished. */
@@ -99,6 +103,8 @@ export const mltHostViewSchema = z.object({
   phase: mltPhaseSchema,
   roundNumber: z.number(),
   roundCount: z.number(),
+  /** 2 while this round pays double. Absent in views from before it existed. */
+  pointsMultiplier: z.number().optional(),
   /** Completes "Who's most likely to …?", e.g. "adopt a dozen cats". */
   prompt: z.string(),
   playerIds: z.array(z.string()),
@@ -117,6 +123,8 @@ export const mltPlayerViewSchema = z.object({
   phase: mltPhaseSchema,
   roundNumber: z.number(),
   roundCount: z.number(),
+  /** 2 while this round pays double. Absent in views from before it existed. */
+  pointsMultiplier: z.number().optional(),
   prompt: z.string(),
   /** Every player in the roster, the viewer included (self-votes are allowed). */
   voteCandidates: z.array(z.string()),

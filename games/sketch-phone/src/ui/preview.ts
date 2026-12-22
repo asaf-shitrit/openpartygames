@@ -21,7 +21,9 @@ import {
   type SketchPlayerView,
   type SketchState,
 } from "../state";
+import type { PreviewStep } from "@opg/ui";
 import { SQUIGGLE_DOODLE } from "./PhoneDraw";
+import { CAT_ON_SKATEBOARD, FLYING_WAFFLE, PIG_ON_PANCAKE } from "./sample-doodles";
 
 const SERVER_NOW = 1735689600000;
 const MAYA = "maya";
@@ -72,25 +74,17 @@ const CONTENT: DrawingPromptContent = {
   ],
 };
 
-const DRAWING: Doodle = {
-  v: 1,
-  s: [
-    { c: 0, d: 220, g: 0, p: [180, 620, 140, -60, 160, 40, -150, 30, 180, 60, 150, -50] },
-    { c: 0, d: 180, g: 90, p: [520, 560, -40, -120, 80, 0, 80, 40, 60, -20] },
-    { c: 0, d: 140, g: 40, p: [700, 640, 120, -180, -40, 160, 200, 10] },
-  ],
-};
-
-const WORDS = [
+/**
+ * What each step of every sample chain holds, so a drawing on screen is a drawing of the words
+ * before it. These are the design's own phrases and doodles.
+ */
+const SAMPLE_WORDS = [
+  "a cat riding a skateboard",
   "a pig surfing on a pancake",
   "sunrise over a flying waffle",
   "breakfast is attacking the town",
-  STRESS_TEXT,
-  "a duck with a briefcase",
-  "the moon on a skateboard",
-  "a cat in a tiny hat",
-  "a very tall sandwich",
 ];
+const SAMPLE_DOODLES = [CAT_ON_SKATEBOARD, PIG_ON_PANCAKE, FLYING_WAFFLE];
 
 function ctx(): GameContext<DrawingPromptContent> {
   return {
@@ -102,11 +96,18 @@ function ctx(): GameContext<DrawingPromptContent> {
   };
 }
 
-function fill(link: ChainLink, index: number): ChainLink {
-  if (link.kind === "drawing") {
-    return { ...link, done: true, doodle: index % 2 === 0 ? DRAWING : SQUIGGLE_DOODLE };
-  }
-  return { ...link, done: true, text: WORDS[index % WORDS.length] ?? WORDS[0] ?? "" };
+function fill(link: ChainLink): ChainLink {
+  const pair = Math.floor(link.step / 2);
+  if (link.kind === "drawing") return { ...link, done: true, doodle: SAMPLE_DOODLES[pair] ?? SQUIGGLE_DOODLE };
+  return { ...link, done: true, text: SAMPLE_WORDS[pair] ?? STRESS_TEXT };
+}
+
+/** The same round with the longest words the packs ship in every words link. */
+function stressed(state: SketchState): SketchState {
+  const links = Object.fromEntries(
+    Object.entries(state.links).map(([id, link]) => [id, link.text === "" ? link : { ...link, text: STRESS_TEXT }]),
+  );
+  return { ...state, links };
 }
 
 /** How long the fixture says each phase lasts, mirroring the game's own constants. */
@@ -133,11 +134,7 @@ function durationOf(phase: SketchState["phase"]): number {
 function stateAt(phase: SketchState["phase"], upto: number): SketchState {
   const base = setup(ctx());
   const links: Record<string, ChainLink> = {};
-  let index = 0;
-  for (const [id, link] of Object.entries(base.links)) {
-    links[id] = link.step < upto ? fill(link, index) : link;
-    index += 1;
-  }
+  for (const [id, link] of Object.entries(base.links)) links[id] = link.step < upto ? fill(link) : link;
   const deadline = SERVER_NOW + durationOf(phase);
   return {
     ...base,
@@ -200,7 +197,7 @@ function sentAfter(state: SketchState, step: number, authors: readonly PlayerId[
   const links = Object.fromEntries(
     Object.entries(state.links).map(([id, link]) => [
       id,
-      link.step === step && authors.includes(link.authorId) ? fill(link, step) : link,
+      link.step === step && authors.includes(link.authorId) ? fill(link) : link,
     ]),
   );
   return { ...state, links };
@@ -217,6 +214,30 @@ const NO_LINK = {
   ...DRAW,
   links: Object.fromEntries(Object.entries(DRAW.links).filter(([, link]) => !(link.authorId === SAM && link.step === 1))),
 };
+
+/** Everyone but `working` has handed in their link for the round `state` is in. */
+function allSentBut(state: SketchState, working: readonly PlayerId[]): SketchState {
+  return sentAfter(state, state.round, ALL_IDS.filter((id) => !working.includes(id)));
+}
+
+/** The design's own moments, each part-way through its phase. */
+const WRITE_HALFWAY = allSentBut(WRITE, [DOV, NOA, CHRISTABELLE]);
+const DRAW_FOURTH = stateAt("draw", 3);
+const DRAW_HALFWAY = allSentBut(DRAW_FOURTH, [PRIYA, CHRISTABELLE, WILHELMINA]);
+const DRAW_STILL_ON = allSentBut(DRAW_FOURTH, [SAM, CHRISTABELLE, WILHELMINA]);
+const DESCRIBE_FIFTH = stateAt("describe", 4);
+
+/** Only `voters` have voted, each for the first link that isn't theirs. */
+function voting(state: SketchState, voters: readonly PlayerId[]): SketchState {
+  return voters.reduce(votedBy, { ...state, voters: {}, votes: {} });
+}
+const VOTE_HALFWAY = voting(VOTE, [MAYA, DOV, PRIYA, LEO, WILHELMINA]);
+
+/** A vote that words won, so the favourite is a phrase rather than a drawing. */
+const WORDS_FAVOURITE = stressed({
+  ...stateAt("favourite", FULL_CHAIN),
+  voters: { c2s2: [MAYA, DOV, SAM, LEO, CHRISTABELLE, WILHELMINA], c2s1: [PRIYA], c2s4: [NOA] },
+});
 
 interface RoomTiming {
   deadline: number | null;
@@ -263,6 +284,15 @@ function phoneRoom(state: SketchState, you: PlayerId, noTv = false) {
   return { view, room };
 }
 
+/**
+ * The clock at 0:00 on a link nobody handed in. A phone finds the drawing in its own copy of the
+ * page, which the gallery has none of, so the fixture says what is on it.
+ */
+function ranOut(state: SketchState, you: PlayerId, myDoodle: Doodle | null) {
+  const { view, room } = phoneRoom({ ...state, deadline: SERVER_NOW }, you);
+  return { room, view: { ...view, myDoodle } };
+}
+
 export interface SketchHostPreview {
   label: string;
   surface: "host";
@@ -275,6 +305,8 @@ export interface SketchPlayerPreview {
   surface: "phone";
   room: PlayerRoomView;
   view: SketchPlayerView;
+  /** Taps and typing the gallery plays first, for a state that lives in the phone alone. */
+  steps?: readonly PreviewStep[];
 }
 
 export type SketchPhonePreview = SketchHostPreview | SketchPlayerPreview;
@@ -292,6 +324,8 @@ function phonePreview(label: string, state: SketchState, you: PlayerId, noTv = f
 /** The presenter of the replay at `revealed` links: the chain's owner. */
 const PRESENTER = buildHostView(REPLAY).ownerId ?? PRIYA;
 const WATCHER = PLAYERS.map((each) => each.id).find((id) => id !== PRESENTER) ?? SAM;
+
+const PICK_LEO: readonly PreviewStep[] = [{ press: "button", text: "Leo" }];
 
 export const sketchPhonePreviews: SketchPhonePreview[] = [
   hostPreview("Host: write", WRITE),
@@ -323,6 +357,37 @@ export const sketchPhonePreviews: SketchPhonePreview[] = [
   phonePreview("Phone (no-TV): Sam watching", REPLAY, WATCHER, true),
   phonePreview("Phone (no-TV): Sam voting", VOTE, SAM, true),
   phonePreview("Phone (no-TV): Priya favourite", FAVOURITE, PRIYA, true),
+  // The moments the artboards draw, then the longest words at every size of screen.
+  hostPreview("Host: write, five done", WRITE_HALFWAY),
+  hostPreview("Host: round 4, five done", DRAW_HALFWAY),
+  hostPreview("Host: vote, five voted", VOTE_HALFWAY),
+  hostPreview("Host: replay, longest words", stressed(REPLAY)),
+  hostPreview("Host: vote, longest words", stressed(VOTE)),
+  hostPreview("Host: favourite, longest words", WORDS_FAVOURITE),
+  phonePreview("Phone: Sam drawing round 4", DRAW_STILL_ON, SAM),
+  phonePreview("Phone: Maya sent round 4", DRAW_HALFWAY, MAYA),
+  { label: "Phone: Maya ran out of time drawing", surface: "phone", ...ranOut(DRAW_FOURTH, MAYA, PIG_ON_PANCAKE) },
+  { label: "Phone: Noa ran out of time on the last words", surface: "phone", ...ranOut(DESCRIBE_LAST, NOA, null) },
+  phonePreview("Phone: Sam drawing the longest words", stressed(DRAW), SAM),
+  phonePreview("Phone: Sam voting, longest words", stressed(VOTE), SAM),
+  phonePreview("Phone (no-TV): Sam drawing round 4", DRAW_STILL_ON, SAM, true),
+  phonePreview("Phone (no-TV): Sam drawing the longest words", stressed(DRAW_STILL_ON), SAM, true),
+  phonePreview("Phone (no-TV): Priya presenting the longest words", { ...stressed(REPLAY), revealed: 7 }, PRESENTER, true),
+  phonePreview("Phone (no-TV): Sam favourite, longest words", WORDS_FAVOURITE, SAM, true),
+  phonePreview("Phone (no-TV): Noa favourite", FAVOURITE, NOA, true),
+  {
+    ...phonePreview("Phone: Maya writing, words typed", WRITE, MAYA),
+    steps: [{ type: "a cat riding a skateboard" }],
+  },
+  {
+    ...phonePreview("Phone: Noa describing round 5, words typed", DESCRIBE_FIFTH, NOA),
+    steps: [{ type: "a pig on a pool float" }],
+  },
+  { ...phonePreview("Phone: Sam voting, Leo's drawing picked", VOTE, SAM), steps: PICK_LEO },
+  {
+    ...phonePreview("Phone (no-TV): Sam voting, Leo's drawing picked", voting(VOTE, [MAYA, DOV, PRIYA]), SAM, true),
+    steps: PICK_LEO,
+  },
 ];
 
 function isHostPreview(preview: SketchPhonePreview): preview is SketchHostPreview {

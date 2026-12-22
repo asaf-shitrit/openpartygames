@@ -2,10 +2,10 @@
 // device stages the 12s moment off the server clock with no per-beat server messages.
 import type { PlayerId } from "@opg/protocol";
 import type { Beat, CueId, HapticName, Moment } from "@opg/ui";
-import { spacedBeats } from "@opg/ui";
+import { formatPoints, spacedBeats } from "@opg/ui";
 import { format } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
-import type { MltOutcome } from "../state";
+import { POINTS_PER_MATCH, type MltOutcome } from "../state";
 
 export const REVEAL_TIMING = {
   tallyStartMs: 1500,
@@ -118,6 +118,8 @@ export interface PersonalRevealInput {
   matched: boolean;
   /** Display name of the pick (for "picked"), or null. */
   pickedName: string | null;
+  /** What this round multiplied its awards by. Default 1. */
+  multiplier?: number;
 }
 
 export interface PersonalReveal {
@@ -136,6 +138,11 @@ function card(
   return { headline, sub, haptic, celebrate };
 }
 
+/** What a match paid this round, as the cards print it. */
+function matchPoints(input: PersonalRevealInput): string {
+  return formatPoints(POINTS_PER_MATCH * (input.multiplier ?? 1));
+}
+
 function satOutCard(t: Dictionary): PersonalReveal {
   const p = t.mostLikelyTo.personal;
   return card(p.satOutHeadline, p.satOutSub, "soft");
@@ -152,14 +159,15 @@ function pickedCard(
   pickedId: PlayerId,
 ): PersonalReveal {
   const p = t.mostLikelyTo.personal;
+  const points = matchPoints(input);
   if (pickedId === input.me) {
     return input.matched
-      ? card(p.selfCalledHeadline, p.selfCalledSub, "good", true)
+      ? card(p.selfCalledHeadline, format(p.selfCalledSub, { points }), "good", true)
       : card(p.selfCaughtHeadline, p.selfCaughtSub, "caught");
   }
   const name = input.pickedName ?? t.common.someone;
   return input.matched
-    ? card(p.matchedHeadline, format(p.matchedSub, { name }), "good", true)
+    ? card(p.matchedHeadline, format(p.matchedSub, { name, points }), "good", true)
     : card(format(p.missedHeadline, { name }), p.missedSub, "soft");
 }
 
@@ -170,7 +178,8 @@ function tieCard(
 ): PersonalReveal {
   const p = t.mostLikelyTo.personal;
   if (input.matched) {
-    return card(p.tieMatchedHeadline, p.tieMatchedSub, "good", true);
+    const points = matchPoints(input);
+    return card(p.tieMatchedHeadline, format(p.tieMatchedSub, { points }), "good", true);
   }
   return tiedIds.includes(input.me)
     ? card(p.tieCaughtHeadline, p.tieCaughtSub, "caught")

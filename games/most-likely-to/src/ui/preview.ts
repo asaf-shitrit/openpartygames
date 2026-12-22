@@ -6,7 +6,7 @@ import type {
   PlayerRoomView,
   PlayerSummary,
 } from "@opg/protocol";
-import type { PreviewMoment } from "@opg/ui";
+import type { PreviewMoment, PreviewStep } from "@opg/ui";
 import { isReactPhase, REVEAL_MS } from "../state";
 import type {
   MltHostView,
@@ -309,6 +309,19 @@ const stressHostVote: MltHostView = {
   pointsThisRound: null,
 };
 
+/** Two votes each for four players: the widest tie a full room can make. */
+const STRESS_TIE_REVEAL: MltReveal = {
+  playerIds: STRESS_IDS,
+  tally: {
+    "stress-0": ["stress-1", "stress-2"],
+    "stress-1": ["stress-0", "stress-3"],
+    "stress-4": ["stress-5", "stress-6"],
+    "stress-7": ["stress-4", "stress-7"],
+  },
+  outcome: { kind: "tie", tiedIds: ["stress-0", "stress-1", "stress-4", "stress-7"] },
+  matchedIds: STRESS_IDS,
+};
+
 /** Every player voted; the top pick took votes from most of the room. */
 const STRESS_REVEAL: MltReveal = {
   playerIds: STRESS_IDS,
@@ -327,13 +340,18 @@ function stressPointsFor(reveal: MltReveal): Record<PlayerId, number> {
   );
 }
 
-const stressHostReveal: MltHostView = {
-  ...STRESS_HOST_BASE,
-  phase: "reveal",
-  votedIds: [],
-  reveal: STRESS_REVEAL,
-  pointsThisRound: stressPointsFor(STRESS_REVEAL),
-};
+function stressHostRevealOf(reveal: MltReveal): MltHostView {
+  return {
+    ...STRESS_HOST_BASE,
+    phase: "reveal",
+    votedIds: [],
+    reveal,
+    pointsThisRound: stressPointsFor(reveal),
+  };
+}
+
+const stressHostReveal = stressHostRevealOf(STRESS_REVEAL);
+const stressHostTie = stressHostRevealOf(STRESS_TIE_REVEAL);
 
 const STRESS_PHONE_BASE = {
   roundNumber: 7,
@@ -362,6 +380,30 @@ const stressPhoneReveal: MltPlayerView = {
   myPoints: 500,
 };
 
+// ---------- Final rounds ----------
+//
+// The last two rounds pay double, and the badge that says so takes room in every header. These
+// are the worst-case screens again, so the layout suite measures the badge where space is tightest.
+
+/** Every award doubled, as the rules pay it in a final round. */
+function doubled(points: Record<PlayerId, number>): Record<PlayerId, number> {
+  return Object.fromEntries(Object.entries(points).map(([id, amount]) => [id, amount * 2]));
+}
+
+const NEXT_TO_LAST = { roundNumber: 9, roundCount: 10, pointsMultiplier: 2 };
+const LAST = { roundNumber: 10, roundCount: 10, pointsMultiplier: 2 };
+
+const finalHostVote: MltHostView = { ...hostVote, ...NEXT_TO_LAST };
+const finalPhoneVote: MltPlayerView = { ...phoneVoteSelecting, ...NEXT_TO_LAST };
+const finalStressHostVote: MltHostView = { ...stressHostVote, ...LAST };
+const finalStressHostReveal: MltHostView = {
+  ...stressHostReveal,
+  ...LAST,
+  pointsThisRound: doubled(stressPointsFor(STRESS_REVEAL)),
+};
+const finalStressPhoneVote: MltPlayerView = { ...stressPhoneVoteSelecting, ...NEXT_TO_LAST };
+const finalStressPhoneReveal: MltPlayerView = { ...stressPhoneReveal, ...LAST, myPoints: 1000 };
+
 export interface MltPreview {
   label: string;
   surface: "host" | "phone";
@@ -369,6 +411,8 @@ export interface MltPreview {
   room: HostRoomView | PlayerRoomView;
   /** The host view a no-TV phone stages alongside `view`; undefined for a shared-screen preview. */
   stage?: MltHostView;
+  /** Played after mount, for a state the view does not carry: a name picked but not sent. */
+  steps?: readonly PreviewStep[];
 }
 
 /**
@@ -403,6 +447,45 @@ function phoneRevealPreview(
     view,
     room: playerRoom(view, you, { deadline: REVEAL_DEADLINE }),
   };
+}
+
+/** Priya's ballot with Dov picked and not yet locked in. */
+const PICK_DOV: readonly PreviewStep[] = [{ press: "button", text: "Dov" }];
+
+/** A no-TV phone partway through or at the end of a reveal, carrying the stage itself. */
+function noTvRevealPreview(
+  label: string,
+  you: PlayerId,
+  view: MltPlayerView,
+  extra: { stage: MltHostView; deadline?: number; players?: PlayerSummary[] },
+): MltPreview {
+  const { stage, deadline = REVEAL_DEADLINE, players } = extra;
+  return {
+    label,
+    surface: "phone",
+    view,
+    room: playerRoom(view, you, { deadline, stage, players }),
+    stage,
+  };
+}
+
+/** The clock stands 6s into the reveal: every mark drawn, the verdict still to land. */
+const SUSPENSE_DEADLINE = SERVER_NOW + REVEAL_MS - 6000;
+
+/** A prompt from the Hebrew packs and Hebrew names, for reading the TV right to left. */
+const HEBREW_PROMPT = "לשכוח את הסיסמה לחשבון";
+const HEBREW_PLAYERS: PlayerSummary[] = [
+  player(MAYA, "מאיה", "star", { isVip: true }),
+  player(DOV, "דב", "toast", { crowns: 2 }),
+  player(PRIYA, "פריה", "drop", { crowns: 1 }),
+  player(SAM, "סם", "cloud"),
+  player(NOA, "נועה", "cat"),
+  player(LEO, "ליאו", "mushroom"),
+];
+
+function hebrewHostPreview(label: string, base: MltHostView, deadline: number): MltPreview {
+  const view: MltHostView = { ...base, prompt: HEBREW_PROMPT };
+  return { label, surface: "host", view, room: hostRoom(view, deadline, null, HEBREW_PLAYERS) };
 }
 
 export const mostLikelyToPreviews: MltPreview[] = [
@@ -544,6 +627,92 @@ export const mostLikelyToPreviews: MltPreview[] = [
     }),
     stage: stressHostReveal,
   },
+  noTvRevealPreview("Phone (no-TV): Priya reveal tie", PRIYA, phoneReveal(TIE_REVEAL, LEO, 0), {
+    stage: hostReveal(TIE_REVEAL),
+  }),
+  noTvRevealPreview("Phone (no-TV): Sam reveal split", SAM, phoneReveal(SPLIT_REVEAL, PRIYA, 0), {
+    stage: hostReveal(SPLIT_REVEAL),
+  }),
+  {
+    label: "Host: worst case, four-way tie (8 long names, longest prompt)",
+    surface: "host",
+    view: stressHostTie,
+    room: hostRoom(stressHostTie, REVEAL_DEADLINE, null, STRESS_PLAYERS),
+  },
+  noTvRevealPreview(
+    "Phone (no-TV): worst case, four-way tie (8 long names, longest prompt)",
+    "stress-0",
+    { ...stressPhoneReveal, reveal: STRESS_TIE_REVEAL },
+    { stage: stressHostTie, players: STRESS_PLAYERS },
+  ),
+  noTvRevealPreview(
+    "Phone (no-TV): worst case, verdict incoming (8 long names, longest prompt)",
+    "stress-0",
+    stressPhoneReveal,
+    { stage: stressHostReveal, players: STRESS_PLAYERS, deadline: SUSPENSE_DEADLINE },
+  ),
+  {
+    label: "Phone: Priya vote picked",
+    surface: "phone",
+    view: phoneVoteSelecting,
+    room: playerRoom(phoneVoteSelecting, PRIYA, { deadline: VOTE_DEADLINE }),
+    steps: PICK_DOV,
+  },
+  {
+    label: "Phone (no-TV): Priya vote picked",
+    surface: "phone",
+    view: phoneVoteSelecting,
+    room: playerRoom(phoneVoteSelecting, PRIYA, { deadline: VOTE_DEADLINE, stage: hostVote }),
+    stage: hostVote,
+    steps: PICK_DOV,
+  },
+  hebrewHostPreview("Host: vote, Hebrew prompt", hostVote, VOTE_DEADLINE),
+  hebrewHostPreview("Host: reveal picked, Hebrew prompt", hostReveal(PICKED_REVEAL), REVEAL_DEADLINE),
+  {
+    label: "Host: final rounds, vote",
+    surface: "host",
+    view: finalHostVote,
+    room: hostRoom(finalHostVote, VOTE_DEADLINE),
+  },
+  {
+    label: "Phone (no-TV): final rounds, vote",
+    surface: "phone",
+    view: finalPhoneVote,
+    room: playerRoom(finalPhoneVote, DOV, { deadline: VOTE_DEADLINE, stage: finalHostVote }),
+    stage: finalHostVote,
+  },
+  {
+    label: "Host: worst case, final round, vote (8 long names, longest prompt)",
+    surface: "host",
+    view: finalStressHostVote,
+    room: hostRoom(finalStressHostVote, VOTE_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, final round, reveal (8 long names, longest prompt)",
+    surface: "host",
+    view: finalStressHostReveal,
+    room: hostRoom(finalStressHostReveal, REVEAL_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Phone: worst case, final rounds, ballot (8 long names, longest prompt)",
+    surface: "phone",
+    view: finalStressPhoneVote,
+    room: playerRoom(finalStressPhoneVote, "stress-1", {
+      deadline: VOTE_DEADLINE,
+      players: STRESS_PLAYERS,
+    }),
+  },
+  {
+    label: "Phone (no-TV): worst case, final round, reveal (8 long names, longest prompt)",
+    surface: "phone",
+    view: finalStressPhoneReveal,
+    room: playerRoom(finalStressPhoneReveal, "stress-0", {
+      deadline: REVEAL_DEADLINE,
+      stage: finalStressHostReveal,
+      players: STRESS_PLAYERS,
+    }),
+    stage: finalStressHostReveal,
+  },
 ];
 
 function revealMoment(
@@ -563,8 +732,18 @@ export const mostLikelyToMoments: PreviewMoment[] = [
     ["Phone: Maya reveal matched", "Phone: Leo reveal missed", "Phone: Dov reveal picked"],
     ["Phone (no-TV): Priya reveal settled"],
   ),
-  revealMoment("Host: reveal tie", "tie", ["Phone: Priya reveal tie"]),
-  revealMoment("Host: reveal split", "split", ["Phone: Sam reveal split"]),
+  revealMoment(
+    "Host: reveal tie",
+    "tie",
+    ["Phone: Priya reveal tie"],
+    ["Phone (no-TV): Priya reveal tie"],
+  ),
+  revealMoment(
+    "Host: reveal split",
+    "split",
+    ["Phone: Sam reveal split"],
+    ["Phone (no-TV): Sam reveal split"],
+  ),
   revealMoment("Host: reveal no votes", "no votes", ["Phone: Noa reveal sat out"]),
   revealMoment("Host: reveal after kick", "after kick", []),
 ];

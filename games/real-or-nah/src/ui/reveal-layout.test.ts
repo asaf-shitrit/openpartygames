@@ -2,18 +2,28 @@ import { describe, expect, it } from "vitest";
 import {
   ANSWER_MAX,
   ANSWER_MIN,
-  ANSWER_WIDTH,
   answerSize,
+  answerWidth,
   BODY_ADVANCE,
+  finderAvatarSize,
   fooledAvatarSize,
   FINDER_TAG_LIMIT,
   ROOMY_ROW_LIMIT,
   showsFinderTags,
+  showsFooledNames,
   tableDensity,
 } from "./reveal-layout";
 
 /** The longest answer any real-or-nah pack ships, held there by scripts/content-stress.test.ts. */
 const LONGEST_PACK_ANSWER = "laser pointer";
+const LONGEST_LIE = "a".repeat(40);
+
+function rowsOf(count: number, text: string, author = "Dov") {
+  return Array.from({ length: count }, () => ({ text, author }));
+}
+
+/** The narrowest card the answer is ever drawn in: the one a full table leaves room for. */
+const ANSWER_WIDTH = answerWidth(tableDensity(rowsOf(8, LONGEST_LIE)).card);
 
 describe("answerSize", () => {
   it("draws a short answer at the design's size", () => {
@@ -46,14 +56,28 @@ describe("answerSize", () => {
 });
 
 describe("tableDensity", () => {
-  it("leaves a short table roomy", () => {
-    expect(tableDensity(3)).toEqual(tableDensity(ROOMY_ROW_LIMIT));
-    expect(tableDensity(3).fontSize).toBeGreaterThan(28);
+  it("draws a table of short lies at the design's sizes, beside the wide card", () => {
+    const density = tableDensity(rowsOf(3, "rabbits"));
+    expect(density.fontSize).toBe(36);
+    expect(density.card.width).toBe(640);
+  });
+
+  it("takes width from the truth card for a long lie or a long author name", () => {
+    for (const rows of [rowsOf(3, LONGEST_LIE), rowsOf(3, "rabbits", "Wilhelmina B")]) {
+      expect(tableDensity(rows).card.width).toBe(480);
+    }
+  });
+
+  it("gives up the design's sizes once too many lies wrap to a second line", () => {
+    const wrapping = "a swarm of locusts";
+    const mixed = [...rowsOf(4, "rabbits"), ...rowsOf(2, wrapping)];
+    expect(tableDensity(mixed).fontSize).toBe(36);
+    expect(tableDensity(rowsOf(6, wrapping)).fontSize).toBeLessThan(36);
   });
 
   it("tightens past the roomy limit so eight rows still fit the stage", () => {
-    const tight = tableDensity(ROOMY_ROW_LIMIT + 1);
-    const roomy = tableDensity(ROOMY_ROW_LIMIT);
+    const tight = tableDensity(rowsOf(ROOMY_ROW_LIMIT + 1, LONGEST_LIE));
+    const roomy = tableDensity(rowsOf(ROOMY_ROW_LIMIT, LONGEST_LIE));
     expect(tight.minHeight).toBeLessThan(roomy.minHeight);
     expect(tight.paddingY).toBeLessThan(roomy.paddingY);
     expect(tight.rowGap).toBeLessThan(roomy.rowGap);
@@ -61,8 +85,27 @@ describe("tableDensity", () => {
 
   it("never drops a lie below the 28px TV floor, at any row count", () => {
     for (let rows = 1; rows <= 8; rows += 1) {
-      expect(tableDensity(rows).fontSize).toBeGreaterThanOrEqual(28);
+      expect(tableDensity(rowsOf(rows, LONGEST_LIE)).fontSize).toBeGreaterThanOrEqual(28);
+      expect(tableDensity(rowsOf(rows, "emus")).fontSize).toBeGreaterThanOrEqual(28);
     }
+  });
+});
+
+describe("showsFooledNames", () => {
+  it("names one or two victims while they fit the column", () => {
+    expect(showsFooledNames(["Sam", "Noa"])).toBe(true);
+    expect(showsFooledNames(["Priya"])).toBe(true);
+  });
+
+  it("falls back to avatars alone for a crowd or a long name", () => {
+    expect(showsFooledNames(["Sam", "Noa", "Leo"])).toBe(false);
+    expect(showsFooledNames(["Wilhelmina B"])).toBe(false);
+  });
+});
+
+describe("finderAvatarSize", () => {
+  it("draws a pair large and a crowd small", () => {
+    expect(finderAvatarSize(2)).toBeGreaterThan(finderAvatarSize(FINDER_TAG_LIMIT));
   });
 });
 

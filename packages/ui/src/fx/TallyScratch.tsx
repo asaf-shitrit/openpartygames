@@ -5,6 +5,9 @@ import { useState } from "react";
 
 /** Gap between marker strokes in the tally geometry. */
 const GAP = 20;
+/** Below this height the marks are the full-size ones scaled down, or they would be stubs. */
+const SCALED_BELOW = 40;
+const FULL_SIZE = 56;
 const INK = "#2B2B2B";
 
 export interface TallyScratchProps {
@@ -36,16 +39,18 @@ export function TallyScratch({
     const shown = Math.min(Math.max(0, drawn), count);
     // Marks visible on the first render must not replay the scratch on reconnect.
     const [drawnAtMount] = useState(shown);
+    const drawnSize = size < SCALED_BELOW ? FULL_SIZE : size;
     const marks = Array.from({ length: shown }, (_, index) => ({
-        key: markPath(index, size),
+        key: markPath(index, drawnSize),
         scratched: index >= drawnAtMount,
     }));
+    const width = size < SCALED_BELOW ? Math.round((count * GAP * size) / FULL_SIZE) : count * GAP;
     const accessibleLabel = label ?? votesLabel(shown);
     return (
         <svg
-            width={count * GAP}
+            width={width}
             height={size}
-            viewBox={`0 0 ${count * GAP} ${size}`}
+            viewBox={`0 0 ${count * GAP} ${drawnSize}`}
             fill="none"
             stroke={color ?? INK}
             strokeWidth={5}

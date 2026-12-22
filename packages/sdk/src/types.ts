@@ -132,6 +132,13 @@ export interface GameContext<C extends GameContent = GameContent> {
   players: readonly GamePlayer[];
   /** Players whose phone is connected right now (a subset of players). Use it to skip absent speakers or end a phase early. */
   connectedIds: readonly PlayerId[];
+  /**
+   * The room's current VIP, for an action only they may take. RoomCore always sets it, and hands
+   * the role on when a VIP stays away, so a phase that waits for them still needs a deadline.
+   * They may not be in `players`: a late joiner can be the VIP. Optional so a context built by
+   * hand (a test, a script) can leave it out; treat that as no VIP.
+   */
+  vipId?: PlayerId | null;
   rng: Rng;
   /** Epoch ms. */
   now: number;

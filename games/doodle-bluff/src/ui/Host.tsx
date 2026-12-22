@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { HostRoomView, PlayerId, PlayerSummary } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
 import { anchorAt, Avatar, DoodleView, Icon, Marker, PhaseEnter, Timer, TvHeader, useMusic } from "@opg/ui";
+import { doubledRoundsLeft } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { TITLE_MS, type DoodleHostView, type DoodlePhase } from "../state";
@@ -257,7 +258,13 @@ export function Host({ view, room, deadline, timerStartedAt, clock }: HostProps)
   const { t } = useLocale();
   return (
     <div style={{ height: "100%", padding: "44px 72px 40px", display: "flex", flexDirection: "column", gap: 28, overflow: "hidden" }}>
-      <TvHeader variant="game" gameName={t.doodleBluff.title} progress={progressFor(t, view)} roomCode={room.code} />
+      <TvHeader
+        variant="game"
+        gameName={t.doodleBluff.title}
+        progress={progressFor(t, view)}
+        roomCode={room.code}
+        finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.roundNumber, count: view.roundCount })}
+      />
       <PhaseEnter phaseKey={`${view.roundNumber}:${view.phase}`}>
         <PhaseBody view={view} players={room.players} deadline={deadline} timerStartedAt={timerStartedAt} clock={clock} />
       </PhaseEnter>

@@ -4,7 +4,7 @@
 // cursor is seeded from `view.myStrokeCount`, moved on what we send, and pulled back only to the
 // room's count when it has run ahead.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, RefObject } from "react";
+import type { CSSProperties } from "react";
 import type { ServerClock } from "@opg/ui";
 import {
   Button,
@@ -12,6 +12,7 @@ import {
   DoodlePad,
   Icon,
   PRESSABLE_CLASS,
+  StickyNote,
   useFitSquare,
 } from "@opg/ui";
 import { doodleSchema, emptyDoodle, type Doodle, type Stroke } from "@opg/sdk";
@@ -24,7 +25,9 @@ import { MAX_POINTS_PER_CHUNK } from "../rules";
 const TAP_TARGET = 44;
 const PAD_MAX = 320;
 const PAD_MIN = 140;
-/** The column's own gap: the card, the pad, the squiggle row and the bar are all one gap apart. */
+/** A brown that reads on the yellow note: 5.3:1. */
+const PROMPT_LABEL_COLOR = "#6B5A00";
+/** The column's own gap: the note, the pad and the bar are all one gap apart. */
 const PAD_GAP = 12;
 /**
  * The bar is the column's last row, in flow, never laid over what is above it: a `fit` screen
@@ -42,7 +45,7 @@ const BAR_STYLE: CSSProperties = {
   margin: "0 -18px -28px",
   padding: "8px 18px 12px",
 };
-/** The pad and the squiggle row: the part of the column that gives up space when there is too little. */
+/** The pad: the part of the column that gives up space when there is too little. */
 const PAD_AREA_STYLE: CSSProperties = {
   flex: "1 1 0",
   minHeight: 0,
@@ -187,12 +190,10 @@ function DrawPad({ view, roomCode, startedAt, clock, send, linkId }: PhoneDrawPr
   const barRef = useRef<HTMLDivElement>(null);
   // Measured against the pad's own box, which now scrolls when the column is too short.
   const padAreaRef = useRef<HTMLDivElement>(null);
-  const squiggleRef = useRef<HTMLButtonElement>(null);
   const padSide = useFitSquare(padAreaRef, barRef, {
     min: PAD_MIN,
     max: PAD_MAX,
     gap: PAD_GAP,
-    below: squiggleRef,
   });
   const [controlsSlot, setControlsSlot] = useState<HTMLElement | null>(null);
   const key = mirrorKey(roomCode, linkId, view.gameStartedAt ?? startedAt);
@@ -241,11 +242,11 @@ function DrawPad({ view, roomCode, startedAt, clock, send, linkId }: PhoneDrawPr
             controlsSlot={controlsSlot}
           />
         </div>
-        <SquiggleButton done={done} onSquiggle={onSquiggle} t={t} buttonRef={squiggleRef} />
       </div>
       <div ref={barRef} style={BAR_STYLE}>
         <div ref={setControlsSlot} inert={done} style={{ display: "contents" }} />
-        <div style={{ order: 4, flex: "1 1 160px", display: "flex" }}>
+        <SquiggleButton done={done} onSquiggle={onSquiggle} t={t} />
+        <div style={{ order: 5, flex: "1 1 160px", display: "flex" }}>
           <DoneButton done={done} onDone={() => send({ type: "done", linkId })} t={t} />
         </div>
       </div>
@@ -253,36 +254,24 @@ function DrawPad({ view, roomCode, startedAt, clock, send, linkId }: PhoneDrawPr
   );
 }
 
-/** What the player was handed, in big words above the pad. */
+/** What the player was handed, on a yellow note above the pad. */
 function PromptCard({ prompt, t }: { prompt: string; t: Dictionary }) {
   return (
-    <Card style={{ padding: "6px 14px 10px" }}>
-      <div style={{ fontSize: 17, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>
+    <StickyNote tilt={-1} style={{ flexShrink: 0, padding: "10px 16px" }}>
+      <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: PROMPT_LABEL_COLOR }}>
         {t.sketchPhone.drawThisNoWords}
       </div>
-      <div style={{ fontSize: 24, fontWeight: 700, overflowWrap: "anywhere" }}>{prompt}</div>
-    </Card>
+      <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.2, overflowWrap: "anywhere" }}>{prompt}</div>
+    </StickyNote>
   );
 }
 
 /** The way out for anyone who cannot draw: one squiggle, handed in for them. */
-function SquiggleButton({
-  done,
-  onSquiggle,
-  t,
-  buttonRef,
-}: {
-  done: boolean;
-  onSquiggle: () => void;
-  t: Dictionary;
-  /** Measured by the pad's fit: this row sits between the canvas and the pinned bar. */
-  buttonRef: RefObject<HTMLButtonElement | null>;
-}) {
+function SquiggleButton({ done, onSquiggle, t }: { done: boolean; onSquiggle: () => void; t: Dictionary }) {
   return (
     <button
-      ref={buttonRef}
       type="button"
-      className={`opg-reset ${PRESSABLE_CLASS}`}
+      className={`opg-reset opg-pad-way-out ${PRESSABLE_CLASS}`}
       disabled={done}
       onClick={() => {
         if (!done) onSquiggle();
@@ -290,12 +279,19 @@ function SquiggleButton({
       style={{
         minHeight: TAP_TARGET,
         padding: "0 16px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        background: "rgba(255, 255, 255, 0.6)",
+        border: "3px dashed var(--opg-muted)",
+        borderRadius: "var(--opg-radius-button)",
         fontSize: 16,
         fontWeight: 700,
         color: "var(--opg-ink-secondary)",
-        textDecoration: "underline",
       }}
     >
+      <Icon name="squiggle" size={20} />
       {t.sketchPhone.cantDrawSendSquiggle}
     </button>
   );
@@ -306,13 +302,12 @@ function DoneButton({ done, onDone, t }: { done: boolean; onDone: () => void; t:
     <Button
       fullWidth
       size="md"
-      style={{ padding: "0 10px", gap: 8 }}
+      style={{ minHeight: 52, padding: "0 10px" }}
       disabled={done}
       onClick={() => {
         if (!done) onDone();
       }}
     >
-      <Icon name="check" size={22} />
       {t.sketchPhone.imDone}
     </Button>
   );

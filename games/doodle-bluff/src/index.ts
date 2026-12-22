@@ -14,6 +14,7 @@ import {
   chunkFits,
   cleanTitle,
   computeReveal,
+  currentMultiplier,
   drawingIdsOf,
   isDoneDrawing,
   nextValidDrawing,
@@ -387,19 +388,22 @@ function applyVote(state: DoodleState, playerId: PlayerId, optionId: string, ctx
 function startReveal(state: DoodleState, ctx: Ctx): DoodleState {
   const drawing = state.currentDrawingId === null ? undefined : state.drawings[state.currentDrawingId];
   if (drawing === undefined || state.currentDrawingId === null) return startNextRound(state, ctx);
+  const pointsMultiplier = currentMultiplier(state);
   const reveal = computeReveal({
     drawing,
     drawingId: state.currentDrawingId,
     options: state.options ?? [],
     votes: state.votes,
     playerIds: state.playerIds,
+    multiplier: pointsMultiplier,
   });
-  const pointsThisRound = pointsFor(reveal, state.playerIds);
+  const pointsThisRound = pointsFor(reveal, state.playerIds, pointsMultiplier);
   return {
     ...state,
     phase: "reveal",
     reveal,
     pointsThisRound,
+    pointsMultiplier,
     scores: addPoints(state.scores, pointsThisRound),
     deadline: ctx.now + REVEAL_MS,
   };

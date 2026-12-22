@@ -31,6 +31,11 @@ export const kit: Dictionary["kit"] = {
     clap: "כפיים",
     sus: "חשד",
   },
+  finalRound: {
+    last: "סיבוב אחרון!",
+    several: "סיבובים אחרונים!",
+    pointsDoubled: "כל הנקודות כפולות.",
+  },
   playerAvatarAlt: "האווטאר של {name}",
   crowns: { one: "כתר אחד", two: "שני כתרים", other: "{count} כתרים" },
   doodle: {

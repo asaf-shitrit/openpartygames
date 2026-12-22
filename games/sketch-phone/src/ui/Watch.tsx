@@ -5,7 +5,9 @@ import type { WatchProps } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import type { SketchHostView } from "../state";
 import { nameOf } from "./common";
-import { FavouriteStage, NewestLinks } from "./Phone";
+import { COLUMN } from "./phone-body";
+import { FavouriteBoard } from "./PhoneFavourite";
+import { NewestLinks } from "./PhoneReplay";
 
 function Replay({ view, room, clock }: WatchProps<SketchHostView>) {
   const { t } = useLocale();
@@ -23,7 +25,11 @@ function Replay({ view, room, clock }: WatchProps<SketchHostView>) {
 export function Watch(props: WatchProps<SketchHostView>) {
   const { view, room, clock } = props;
   if (view.phase === "favourite") {
-    return <FavouriteStage view={view} room={room} players={room.players} clock={clock} />;
+    return (
+      <div style={COLUMN}>
+        <FavouriteBoard view={view} players={room.players} clock={clock} you={room.you} />
+      </div>
+    );
   }
   return <Replay {...props} />;
 }

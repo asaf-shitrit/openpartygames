@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ServerClock } from "@opg/ui";
 import { LocaleProvider } from "@opg/i18n";
+import type { MltPlayerView } from "../state";
 import { PhoneReveal } from "./PhoneReveal";
 import { mostLikelyToPreviews, REVEAL_PREVIEW_START } from "./preview";
 
@@ -32,12 +33,14 @@ function phoneSample(label: string) {
   if (!("myVote" in preview.view)) {
     throw new Error(`${label} is not a player view`);
   }
-  return { view: preview.view, room: preview.room };
+  return { view: preview.view, room: preview.room, stage: preview.stage ?? null };
 }
 
 /** Mounts the phone reveal as if `elapsedMs` had passed since it started. */
-function setup(label: string, elapsedMs: number) {
-  const { view, room } = phoneSample(label);
+function setup(label: string, elapsedMs: number, change: Partial<MltPlayerView> = {}) {
+  const { room, stage, view: sample } = phoneSample(label);
+  const view = { ...sample, ...change };
+  const staged = stage === null ? null : { ...stage, roundNumber: view.roundNumber };
   let fakeNow = REVEAL_PREVIEW_START + elapsedMs;
   const clock: ServerClock = { now: () => fakeNow };
   const advanceTo = (targetMs: number) => {
@@ -60,7 +63,7 @@ function setup(label: string, elapsedMs: number) {
         deadline={room.game?.deadline ?? null}
         timerStartedAt={room.game?.timerStartedAt ?? null}
         clock={clock}
-        stage={null}
+        stage={staged}
       />
     </LocaleProvider>,
   );
@@ -130,6 +133,24 @@ describe("PhoneReveal, card copy", () => {
     expect(screen.getByText("2,000 total")).toBeTruthy();
   });
 
+  it("shows the pick's avatar, or both sides of a tie", () => {
+    vi.useFakeTimers();
+    stubVibrate();
+    setup("Phone: Maya reveal matched", 11200);
+    expect(screen.getByRole("img", { name: "Dov's avatar" })).toBeTruthy();
+    cleanup();
+    setup("Phone: Priya reveal tie", 11200);
+    expect(screen.getByRole("img", { name: "Dov's avatar" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Priya's avatar" })).toBeTruthy();
+  });
+
+  it("shows the player's own avatar when nobody was picked", () => {
+    vi.useFakeTimers();
+    stubVibrate();
+    setup("Phone: Sam reveal split", 11200);
+    expect(screen.getByRole("img", { name: "Sam's avatar" })).toBeTruthy();
+  });
+
   it("missed: the vote went elsewhere", () => {
     vi.useFakeTimers();
     stubVibrate();
@@ -170,5 +191,53 @@ describe("PhoneReveal, card copy", () => {
     setup("Phone: Noa reveal sat out", 11200);
     expect(screen.getByText("You sat this one out")).toBeTruthy();
     expect(screen.getByText("Vote next round to score.")).toBeTruthy();
+  });
+});
+
+describe("PhoneReveal, no shared screen", () => {
+  const LABEL = "Phone (no-TV): Priya reveal settled";
+
+  it("holds this phone's result until the stage's verdict lands", () => {
+    vi.useFakeTimers();
+    const vibrate = stubVibrate();
+    const { advanceTo } = setup(LABEL, 0);
+    advanceTo(7600);
+    expect(screen.queryByTestId("reveal-content")).toBeNull();
+    advanceTo(8100);
+    expect(screen.getByTestId("stage-verdict-stamp").textContent).toBe("Most likely!");
+    expect(screen.getByTestId("reveal-content").textContent).toContain("You read the room!");
+    expect(vibrate).toHaveBeenCalledWith([60, 40, 60, 40, 140]);
+  });
+
+  it("puts the total and the points in the pinned note", () => {
+    vi.useFakeTimers();
+    stubVibrate();
+    setup(LABEL, 11200);
+    const note = screen.getByTestId("reveal-content").textContent;
+    expect(note).toContain("+500. It's Dov.");
+    expect(note).toContain("1,500 total");
+  });
+
+  it("celebrates on the winner card, only for a vote that landed", () => {
+    vi.useFakeTimers();
+    stubVibrate();
+    setup(LABEL, 11200);
+    expect(screen.getAllByTestId("reveal-burst")).toHaveLength(1);
+    cleanup();
+    setup("Phone (no-TV): Priya reveal tie", 11200);
+    expect(screen.queryByTestId("reveal-burst")).toBeNull();
+  });
+
+  it("says what comes next in the strip once that beat lands", () => {
+    vi.useFakeTimers();
+    stubVibrate();
+    const { advanceTo } = setup(LABEL, 0);
+    advanceTo(10000);
+    expect(screen.getByText("Prompt 7 of 10")).toBeTruthy();
+    advanceTo(10800);
+    expect(screen.getByText("Next prompt coming up")).toBeTruthy();
+    cleanup();
+    setup(LABEL, 11200, { roundNumber: 10 });
+    expect(screen.getByText("Final scores next")).toBeTruthy();
   });
 });

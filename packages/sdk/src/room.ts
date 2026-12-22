@@ -411,7 +411,14 @@ class RoomImpl implements RoomCore {
       players.push({ id: p.id, name: p.name, avatar: p.avatar });
       if (p.connected) connectedIds.push(p.id);
     }
-    return { players, connectedIds, rng: this.rng, now, content: game.content };
+    return {
+      players,
+      connectedIds,
+      vipId: this.vipId,
+      rng: this.rng,
+      now,
+      content: game.content,
+    };
   }
 
   /**
