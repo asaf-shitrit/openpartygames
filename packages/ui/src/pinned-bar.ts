@@ -15,7 +15,8 @@ const GAP_PX = 8;
  */
 export const PINNED_BAR_STYLE: CSSProperties = {
   position: "sticky",
-  bottom: 0,
+  // Above the reaction buttons, when the reveal has them.
+  bottom: "var(--opg-reactions-h, 0px)",
   zIndex: 2,
   background: "var(--opg-paper)",
   margin: "0 -18px -28px",
