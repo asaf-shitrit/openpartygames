@@ -160,7 +160,7 @@ function ResultNote({ personal, total, level, cardRef }: ResultProps) {
   const { t } = useLocale();
   const Heading = level === 1 ? "h1" : "h2";
   return (
-    <div style={{ ...PINNED_BAR_STYLE, marginTop: "auto" }}>
+    <div data-testid="own-result" style={{ ...PINNED_BAR_STYLE, marginTop: "auto" }}>
       <div ref={cardRef}>
         <StickyNote tilt={0.6} style={{ padding: "10px 14px" }}>
           <div
