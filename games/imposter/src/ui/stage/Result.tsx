@@ -4,7 +4,7 @@
 // `me` personalizes the rendering (the "(you)" tag) but never the data: it is public info the
 // phone already knows locally, not something the wire payload carries.
 import { useMemo } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { PlayerId, PlayerSummary } from "@opg/protocol";
 import type { Beat, Moment, ServerClock } from "@opg/ui";
 import {
@@ -12,12 +12,15 @@ import {
   Avatar,
   Card,
   CountUp,
+  fitTextSize,
   FxIn,
   Highlight,
   LetterTiles,
   Marker,
   reached,
+  Stamp,
   Suspense,
+  Tape,
   useMoment,
 } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
@@ -28,12 +31,13 @@ import {
   hostResultBeats,
   lettersRevealed,
   previousTotals,
+  rankOf,
   RESULT_TIMING,
   resultPath,
   standingsOrder,
 } from "../result-timeline";
 import type { ResultPath } from "../result-timeline";
-import { avatarOf, nameOf } from "./common";
+import { avatarOf, nameOf, ROOM_FOR_WORDS } from "./common";
 
 const CARD_STYLE: CSSProperties = {
   padding: "14px 16px",
@@ -102,13 +106,7 @@ function verdictLive(path: ResultPath, stage: Stage): boolean {
   return path === "caught" ? stage.verdictLive : stage.wordLive;
 }
 
-const CHIP: CSSProperties = {
-  alignSelf: "flex-start",
-  padding: "2px 14px",
-  border: "3px solid var(--opg-marker)",
-  borderRadius: "var(--opg-radius-button)",
-};
-
+/** The verdict, stamped on the corner of the word's card. */
 function VerdictChip({
   text,
   shown,
@@ -118,33 +116,64 @@ function VerdictChip({
   shown: boolean;
   live: boolean;
 }) {
-  if (text === null) return null;
-  if (!shown) return <div style={{ minHeight: 28 }} />;
+  if (text === null || !shown) return null;
   return (
-    <FxIn live={live} preset="pop">
-      <div style={CHIP}>
-        <Marker size={20} color="var(--opg-marker)">
-          {text}
-        </Marker>
-      </div>
+    <FxIn live={live} preset="pop" style={{ flexShrink: 0 }}>
+      <Stamp size={24} tilt={5} style={{ background: "var(--opg-card)" }}>
+        {text}
+      </Stamp>
     </FxIn>
   );
 }
 
-function WordLine({ crewWord, shown }: { crewWord: string | null; shown: boolean }) {
+/** The word on a line of its own, at the size its own length allows on the narrowest phone. */
+const WORD_WIDTH_PX = 260;
+
+const WORD_HEAD: CSSProperties = {
+  // Holds the chip's height from the start, so the word does not drop when it is stamped.
+  minHeight: 40,
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 8,
+};
+
+function WordLine({
+  crewWord,
+  shown,
+  chip,
+}: {
+  crewWord: string | null;
+  shown: boolean;
+  /** The verdict, on the label's line. It can land before the word does. */
+  chip: ReactNode;
+}) {
   const { t } = useLocale();
-  if (!shown || crewWord === null) return <div style={{ minHeight: 44 }} />;
+  const word = shown ? crewWord : null;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      <div style={{ fontSize: 16, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>
-        {t.imposter.result.theWordWas}
+    <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+      <div style={WORD_HEAD}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>
+          {word === null ? null : t.imposter.result.theWordWas}
+        </div>
+        {chip}
       </div>
+      {word === null ? <div style={{ minHeight: 44 }} /> : <CrewWord word={word} />}
+    </div>
+  );
+}
+
+function CrewWord({ word }: { word: string }) {
+  return (
       <Highlight style={{ alignSelf: "flex-start", maxWidth: "100%", padding: "0 8px" }}>
-        <Marker size={34} style={{ overflowWrap: "anywhere" }}>
-          {crewWord}
+        <Marker
+          size={fitTextSize(word, { max: 46, min: 26, widthPx: WORD_WIDTH_PX })}
+          style={{ overflowWrap: "anywhere" }}
+        >
+          {word}
         </Marker>
       </Highlight>
-    </div>
   );
 }
 
@@ -167,9 +196,10 @@ function GuessLine({
   const length = Array.from(guess).length;
   if (length === 0) return null;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 10px" }}>
       <div
         style={{
+          minWidth: 0,
           display: "flex",
           alignItems: "center",
           gap: 10,
@@ -178,7 +208,7 @@ function GuessLine({
           paddingBottom: verdictReached || suspenseStartedAt === null ? 0 : 22,
         }}
       >
-        <div style={{ fontSize: 16, fontWeight: 400 }}>
+        <div style={{ minWidth: 0, fontSize: 16, fontWeight: 400, overflowWrap: "anywhere" }}>
           {format(t.imposter.result.guessedNoEllipsis, { name: imposter })}
         </div>
         {verdictReached || suspenseStartedAt === null ? null : (
@@ -214,6 +244,7 @@ function summaryText(t: Dictionary, view: ImposterHostView, players: PlayerSumma
 
 const NOTE: CSSProperties = {
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
   gap: 10,
   padding: "10px 12px",
@@ -242,21 +273,36 @@ function SummaryNote({
           name: nameOf(players, view.imposterId, t.common.someone),
         })}
       />
-      <div style={{ fontSize: 16, fontWeight: 700 }}>{summaryText(t, view, players)}</div>
+      <div style={{ ...ROOM_FOR_WORDS, fontSize: 16, fontWeight: 700 }}>
+        {summaryText(t, view, players)}
+      </div>
     </div>
   );
 }
 
-function rankOf(order: readonly PlayerId[], totals: Record<PlayerId, number>, id: PlayerId): number {
-  const score = totals[id] ?? 0;
-  return 1 + order.filter((other) => (totals[other] ?? 0) > score).length;
-}
+/** A long name breaks beside its score; only 200% text leaves under 90px and drops a line. */
+const STANDINGS_NAME: CSSProperties = {
+  flex: "1 1 90px",
+  minWidth: 0,
+  fontSize: 17,
+  fontWeight: 700,
+  overflowWrap: "break-word",
+};
 
 const STANDINGS_ROW: CSSProperties = {
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
-  gap: 12,
-  minHeight: 42,
+  gap: "2px 12px",
+  minHeight: 40,
+  // Out to the card's edge and back in, so the highlighted row is wider than its words.
+  margin: "0 -8px",
+  padding: "0 8px",
+};
+const MY_STANDINGS_ROW: CSSProperties = {
+  ...STANDINGS_ROW,
+  background: "var(--opg-highlight-soft)",
+  borderRadius: "12px 6px 10px 6px",
 };
 
 interface StandingsRowProps {
@@ -274,7 +320,7 @@ function StandingsRow({ id, rank, players, me, from, to, live }: StandingsRowPro
   const name = nameOf(players, id, t.common.someone);
   const label = id === me ? format(t.imposter.result.nameYou, { name }) : name;
   return (
-    <div style={STANDINGS_ROW}>
+    <div style={id === me ? MY_STANDINGS_ROW : STANDINGS_ROW}>
       <div style={{ width: 20, fontSize: 16, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>
         {rank}
       </div>
@@ -283,8 +329,13 @@ function StandingsRow({ id, rank, players, me, from, to, live }: StandingsRowPro
         size={32}
         alt={format(t.imposter.avatarAlt, { name })}
       />
-      <div style={{ flexGrow: 1, minWidth: 0, fontSize: 17, fontWeight: 700 }}>{label}</div>
-      <CountUp from={from} to={to} live={live} style={{ fontSize: 18, fontWeight: 700 }} />
+      <div style={STANDINGS_NAME}>{label}</div>
+      <CountUp
+        from={from}
+        to={to}
+        live={live}
+        style={{ marginInlineStart: "auto", fontSize: 18, fontWeight: 700 }}
+      />
     </div>
   );
 }
@@ -302,6 +353,8 @@ function StandingsCard({ order, players, me, from, to, live }: StandingsCardProp
   const { t } = useLocale();
   return (
     <Card variant="M" tilt={-0.4} style={{ ...CARD_STYLE, gap: 2 }}>
+      {/* 120px in, or as far as a card narrowed by 200% text allows without leaving the page. */}
+      <Tape left="min(120px, calc(100% - 108px))" top={-14} width={100} height={26} />
       <Marker size={22} style={{ marginBottom: 4 }}>
         {t.imposter.result.standings}
       </Marker>
@@ -398,21 +451,18 @@ export function StageResult(props: StageResultProps) {
 
   return (
     <>
-      {/* The card's own `tilt` rotates it, and a rotated box paints past its un-rotated layout
-          footprint (the same "true geometry survives clipping" fact behind the sticker-burst
-          and badge fixes elsewhere in this file) -- with no ancestor to contain that ink
-          overflow, it was tipping the whole page a few px past 390 at 200% text even though no
-          element's own rect ever crossed the edge. `overflowX: hidden` (X only: the card's own
-          content genuinely grows taller at 200% text, and clipping Y too cut real text off)
-          contains the rotated corners' ink overflow without touching that. */}
-      <div style={{ overflowX: "hidden" }}>
         <Card variant="M" tilt={0.6} style={CARD_STYLE}>
-          <VerdictChip
-            text={verdictChipText(t, path, view.guessCorrect)}
-            shown={verdictShown(path, stage)}
-            live={verdictLive(path, stage)}
+          <WordLine
+            crewWord={view.crewWord}
+            shown={stage.wordReached}
+            chip={
+              <VerdictChip
+                text={verdictChipText(t, path, view.guessCorrect)}
+                shown={verdictShown(path, stage)}
+                live={verdictLive(path, stage)}
+              />
+            }
           />
-          <WordLine crewWord={view.crewWord} shown={stage.wordReached} />
           <GuessSlot
             path={path}
             imposter={nameOf(players, view.imposterId, t.common.someone)}
@@ -424,7 +474,6 @@ export function StageResult(props: StageResultProps) {
           />
           <SummaryNote view={view} players={players} shown={stage.wordReached} />
         </Card>
-      </div>
       <StandingsCard
         order={order}
         players={players}

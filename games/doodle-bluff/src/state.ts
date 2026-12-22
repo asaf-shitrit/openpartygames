@@ -78,6 +78,11 @@ export const doodlePhaseSchema = z.enum(["draw", "title", "vote", "reveal", "gal
 
 export type DoodlePhase = z.infer<typeof doodlePhaseSchema>;
 
+/** The phases the room may react to: the reveal and the closing gallery. */
+export function isReactPhase(phase: DoodlePhase): boolean {
+  return phase === "reveal" || phase === "gallery";
+}
+
 export const doodleTitleErrorSchema = z.enum(["invalid", "truth", "duplicate"]);
 
 export type DoodleTitleError = z.infer<typeof doodleTitleErrorSchema>;

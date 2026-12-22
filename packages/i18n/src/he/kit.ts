@@ -24,6 +24,13 @@ export const kit: Dictionary["kit"] = {
     screen: "תסתכלו על הטלוויזיה",
     room: "תסתכלו על החדר",
   },
+  reactions: {
+    group: "תגובות",
+    haha: "חחח",
+    whoa: "וואו",
+    clap: "כפיים",
+    sus: "חשד",
+  },
   finalRound: {
     last: "סיבוב אחרון!",
     several: "סיבובים אחרונים!",

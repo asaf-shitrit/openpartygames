@@ -200,6 +200,14 @@ describe("DoodlePad", () => {
     expect(spokenLabel()).toBe("Your drawing for a cat: 1 stroke so far");
   });
 
+  it("puts an icon beside Undo and Clear without changing what they are called", () => {
+    renderDoodlePad(<DoodlePad prompt="a cat" clock={{ now: () => 0 }} />);
+    const undo = screen.getByRole("button", { name: "Undo" });
+    const clear = screen.getByRole("button", { name: "Clear" });
+    expect(undo.querySelector('svg[data-icon="undo"]')).not.toBeNull();
+    expect(clear.querySelector('svg[data-icon="trash"]')).not.toBeNull();
+  });
+
   it("undo is disabled with nothing drawn", () => {
     renderDoodlePad(
       <DoodlePad

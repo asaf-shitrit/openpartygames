@@ -24,12 +24,14 @@
    * on the highlight. intent/0001-platform-mvp.md commits to WCAG 2.2 AA contrast on phones.
    */
   --opg-marker-text: #c73328;
+  /* "Done" and "voted" words and ticks: 5.1:1 on card, 4.8:1 on paper. Always with a tick. */
+  --opg-done: #2e7d46;
   --opg-highlight: #ffe45c;
   --opg-highlight-soft: #fff6bf;
   --opg-tape: rgba(255, 228, 92, 0.8);
   --opg-grid: #e4ecf6;
-  --opg-rule-blue: #bcd6f0;
-  --opg-rule-red: #e8a3a3;
+  --opg-rule-blue: #d6e4f5;
+  --opg-rule-red: #f2a3a3;
 
   --opg-font-body: "Atkinson Hyperlegible", Verdana, system-ui, sans-serif;
   --opg-font-marker:
@@ -64,7 +66,8 @@
 /* Reading-order icons mirror under RTL; a physical arrow (pointing at something on the TV)
    never carries this attribute value, so it is untouched. Not `!important`: an inline
    `transform` at a call site still wins the cascade over this rule. */
-[dir="rtl"] svg[data-icon="arrow-right"] {
+[dir="rtl"] svg[data-icon="arrow-right"],
+[dir="rtl"] svg[data-icon="undo"] {
   transform: scaleX(-1);
 }
 
@@ -131,6 +134,46 @@
 .opg-surface {
   background: var(--opg-card);
   border: 4px solid var(--opg-ink);
+}
+
+/*
+ * Undo and Clear in a drawing screen's pinned toolbar. On a short phone they are two narrow
+ * word buttons that share a row with the main action, so the canvas keeps its size; with the
+ * room for it, they get a row of their own and an icon each.
+ */
+.opg-pad-tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 64px;
+  padding: 0 6px;
+}
+
+.opg-pad-tool-icon {
+  display: none;
+}
+
+/* The pad's way out for someone who can't draw: a row of its own, above the pens on a short
+   phone, where Undo, Clear and the main action are one row, and under Undo and Clear otherwise. */
+.opg-pad-way-out {
+  flex: 1 1 100%;
+  order: 0;
+}
+
+@media (min-height: 760px) {
+  .opg-pad-tool {
+    flex: 1 1 calc(50% - 6px);
+  }
+
+  .opg-pad-tool-icon {
+    display: inline-flex;
+  }
+
+  .opg-pad-way-out {
+    order: 4;
+  }
 }
 
 /* Visible focus for keyboard users on every interactive element. */
@@ -221,11 +264,16 @@ a.opg-link:hover {
   background-image: repeating-linear-gradient(
     180deg,
     transparent 0,
-    transparent 37px,
-    var(--opg-rule-blue) 37px,
-    var(--opg-rule-blue) 39px
+    transparent calc(var(--opg-rule-gap, 38px) - 2px),
+    var(--opg-rule-blue) calc(var(--opg-rule-gap, 38px) - 2px),
+    var(--opg-rule-blue) var(--opg-rule-gap, 38px)
   );
   background-position: 0 0;
+}
+
+/* A card lying face down: the striped back of the deck, which gives nothing away. */
+.opg-card-back {
+  background: repeating-linear-gradient(135deg, #f1eadc 0 10px, #eae1ce 10px 20px);
 }
 
 /*
@@ -245,8 +293,8 @@ a.opg-link:hover {
   content: "";
   position: absolute;
   inset-block: 0;
-  inset-inline-start: 38px;
-  width: 4px;
+  inset-inline-start: var(--opg-rule-gap, 38px);
+  width: var(--opg-rule-margin-width, 2px);
   background: var(--opg-rule-red);
   pointer-events: none;
 }

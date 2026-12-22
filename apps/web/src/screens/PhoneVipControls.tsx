@@ -19,6 +19,7 @@ import {
   PhoneScreen,
   PRESSABLE_CLASS,
   Switch,
+  Tape,
 } from "@opg/ui";
 import type { IconName } from "@opg/ui";
 import { format, joinNamesOr, pickPluralByCount, useLocale } from "@opg/i18n";
@@ -26,7 +27,7 @@ import type { Dictionary } from "@opg/i18n";
 import { QrCode } from "./shared";
 import { readyPlayerCount } from "./player-signals";
 import { useFocusOnStepChange } from "./confirm-focus";
-import { gameIconFor } from "../games";
+import { GameIcon, takesWholeRow } from "../games";
 
 export interface PhoneVipControlsProps {
   view: PlayerRoomView;
@@ -187,8 +188,8 @@ function startDisabledReason(check: DisabledCheck): string | undefined {
 /**
  * Removing someone is the one destructive action a room-full of rows makes easiest to
  * fire by accident: every row repeats the same tap target, right next to a scrolling
- * list a thumb keeps sliding past. So kick is two taps, not one — the danger-variant
- * button opens a confirm inline rather than kicking on the spot, the same shape
+ * list a thumb keeps sliding past. So kick is two taps, not one — a quiet button opens a
+ * confirm inline, where the red one is, rather than kicking on the spot, the same shape
  * `VipGameBar`'s end-game confirm already uses for its one irreversible action.
  */
 function KickButton({
@@ -237,11 +238,11 @@ function KickButton({
       ) : (
         <Button
           size="md"
-          variant="danger"
+          variant="secondary"
           onClick={() => setConfirming(true)}
           aria-label={format(t.picker.kickAriaLabel, { name: player.name })}
+          style={{ minHeight: 44, padding: "0 16px", borderWidth: 3, fontSize: 16 }}
         >
-          <Icon name="kick" size={18} color="var(--opg-paper)" />
           <span>{t.picker.kick}</span>
         </Button>
       )}
@@ -341,7 +342,8 @@ function ReasonLine({ icon, text }: { icon: IconName; text: string }) {
       }}
     >
       <Icon name={icon} size={18} />
-      <div style={{ minWidth: 0, overflowWrap: "break-word" }}>{text}</div>
+      {/* Beside its icon in half a phone; under it only once enlarged text leaves no room. */}
+      <div style={{ flex: "1 1 80px", minWidth: 0, overflowWrap: "break-word" }}>{text}</div>
     </div>
   );
 }
@@ -363,11 +365,59 @@ function GameButtonReason({
   );
 }
 
+function PickedTag({ t }: { t: Dictionary }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 2,
+        fontSize: 16,
+        fontWeight: 700,
+        // The darker red: the brand one reads at 4.29:1 on this tile, under the 4.5:1
+        // floor for body text, and this one at 4.88:1.
+        color: "var(--opg-marker-text)",
+      }}
+    >
+      <Icon name="check" size={22} />
+      <div>{t.picker.picked}</div>
+    </div>
+  );
+}
+
+function GameMeta({
+  t,
+  game,
+  wholeRow,
+}: {
+  t: Dictionary;
+  game: GameSummary;
+  wholeRow: boolean;
+}) {
+  return (
+    <div
+      style={{
+        fontSize: 16,
+        lineHeight: 1.25,
+        color: "var(--opg-ink-secondary)",
+      }}
+    >
+      {format(wholeRow ? t.picker.playersAboutMinutes : t.picker.aboutMinutes, {
+        min: game.minPlayers,
+        max: game.maxPlayers,
+        minutes: game.minutes,
+      })}
+    </div>
+  );
+}
+
 function GameButton({
   t,
   game,
   selected,
   blocked,
+  wholeRow,
   onPick,
 }: {
   t: Dictionary;
@@ -375,6 +425,8 @@ function GameButton({
   selected: boolean;
   /** Needs a shared screen the room does not have. */
   blocked: boolean;
+  /** The odd game out: it takes the whole last row and has room for the player range. */
+  wholeRow: boolean;
   onPick: (id: string) => void;
 }) {
   // Still pickable, like a blocked game: the start button explains what is missing.
@@ -387,8 +439,10 @@ function GameButton({
       aria-pressed={selected}
       style={{
         padding: "10px 12px 12px",
-        // Fill the cell the equal-height grid hands out.
+        // As tall as its neighbour, so a tile carrying a blocked reason does not make the one
+        // beside it look like a different kind of thing.
         height: "100%",
+        gridColumn: wholeRow ? "1 / -1" : undefined,
         display: "flex",
         flexDirection: "column",
         gap: 4,
@@ -413,39 +467,13 @@ function GameButton({
           justifyContent: "space-between",
         }}
       >
-        <Icon name={gameIconFor(game.id)} size={40} />
-        {selected ? (
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: 2,
-              fontSize: 16,
-              fontWeight: 700,
-              // The checkmark carries the marker red; on this tile's highlight background
-              // that red reads at 4.29:1 for text, under the 4.5:1 floor for body text, so
-              // the label itself uses the ink colour instead.
-              color: "var(--opg-ink)",
-            }}
-          >
-            <Icon name="check" size={22} color="var(--opg-marker)" />
-            <div>{t.picker.picked}</div>
-          </div>
-        ) : null}
+        <GameIcon id={game.id} size={40} />
+        {selected ? <PickedTag t={t} /> : null}
       </div>
       <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.25 }}>
         {game.name}
       </div>
-      <div
-        style={{
-          fontSize: 16,
-          lineHeight: 1.25,
-          color: "var(--opg-ink-secondary)",
-        }}
-      >
-        {format(t.picker.aboutMinutes, { minutes: game.minutes })}
-      </div>
+      <GameMeta t={t} game={game} wholeRow={wholeRow} />
       <GameButtonReason t={t} blocked={blocked} noContent={noContent} />
     </button>
   );
@@ -473,19 +501,17 @@ function GamePicker({
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-          // Equal rows, so a tile carrying a blocked reason does not make its
-          // neighbour look like a different kind of thing.
-          gridAutoRows: "1fr",
           gap: 12,
         }}
       >
-        {games.map((game) => (
+        {games.map((game, index) => (
           <GameButton
             key={game.id}
             t={t}
             game={game}
             selected={game.id === selectedGameId}
             blocked={isBlocked(game, sharedScreen)}
+            wholeRow={takesWholeRow(index, games.length)}
             onPick={onPickGame}
           />
         ))}
@@ -532,7 +558,7 @@ function PackRow({
       <Chip
         height={28}
         fontSize={16}
-        style={{ padding: "0 8px", borderWidth: 2, flexShrink: 0 }}
+        style={{ padding: "0 8px", borderWidth: 2, flexShrink: 0, fontWeight: 700 }}
       >
         {ratingLabel(t, pack.rating)}
       </Chip>
@@ -970,7 +996,7 @@ function StartButton({
         onClick={handleStart}
       >
         <Icon
-          name="arrow-right"
+          name="play"
           size={24}
           color="var(--opg-paper)"
         />
@@ -986,17 +1012,20 @@ function RoomCodeHero({ t, code }: { t: Dictionary; code: string }) {
   return (
     <Card
       variant="L"
+      tilt={-0.6}
       style={{
-        padding: "22px 10px 18px",
+        marginTop: 8,
+        padding: "26px 10px 18px",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         gap: 8,
       }}
     >
+      <Tape left="9%" top={-20} width="42%" height={40} rotate={-3} />
       <div
         style={{
-          fontSize: 16,
+          fontSize: 17,
           fontWeight: 700,
           letterSpacing: "0.1em",
           textTransform: "uppercase",
@@ -1007,9 +1036,11 @@ function RoomCodeHero({ t, code }: { t: Dictionary; code: string }) {
       </div>
       <div
         className="opg-marker"
+        // A code reads left to right in Hebrew too; without this it is laid out backwards.
+        dir="ltr"
         style={{
           display: "flex",
-          // Four 48px letters and their separators are wider than a phone at 200% text, and a
+          // Four 62px letters and their separators are wider than a phone at 200% text, and a
           // room code that runs off the side is a code nobody can read out. It takes a second
           // line instead; at every normal size it stays on one.
           flexWrap: "wrap",
@@ -1017,7 +1048,7 @@ function RoomCodeHero({ t, code }: { t: Dictionary; code: string }) {
           justifyContent: "center",
           gap: 6,
           maxWidth: "100%",
-          fontSize: 48,
+          fontSize: 62,
           lineHeight: 1,
         }}
       >
@@ -1027,7 +1058,7 @@ function RoomCodeHero({ t, code }: { t: Dictionary; code: string }) {
             style={{ display: "flex", alignItems: "center", gap: 6 }}
           >
             {index > 0 ? (
-              <span aria-hidden="true" style={{ color: "var(--opg-marker)", fontSize: 26 }}>
+              <span aria-hidden="true" style={{ color: "var(--opg-marker)", fontSize: 32 }}>
                 ·
               </span>
             ) : null}

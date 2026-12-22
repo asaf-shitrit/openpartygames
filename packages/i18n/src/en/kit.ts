@@ -24,6 +24,14 @@ export const kit = {
     screen: "Eyes on the TV",
     room: "Eyes on the room",
   },
+  /** The four things a phone can throw at the stage during a reveal. One short word each. */
+  reactions: {
+    group: "Reactions",
+    haha: "Haha",
+    whoa: "Whoa",
+    clap: "Clap",
+    sus: "Sus",
+  },
   /** The badge beside the round number while every award is doubled; "2×" is drawn in front. */
   finalRound: {
     last: "Final Round!",

@@ -18,6 +18,7 @@ import {
   PhoneStrip,
   PRESSABLE_CLASS,
   StickyNote,
+  Tape,
   Timer,
   useBuzz,
 } from "@opg/ui";
@@ -33,7 +34,9 @@ import type {
 import { GuessView, GuessWaiting } from "./PhoneLastChance";
 import { PhoneReveal } from "./PhoneReveal";
 import { PhoneResult } from "./PhoneResult";
+import { ROOM_FOR_WORDS } from "./stage/common";
 import { StageClues } from "./stage/Clues";
+import { StageDiscuss } from "./stage/Discuss";
 import { StageVote } from "./stage/Vote";
 import { StageWordCheck } from "./stage/WordCheck";
 
@@ -75,12 +78,29 @@ function progressFor(t: Dictionary, view: ImposterPlayerView): string {
   const byPhase = {
     "word-check": wordOf,
     clues: wordOf,
+    discuss: t.imposter.progress.discuss,
     vote: t.imposter.progress.vote,
     reveal: t.imposter.progress.votesAreIn,
     "last-chance": t.imposter.progress.lastChance,
     result: resultProgress(t, view),
   } satisfies Record<ImposterPhase, string>;
   return byPhase[view.phase];
+}
+
+/**
+ * The clue screens' label: the word, and the lap when there are two. A no-TV phone's stage says
+ * the lap itself, beside the avatars it is about, so there the strip leaves it out.
+ */
+function cluesProgress(
+  t: Dictionary,
+  view: ImposterPlayerView,
+  stage: ImposterHostView | null,
+): string {
+  const word = progressFor(t, view);
+  if (view.clueLap === null || stage !== null) return word;
+  // No-break spaces: on a narrow phone the lap moves to its own line whole, never "Lap 2 of / 2".
+  const lap = format(t.imposter.clues.lapOf, view.clueLap).replaceAll(" ", "\u00a0");
+  return `${word} · ${lap}`;
 }
 
 interface SectionProps {
@@ -123,6 +143,7 @@ function TurnPill({ view }: { view: ImposterPlayerView }) {
         border: "3px solid var(--opg-ink)",
         borderRadius: 999,
         background: "var(--opg-card)",
+        whiteSpace: "nowrap",
       }}
     >
       {speakerTurnNumber(view)} {format(t.imposter.clues.turnOf, { count: view.clueOrder.length })}
@@ -147,14 +168,15 @@ function WordCardTimerSlot({
 
 /** The speaking player's own timer slot: same circular shape as the Timer it replaces, but
  * showing their position in the order instead of a countdown. */
-function YourTurnBadge({ view }: { view: ImposterPlayerView }) {
+function YourTurnBadge({ view, size }: { view: ImposterPlayerView; size: number }) {
   const { t } = useLocale();
   return (
     <div
       style={{
-        width: 120,
-        height: 120,
-        marginTop: 8,
+        width: size,
+        maxWidth: "100%",
+        aspectRatio: "1",
+        flexShrink: 0,
         borderRadius: "50%",
         border: "4px solid var(--opg-ink)",
         background: "var(--opg-highlight-soft)",
@@ -194,6 +216,14 @@ function hideDims(compact: boolean) {
   return { height: 56, padding: "0 22px", fontSize: 19, iconSize: 22 };
 }
 
+const FILLED: CSSProperties = { background: "var(--opg-ink)", color: "var(--opg-paper)" };
+/** Beside "I'm done", the hide button steps back so there is one obvious next thing to press. */
+const OUTLINED: CSSProperties = {
+  background: "var(--opg-paper)",
+  color: "var(--opg-ink)",
+  border: "3px solid var(--opg-ink)",
+};
+
 function HideButton({
   hidden,
   onToggle,
@@ -210,20 +240,20 @@ function HideButton({
       type="button"
       className={`opg-reset ${PRESSABLE_CLASS}`}
       onClick={onToggle}
+      aria-label={hideLabel(t, hidden, false)}
       style={{
         minHeight: dims.height,
         padding: dims.padding,
         display: "flex",
         alignItems: "center",
         gap: 8,
-        background: "var(--opg-ink)",
-        color: "var(--opg-paper)",
         borderRadius: "var(--opg-radius-button)",
         fontSize: dims.fontSize,
         fontWeight: 700,
+        ...(compact ? OUTLINED : FILLED),
       }}
     >
-      <Icon name="eye-off" size={dims.iconSize} color="var(--opg-paper)" />
+      <Icon name="eye-off" size={dims.iconSize} color={compact ? undefined : "var(--opg-paper)"} />
       <span>{hideLabel(t, hidden, compact)}</span>
     </button>
   );
@@ -232,7 +262,15 @@ function HideButton({
 function MeTag({ me }: { me: PlayerSummary | null }) {
   const { t } = useLocale();
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        justifyContent: "flex-end",
+        alignItems: "center",
+        gap: "2px 8px",
+      }}
+    >
       <Avatar id={me?.avatar ?? null} size={44} alt={avatarAlt(t, me)} />
       <div style={{ fontSize: 20, fontWeight: 700 }}>{displayName(me)}</div>
     </div>
@@ -247,13 +285,19 @@ function meAvatarId(me: PlayerSummary | null) {
   return me?.avatar ?? null;
 }
 
-/** Avatar + name footer shared by the word and guess screens. */
-function MeRow({ me }: { me: PlayerSummary | null }) {
+/**
+ * Avatar + name footer of the word screen. `tagged` adds "(you)", for a phone whose stage lists
+ * everyone else as well.
+ */
+function MeRow({ me, tagged }: { me: PlayerSummary | null; tagged: boolean }) {
   const { t } = useLocale();
+  const name = meName(t, me);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <Avatar id={meAvatarId(me)} size={50} alt={avatarAlt(t, me)} />
-      <div style={{ fontSize: 21, fontWeight: 700 }}>{meName(t, me)}</div>
+      <Avatar id={meAvatarId(me)} size={50} alt={avatarAlt(t, me)} style={{ flexShrink: 0 }} />
+      <div style={{ minWidth: 0, fontSize: 21, fontWeight: 700, overflowWrap: "break-word" }}>
+        {tagged ? format(t.imposter.result.nameYou, { name }) : name}
+      </div>
     </div>
   );
 }
@@ -367,61 +411,40 @@ function wordPanelCopy(t: Dictionary, isImposter: boolean): WordPanelCopy {
  * word never touches the DOM before that. */
 /**
  * The width the word has on the narrowest phone we support: 360px of screen, less the phone
- * column's 36px of padding, the card's 40px and the highlight's 20px. One size for every phone,
+ * column's 36px of padding, the lined card's 76px and the highlight's 20px. One size for every phone,
  * taken from the tightest one, so a word that fits here fits everywhere.
  */
-const WORD_WIDTH_PX = 264;
+const WORD_WIDTH_PX = 228;
 
 /** Never shrink the word past this: below it, the word stops being the thing you look at. */
 const WORD_MIN_SIZE = 28;
 
-/** The clue screen's peek card shares its screen with a stage and an action. */
-const COMPACT_WORD_SIZE = 48;
-
-/** The biggest the word is allowed to be, before the word's own length is taken into account. */
-function wordCeiling(compact: boolean, isImposter: boolean): number {
-  if (compact) return COMPACT_WORD_SIZE;
-  // The imposter's decoy is the one thing on their card, so it gets the larger of the two.
-  return isImposter ? 72 : 56;
-}
-
-/**
- * The word panel in two shapes. Full, on the word-check card, is the whole briefing: what this
- * card is, the word, and what to do with it. Compact, on the clue screen, is the word and
- * nothing else — the briefing was read a phase ago, and a clue turn only needs the word, which
- * is also all the room a peek card beside a stage and an action has.
- */
-function WordPanel({
-  view,
-  compact = false,
-}: {
-  view: ImposterPlayerView;
-  compact?: boolean;
-}) {
+/** The word-check card's whole briefing: what this card is, the word, and what to do with it. */
+function WordPanel({ view }: { view: ImposterPlayerView }) {
   const { t } = useLocale();
   const isImposter = view.role === "imposter";
   const { title, label, desc } = wordPanelCopy(t, isImposter);
   const word = view.word ?? "—";
-  const maxWordSize = wordCeiling(compact, isImposter);
   return (
     <div
       style={{
-        flexGrow: 1,
-        minHeight: 0,
+        alignSelf: "stretch",
         width: "100%",
-        padding: "24px 20px",
+        paddingBlock: "24px",
+        paddingInlineEnd: 20,
+        // Clears the paper's red margin line.
+        paddingInlineStart: 56,
+        textAlign: "start",
         display: "flex",
         flexDirection: "column",
         gap: 12,
       }}
     >
-      {/* Compact is the clue screen's peek card, a subsection under that screen's h1. Full is
-          the face of the word-check card, which sits inside a button: a heading there is not
-          exposed to a screen reader, so it stays a plain Marker. */}
+      {/* The card's face sits inside a button: a heading there is not exposed to a screen
+          reader, so this stays a plain Marker. */}
       <Marker
-        size={compact ? 22 : 27}
+        size={27}
         color={isImposter ? "var(--opg-marker)" : undefined}
-        level={compact ? 2 : undefined}
         style={{ transform: "rotate(-2deg)" }}
       >
         {title}
@@ -432,7 +455,8 @@ function WordPanel({
       <Highlight style={{ alignSelf: "flex-start", maxWidth: "100%", padding: "0 10px" }}>
         <Marker
           size={fitTextSize(word, {
-            max: maxWordSize,
+            // The imposter's decoy is the one thing on their card, so it gets the larger of the two.
+            max: isImposter ? 72 : 56,
             min: WORD_MIN_SIZE,
             widthPx: WORD_WIDTH_PX,
           })}
@@ -441,29 +465,56 @@ function WordPanel({
           {word}
         </Marker>
       </Highlight>
-      {compact ? null : (
-        <div style={{ marginBottom: "auto", fontSize: 19, lineHeight: 1.4 }}>
-          {desc}
-        </div>
-      )}
+      <div style={{ marginBottom: "auto", fontSize: 19, lineHeight: 1.4 }}>{desc}</div>
     </div>
   );
 }
 
+const PEEK_PILL: CSSProperties = {
+  minHeight: 44,
+  padding: "0 18px",
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  borderRadius: "var(--opg-radius-button)",
+  background: "var(--opg-ink)",
+  color: "var(--opg-paper)",
+  fontSize: 17,
+  fontWeight: 700,
+};
+
 /** The card's back: identical for crew and the imposter, so a peek never leaks a role. */
 function WordCardBack() {
   const { t } = useLocale();
+  const p = t.imposter.wordPanel;
   return (
     <div
       style={{
+        padding: "24px 20px",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         gap: 14,
+        textAlign: "center",
       }}
     >
-      <Icon name="cards" size={56} color="var(--opg-ink-secondary)" />
-      <Marker size={26}>{t.imposter.wordPanel.holdToPeek}</Marker>
+      <Icon name="cards" size={56} />
+      <Marker size={30} style={{ lineHeight: 1.15 }}>{p.faceDown}</Marker>
+      <div
+        style={{
+          maxWidth: 280,
+          fontSize: 18,
+          fontWeight: 700,
+          lineHeight: 1.35,
+          color: "var(--opg-ink-secondary)",
+        }}
+      >
+        {p.peekHint}
+      </div>
+      <div style={PEEK_PILL}>
+        <Icon name="lock" size={20} color="var(--opg-paper)" />
+        <span>{p.holdToPeek}</span>
+      </div>
     </div>
   );
 }
@@ -483,6 +534,8 @@ function WordCardStage({
   if (phase === "word-check") return <StageWordCheck />;
   return <StageClues view={stage} players={players} />;
 }
+
+const CARD_TILT = 1;
 
 function WordCard(props: SectionProps) {
   const { t } = useLocale();
@@ -508,7 +561,7 @@ function WordCard(props: SectionProps) {
   return (
     <>
       <Strip
-        progress={progressFor(t, view)}
+        progress={cluesProgress(t, view, stage)}
         right={
           <WordCardTimerSlot view={view} deadline={deadline} clock={clock} />
         }
@@ -517,7 +570,13 @@ function WordCard(props: SectionProps) {
       <ClueBanner view={view} players={players} me={me} />
       <div
         ref={wrapRef}
-        style={{ flex: "1 1 auto", minHeight: "min-content", display: "flex", marginTop: 8 }}
+        style={{
+          position: "relative",
+          flex: "1 1 auto",
+          minHeight: "min-content",
+          display: "flex",
+          marginTop: 8,
+        }}
       >
         <FlipCard
           label={t.imposter.wordPanel.secretCard}
@@ -525,12 +584,16 @@ function WordCard(props: SectionProps) {
           onFlip={reveal}
           back={<WordCardBack />}
           front={<WordPanel view={view} />}
+          backClassName="opg-card-back"
+          frontClassName="opg-lined"
+          tilt={CARD_TILT}
           style={{ flexGrow: 1 }}
         />
+        {revealed ? null : <Tape left={24} top={-14} width="min(140px, 75%)" height={34} rotate={-3} />}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div style={{ flexGrow: 1 }}>
-          <MeRow me={me} />
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+        <div style={ROOM_FOR_WORDS}>
+          <MeRow me={me} tagged={stage !== null} />
         </div>
         {everRevealed ? (
           <HideButton hidden={!revealed} onToggle={toggle} />
@@ -540,27 +603,10 @@ function WordCard(props: SectionProps) {
   );
 }
 
-/** The speaker's own word, held in the centre of the screen and coverable on demand. */
 /**
- * Basis 0, not `auto`: an `auto` basis sizes a column from its content, so the word card
- * never shrinks and pushes "I'm done" off the bottom of the phone. The card is the part
- * with slack — the button is not.
+ * The speaker's own word, in a strip under the big note: small, because the note is what the
+ * room needs them to act on, and coverable with a thumb when someone leans in.
  */
-const FILL_COLUMN: CSSProperties = {
-  // Basis auto, not 0: the card takes the space it is given and gives space back when the
-  // screen is tight, but it starts from the height its own content needs. With a basis of 0 it
-  // is squeezed to whatever is left over — at 200% text that was 34px, and the "Hide word"
-  // button inside it then painted straight over "I'm done" on the row below.
-  flex: "1 1 auto",
-  // Shrinks, but never below what it needs to draw itself. A plain 0 lets this column be
-  // squeezed to a sliver while the card and button inside keep their size and paint over the
-  // row below — which is what "Hide word" did to "I'm done" at 200% text.
-  minHeight: "min-content",
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-};
-
 function WordPeek({
   view,
   hidden,
@@ -571,41 +617,34 @@ function WordPeek({
   onToggle: () => void;
 }) {
   const { t } = useLocale();
+  const { label } = wordPanelCopy(t, view.role === "imposter");
   return (
-    <div style={FILL_COLUMN}>
-      <Card
-        variant="M"
-        style={{
-          ...FILL_COLUMN,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 10,
-          padding: "20px 18px",
-          // The card holds its own content. Without this, a panel too tall for the card is
-          // drawn over the controls below it, where it swallows their taps.
-          overflow: "hidden",
-        }}
-      >
-        {hidden ? null : <WordPanel view={view} compact />}
-        {hidden ? (
-          <div
-            style={{
-              fontSize: 22,
-              fontWeight: 700,
-              color: "var(--opg-ink-secondary)",
-              textAlign: "center",
-            }}
-          >
-            {t.imposter.wordPanel.covered}
-          </div>
-        ) : null}
-      </Card>
-      <div style={{ display: "flex", justifyContent: "center" }}>
-        <HideButton hidden={hidden} onToggle={onToggle} />
+    <Card
+      variant="M"
+      style={{
+        minHeight: 64,
+        // Its own content may need more than that at 200% text, and must not spill out of it.
+        flexShrink: 0,
+        paddingBlock: 6,
+        paddingInlineStart: 16,
+        paddingInlineEnd: 8,
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "4px 12px",
+      }}
+    >
+      <div style={ROOM_FOR_WORDS}>
+        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 400, lineHeight: 1.25 }}>{label}</h2>
+        <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.2 }}>
+          {hidden ? t.imposter.wordPanel.covered : (view.word ?? "—")}
+        </div>
       </div>
-    </div>
+      <div style={{ flexShrink: 0 }}>
+        <HideButton hidden={hidden} onToggle={onToggle} compact />
+      </div>
+    </Card>
   );
 }
 
@@ -621,6 +660,37 @@ function useOnceOnMount(effect: () => void): void {
     // is read through the ref above so it never goes stale.
   }, []);
 }
+
+/** 22px on any phone, and less once 200% text leaves the note no room to spare. */
+const NOTE_PADDING_INLINE = "min(22px, 6%)";
+
+/** The headline shrinks with the note, so its longest word never outgrows it at 200% text. */
+function turnHeadlineSize(staged: boolean): string {
+  return `min(${staged ? 32 : 48}px, 25cqi)`;
+}
+
+const TURN_NOTE: CSSProperties = {
+  flexGrow: 1,
+  minWidth: 0,
+  margin: "6px 4px 0",
+  padding: `28px ${NOTE_PADDING_INLINE}`,
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 10,
+  textAlign: "center",
+};
+/** Under a no-TV stage the badge sits beside the words, or a small phone loses "I'm done". */
+const STAGED_TURN_NOTE: CSSProperties = {
+  ...TURN_NOTE,
+  padding: `14px ${NOTE_PADDING_INLINE}`,
+  flexDirection: "row",
+  flexWrap: "wrap",
+  justifyContent: "space-between",
+  gap: 16,
+  textAlign: "start",
+};
 
 function YourTurn(props: SectionProps) {
   const { t } = useLocale();
@@ -645,31 +715,41 @@ function YourTurn(props: SectionProps) {
 
   return (
     <>
-      <Strip progress={progressFor(t, view)} right={<MeTag me={me} />} />
+      <Strip progress={cluesProgress(t, view, stage)} right={<MeTag me={me} />} />
       {stage === null ? null : <StageClues view={stage} players={players} />}
-      <div ref={noteRef}>
+      {/* Takes the slack, but never less than its own content needs: squeezed below that, it
+          would paint over the word strip and "I'm done" at 200% text. */}
+      <div
+        ref={noteRef}
+        style={{
+          flex: "1 1 auto",
+          minHeight: "min-content",
+          display: "flex",
+          containerType: "inline-size",
+        }}
+      >
         <StickyNote
           tilt={-1.5}
-          style={{
-            margin: "6px 4px 0",
-            padding: "14px 22px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 16,
-          }}
+          style={stage === null ? TURN_NOTE : STAGED_TURN_NOTE}
         >
-          <div>
-            <Marker size={34} level={1}>{t.imposter.clues.yourTurnBang}</Marker>
-            <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.3 }}>
+          <div style={stage === null ? undefined : ROOM_FOR_WORDS}>
+            <Marker level={1} style={{ fontSize: turnHeadlineSize(stage !== null) }}>
+              {t.imposter.clues.yourTurnBang}
+            </Marker>
+            <div
+              style={{
+                marginTop: 6,
+                fontSize: stage === null ? 22 : 19,
+                fontWeight: 700,
+                lineHeight: 1.3,
+              }}
+            >
               {t.imposter.clues.sayClueShort}
             </div>
           </div>
-          <YourTurnBadge view={view} />
+          <YourTurnBadge view={view} size={stage === null ? 140 : 108} />
         </StickyNote>
       </div>
-      {/* Your own word stays the middle of the screen while you speak: it is the thing
-          you are looking at, and it has to be coverable with a thumb when someone leans in. */}
       <WordPeek view={view} hidden={hidden} onToggle={toggle} />
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <Button size="xl" fullWidth onClick={() => send({ type: "done" })}>
@@ -690,15 +770,73 @@ function YourTurn(props: SectionProps) {
   );
 }
 
-function voteRowStyle(index: number, selected: boolean): CSSProperties {
+/** The VIP's button to end the talk; for everyone else, whose phone it is on. */
+function DiscussFooter({ me, players, send }: SectionProps) {
+  const { t } = useLocale();
+  if (me?.isVip === true) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <Button size="xl" fullWidth onClick={() => send({ type: "open-vote" })}>
+          {t.imposter.discuss.openVote}
+        </Button>
+        <div style={{ fontSize: 17, color: "var(--opg-ink-secondary)", textAlign: "center" }}>
+          {t.imposter.discuss.openVoteNote}
+        </div>
+      </div>
+    );
+  }
+  const vip = players.find((player) => player.isVip)?.name ?? t.common.someone;
+  return (
+    <div style={{ fontSize: 17, fontWeight: 700, textAlign: "center" }}>
+      {format(t.imposter.discuss.vipOpens, { name: vip })}
+    </div>
+  );
+}
+
+/** Table talk: the word starts covered, since people lean in to argue, and one tap checks it. */
+function DiscussView(props: SectionProps) {
+  const { t } = useLocale();
+  const { view, players, deadline, clock, stage } = props;
+  const [hidden, setHidden] = useState(true);
+  return (
+    <>
+      <Strip
+        progress={progressFor(t, view)}
+        right={<Timer deadline={deadline} clock={clock} />}
+      />
+      {stage === null ? null : <StageDiscuss view={stage} players={players} />}
+      <StickyNote tilt={-1.5} style={{ margin: "6px 4px 0", padding: "14px 22px" }}>
+        <Marker size={34} level={1}>{t.imposter.discuss.heading}</Marker>
+        <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.3 }}>
+          {t.imposter.discuss.question}
+        </div>
+      </StickyNote>
+      <WordPeek view={view} hidden={hidden} onToggle={() => setHidden((value) => !value)} />
+      <DiscussFooter {...props} />
+    </>
+  );
+}
+
+/** Under a no-TV room's stage the rows close up, so a full ballot still shares the screen. */
+interface VoteRowSize {
+  minHeight: number;
+  paddingBlock: number;
+  avatar: number;
+}
+
+const ROOMY_VOTE_ROW: VoteRowSize = { minHeight: 66, paddingBlock: 8, avatar: 48 };
+const STAGED_VOTE_ROW: VoteRowSize = { minHeight: 54, paddingBlock: 3, avatar: 40 };
+
+function voteRowStyle(index: number, selected: boolean, size: VoteRowSize): CSSProperties {
   return {
-    minHeight: 66,
-    paddingBlock: 8,
+    minHeight: size.minHeight,
+    paddingBlock: size.paddingBlock,
     paddingInlineStart: 12,
     paddingInlineEnd: selected ? 14 : 16,
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: 14,
+    gap: "4px 14px",
     width: "100%",
     textAlign: "start",
     color: "var(--opg-ink)",
@@ -715,9 +853,9 @@ function voteRowStyle(index: number, selected: boolean): CSSProperties {
 function VotePickMark({ selected }: { selected: boolean }) {
   const { t } = useLocale();
   if (!selected)
-    return <Icon name="pencil" size={30} color="var(--opg-muted)" />;
+    return <Icon name="circle" size={30} color="var(--opg-muted)" />;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+    <div style={{ marginInlineStart: "auto", display: "flex", alignItems: "center", gap: 4 }}>
       <Icon name="check" size={28} color="var(--opg-marker)" />
       <div style={{ fontSize: 17, fontWeight: 700 }}>{t.imposter.vote.yourPick}</div>
     </div>
@@ -728,12 +866,14 @@ function VoteRow({
   id,
   index,
   selected,
+  size,
   players,
   onPick,
 }: {
   id: PlayerId;
   index: number;
   selected: boolean;
+  size: VoteRowSize;
   players: PlayerSummary[];
   onPick: () => void;
 }) {
@@ -743,14 +883,16 @@ function VoteRow({
       type="button"
       className={`opg-reset ${PRESSABLE_CLASS}`}
       onClick={onPick}
-      style={voteRowStyle(index, selected)}
+      style={voteRowStyle(index, selected, size)}
     >
       <Avatar
         id={avatarOf(players, id)}
-        size={48}
+        size={size.avatar}
         alt={format(t.imposter.avatarAlt, { name: nameOf(players, id, t.common.someone) })}
       />
-      <div style={{ flexGrow: 1, minWidth: 0, fontSize: 21, fontWeight: 700 }}>
+      <div
+        style={{ ...ROOM_FOR_WORDS, fontSize: 21, fontWeight: 700 }}
+      >
         {nameOf(players, id, t.common.someone)}
       </div>
       <VotePickMark selected={selected} />
@@ -876,6 +1018,7 @@ function VoteForm(props: SectionProps) {
             id={id}
             index={index}
             selected={pick === id}
+            size={stage === null ? ROOMY_VOTE_ROW : STAGED_VOTE_ROW}
             players={players}
             onPick={() => setPick(id)}
           />
@@ -925,6 +1068,7 @@ type PhaseComponent = (props: SectionProps) => ReactNode;
 const PHONE_PHASES = {
   "word-check": WordCard,
   clues: cluesPhase,
+  discuss: DiscussView,
   vote: VoteView,
   reveal: PhoneReveal,
   "last-chance": lastChancePhase,
@@ -935,6 +1079,9 @@ function renderPhase(props: SectionProps): ReactNode {
   const Phase = PHONE_PHASES[props.view.phase];
   return <Phase {...props} />;
 }
+
+/** Phases clamped to the screen, so the action under the word card never needs a scroll. */
+const FITTED_PHASES: ReadonlySet<ImposterPhase> = new Set(["clues", "discuss"]);
 
 export interface PhoneProps {
   view: ImposterPlayerView;
@@ -958,7 +1105,7 @@ export function Phone({
 }: PhoneProps) {
   return (
     <PhoneScreen
-      fit={view.phase === "clues"}
+      fit={FITTED_PHASES.has(view.phase)}
       roomCode={phoneRoomCode(room)}
       finalRoundsLeft={doubledRoundsLeft(view.pointsMultiplier, { number: view.wordNumber, count: view.wordCount })}
     >

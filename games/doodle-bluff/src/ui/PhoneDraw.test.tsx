@@ -161,23 +161,32 @@ function clickSquiggle(): void {
 }
 
 describe("PhoneDraw", () => {
-  it("shows the progress label and the active prompt", () => {
+  it("shows the prompt, and which drawing is open", () => {
     renderDraw(baseView());
-    expect(screen.getByText("Drawing 1 of 2")).toBeTruthy();
-    expect(screen.getByText("Draw this — no words: a cat riding a skateboard")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Drawing 1" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Drawing 2" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("Draw this — no words")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "a cat riding a skateboard" })).toBeTruthy();
   });
 
-  it("switches to the second prompt on Next drawing", () => {
+  it("switches between the prompts with the tabs", () => {
     renderDraw(baseView());
-    fireEvent.click(screen.getByText("Next drawing"));
-    expect(screen.getByText("Drawing 2 of 2")).toBeTruthy();
-    expect(screen.getByText("Draw this — no words: a dog on a scooter")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Drawing 2" }));
+    expect(screen.getByRole("heading", { name: "a dog on a scooter" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Drawing 1" }));
+    expect(screen.getByRole("heading", { name: "a cat riding a skateboard" })).toBeTruthy();
   });
 
-  it("offers no Next drawing to a player dealt only one", () => {
+  it("ticks the tab of a finished drawing", () => {
+    renderDraw(baseView({ myDone: { "p1:0": true } }));
+    expect(screen.getByRole("button", { name: "Done Drawing 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Drawing 2" })).toBeTruthy();
+  });
+
+  it("offers no tabs to a player dealt only one", () => {
     renderDraw(baseView({ myPrompts: [{ drawingId: "p1:0", prompt: FIRST_PROMPT }] }));
-    expect(screen.getByText("Drawing 1 of 1")).toBeTruthy();
-    expect(screen.queryByText("Next drawing")).toBeNull();
+    expect(screen.getByRole("heading", { name: FIRST_PROMPT })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Drawing/ })).toBeNull();
   });
 
   it("the squiggle button submits a valid drawing and marks it done", () => {
@@ -254,8 +263,8 @@ describe("PhoneDraw", () => {
   it("renders in Hebrew when the locale is set", () => {
     window.localStorage.setItem("opg:locale", "he");
     renderDraw(baseView());
-    expect(screen.getByText("ציור 1 מתוך 2")).toBeTruthy();
-    expect(screen.getByText("ציירו את זה — בלי מילים: a cat riding a skateboard")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "ציור 1" })).toBeTruthy();
+    expect(screen.getByText("לצייר את זה — בלי מילים")).toBeTruthy();
   });
 });
 

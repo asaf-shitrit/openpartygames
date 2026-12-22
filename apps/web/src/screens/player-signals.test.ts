@@ -98,6 +98,7 @@ function inGame(gameView: FakeGameView, timerStartedAt: number | null = 1_700) {
       id: "imposter",
       view: gameView,
       stage: null,
+      canReact: false,
       deadline: null,
       timerStartedAt,
     },

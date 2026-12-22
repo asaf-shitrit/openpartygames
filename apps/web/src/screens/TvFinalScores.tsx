@@ -13,6 +13,7 @@ import {
   CountUp,
   Crown,
   FxIn,
+  fitTextSize,
   Highlight,
   Marker,
   reached,
@@ -33,7 +34,7 @@ import type {
   MusicId,
   ServerClock,
 } from "@opg/ui";
-import { joinNamesAnd, useLocale } from "@opg/i18n";
+import { format, joinNamesAnd, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { awardCopyFor, describableAwards } from "../games";
 import { countAwardsShown, FinaleAnnouncer } from "./FinaleAnnouncer";
@@ -146,17 +147,44 @@ function stageFromMoment(moment: Moment, beats: readonly Beat[]): Stage {
   };
 }
 
-/** Compact scoreboard row: keeps the whole list, up to 8 players, inside a ~64px row. */
+interface RowSize {
+  minHeight: number;
+  rowGap: number;
+  avatar: number;
+  rank: number;
+  text: number;
+  crown: number;
+  title: number;
+}
+
+/**
+ * The scoreboard is drawn as big as its player count lets it be. Three award chips with long
+ * names stand three rows deep under it, on a stage that cannot scroll, so eight rows have to
+ * give up what five do not.
+ */
+function rowSize(playerCount: number): RowSize {
+  if (playerCount <= 5) {
+    return { minHeight: 96, rowGap: 14, avatar: 72, rank: 48, text: 40, crown: 40, title: 64 };
+  }
+  if (playerCount === 6) {
+    return { minHeight: 80, rowGap: 10, avatar: 58, rank: 42, text: 36, crown: 38, title: 56 };
+  }
+  // Tally's "×N" text is 0.75 * its crown, so 38 is what keeps it over the TV's 28px floor.
+  return { minHeight: 58, rowGap: 6, avatar: 44, rank: 36, text: 32, crown: 38, title: 44 };
+}
+
 function ScoreRow({
   t,
   row,
   players,
   winner,
+  size,
 }: {
   t: Dictionary;
   row: RankedPlayer;
   players: PlayerSummary[];
   winner: boolean;
+  size: RowSize;
 }) {
   const player = findPlayer(players, row.id);
   return (
@@ -165,8 +193,9 @@ function ScoreRow({
         display: "flex",
         alignItems: "center",
         gap: 18,
-        padding: "6px 24px",
-        minHeight: 64,
+        padding: "2px 24px",
+        minHeight: size.minHeight,
+        boxSizing: "border-box",
         background:
           row.rank === 1 ? "var(--opg-highlight-soft)" : "var(--opg-card)",
         border: "4px solid var(--opg-ink)",
@@ -179,22 +208,21 @@ function ScoreRow({
       <div
         className="opg-marker"
         style={{
-          width: 44,
-          fontSize: 36,
+          width: size.rank,
+          fontSize: size.rank,
           lineHeight: 1,
           color: row.rank === 1 ? "var(--opg-marker)" : "var(--opg-ink)",
         }}
       >
         {row.rank}
       </div>
-      <Avatar id={avatarOf(players, row.id)} size={48} />
-      <div style={{ flexGrow: 1, fontSize: 32, fontWeight: 700 }}>
+      <Avatar id={avatarOf(players, row.id)} size={size.avatar} />
+      <div style={{ flexGrow: 1, fontSize: size.text, fontWeight: 700 }}>
         {nameOf(players, row.id, t.common.someone)}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         {player && player.crowns > 0 ? (
-          // Tally's "×N" text is 0.75 * size; 30 rendered it at 23px, under the TV's 28px floor.
-          <Tally count={player.crowns} size={38} />
+          <Tally count={player.crowns} size={size.crown} />
         ) : null}
         {winner ? (
           <div
@@ -214,7 +242,7 @@ function ScoreRow({
         style={{
           width: 140,
           textAlign: "end",
-          fontSize: 32,
+          fontSize: size.text,
           fontWeight: 700,
         }}
       >
@@ -236,11 +264,12 @@ function ScoresList({
   winners: readonly PlayerId[];
 }) {
   const winnerSet = new Set(winners);
+  const size = rowSize(ranked.length);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {/* Always paired with a level-1 title above it (Game over, or the crown banner). */}
-      <Marker level={2} size={40}>{t.results.finalScores}</Marker>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <Marker level={2} size={size.title}>{t.results.finalScores}</Marker>
+      <div style={{ display: "flex", flexDirection: "column", gap: size.rowGap }}>
         {ranked.map((row) => (
           <ScoreRow
             key={row.id}
@@ -248,6 +277,7 @@ function ScoresList({
             row={row}
             players={players}
             winner={winnerSet.has(row.id)}
+            size={size}
           />
         ))}
       </div>
@@ -491,8 +521,51 @@ function SlimAwardStrip({
   );
 }
 
-/** Compact winner/crown banner for the settled layout: small avatars, a small crown, the line. */
-function SettledBanner({
+/** How big each winner's face is drawn, so any tie's faces stand in the card: two rows of four at most. */
+function winnerFaceSize(count: number): number {
+  if (count === 1) return 260;
+  if (count === 2) return 200;
+  if (count === 3) return 160;
+  return 118;
+}
+
+/** The crown sits down onto the head it belongs to, tilted. */
+function CrownedFace({
+  row,
+  players,
+  size,
+  someone,
+}: {
+  row: RankedPlayer;
+  players: PlayerSummary[];
+  size: number;
+  someone: string;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+      <Crown
+        size={size * 0.65}
+        strokeWidth={1.1 * (260 / size) ** 0.5}
+        tips
+        style={{ position: "relative", marginBottom: size * -0.13, transform: "rotate(-8deg)" }}
+      />
+      <Avatar
+        id={avatarOf(players, row.id)}
+        size={size}
+        alt={nameOf(players, row.id, someone)}
+      />
+    </div>
+  );
+}
+
+/** The headline as big as its winners' names allow: 604px is the width inside the card. */
+function crownLineSize(line: string, winnerCount: number): number {
+  const max = winnerCount === 1 ? 76 : 56;
+  return fitTextSize(line, { max, min: 48, widthPx: 604 });
+}
+
+/** The winner, big: who took the crown and with how many points. A tie stands together. */
+function WinnerCard({
   t,
   ranked,
   players,
@@ -504,25 +577,49 @@ function SettledBanner({
   crownLine: string | null;
 }) {
   const winners = ranked.filter((row) => row.rank === 1);
+  const score = winners[0]?.score;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-      <div style={{ display: "flex", gap: 6 }}>
+    <Card
+      variant="L"
+      tilt={-1}
+      style={{
+        marginTop: 22,
+        padding: "44px 44px 40px",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 16,
+      }}
+    >
+      <Tape left={250} top={-24} width={200} height={48} rotate={-3} />
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 20 }}>
         {winners.map((row) => (
-          <Avatar
+          <CrownedFace
             key={row.id}
-            id={avatarOf(players, row.id)}
-            size={56}
-            alt={nameOf(players, row.id, t.common.someone)}
+            row={row}
+            players={players}
+            size={winnerFaceSize(winners.length)}
+            someone={t.common.someone}
           />
         ))}
       </div>
-      <Crown size={48} style={{ transform: "rotate(-8deg)" }} />
       {crownLine ? (
-        <Marker level={1} size={40} style={{ ...WRAPPING_TEXT, minWidth: 0 }}>
-          {crownLine}
-        </Marker>
+        <Highlight>
+          <Marker
+            level={1}
+            size={crownLineSize(crownLine, winners.length)}
+            style={{ ...WRAPPING_TEXT, lineHeight: 1.15, textAlign: "center" }}
+          >
+            {crownLine}
+          </Marker>
+        </Highlight>
       ) : null}
-    </div>
+      {score === undefined ? null : (
+        <div style={{ fontSize: 40, fontWeight: 700 }}>
+          {format(t.results.points, { score: formatScore(score) })}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -764,7 +861,7 @@ function CeremonyLayout({
   );
 }
 
-/** Settled layout: a compact winner/crown banner, a slim award strip, then the ranked list. */
+/** Settled layout: the winner on a card of their own, beside the scoreboard and the awards. */
 function SettledLayout({
   t,
   view,
@@ -781,20 +878,22 @@ function SettledLayout({
       preset="fadeIn"
       style={{
         flexGrow: 1,
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "center",
-        gap: 20,
+        display: "grid",
+        gridTemplateColumns: "700px minmax(0, 1fr)",
+        gap: 64,
+        alignItems: "start",
       }}
     >
-      <SettledBanner
+      <WinnerCard
         t={t}
         ranked={ranked}
         players={view.players}
         crownLine={crownHeadline}
       />
-      <SlimAwardStrip awards={awards} gameId={gameId} players={view.players} />
-      <ScoresList t={t} ranked={ranked} players={view.players} winners={winners} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+        <ScoresList t={t} ranked={ranked} players={view.players} winners={winners} />
+        <SlimAwardStrip awards={awards} gameId={gameId} players={view.players} />
+      </div>
     </FxIn>
   );
 }

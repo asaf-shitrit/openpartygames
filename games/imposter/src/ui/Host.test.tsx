@@ -76,6 +76,24 @@ describe("Host phases", () => {
     expect(screen.getByText("Dov").style.fontSize).toBe("38px");
   });
 
+  it("clues names the lap when the table gets two, and not when it gets one", () => {
+    renderHost("Host: clues, lap 2 of 2");
+    expect(screen.getByText("Lap 2 of 2")).toBeTruthy();
+    cleanup();
+    renderHost("Host: clues");
+    expect(screen.queryByText(/^Lap/)).toBeNull();
+  });
+
+  it("discuss shows the whole table and who opens the vote", () => {
+    renderHost("Host: discuss");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Talk it out!");
+    for (const name of ["Maya", "Dov", "Priya", "Sam", "Noa"]) {
+      expect(screen.getByText(name)).toBeTruthy();
+    }
+    expect(screen.getByText("Maya opens the vote when everyone's ready.")).toBeTruthy();
+    expect(screen.getByRole("timer").textContent).toContain("1:12");
+  });
+
   it("vote counts how many players voted", () => {
     renderHost("Host: vote");
     expect(screen.getByText("5 of 6 voted")).toBeTruthy();
@@ -147,6 +165,7 @@ describe("Host secrecy", () => {
     for (const label of [
       "Host: check your phones",
       "Host: clues",
+      "Host: discuss",
       "Host: vote",
       "Host: last chance",
       "Host: result",
@@ -163,6 +182,7 @@ describe("Host secrecy", () => {
     for (const label of [
       "Host: check your phones",
       "Host: clues",
+      "Host: discuss",
       "Host: vote",
       "Host: reveal",
       "Host: last chance",

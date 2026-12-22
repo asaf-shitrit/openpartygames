@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { PlayerSummary } from "@opg/protocol";
 import { afterEach } from "vitest";
 import { LocaleProvider } from "@opg/i18n";
-import { avatarOf, findPlayer, nameOf, PromptLine } from "./common";
+import { avatarOf, findPlayer, nameOf, PromptLine, PromptTitle, tileNameSize } from "./common";
 
 afterEach(() => {
   cleanup();
@@ -84,5 +84,27 @@ describe("PromptLine", () => {
       "Who's most likely to adopt a dozen cats?",
     );
     expect(screen.getByText("adopt a dozen cats")).toBeTruthy();
+  });
+});
+
+describe("PromptTitle", () => {
+  it("is a heading that reads as the whole question", () => {
+    render(
+      <LocaleProvider>
+        <PromptTitle prompt="adopt a dozen cats" size={26} level={1} />
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Who's most likely to adopt a dozen cats?",
+    );
+  });
+});
+
+describe("tileNameSize", () => {
+  it("shrinks a long name in a full row, never under the TV floor", () => {
+    expect(tileNameSize("Dov", 8)).toBe(38);
+    expect(tileNameSize("Wilhelmina B", 8)).toBeLessThan(38);
+    expect(tileNameSize("WWWWWWWWWWWW", 8)).toBe(28);
+    expect(tileNameSize("Wilhelmina B", 0)).toBe(38);
   });
 });

@@ -3,6 +3,7 @@ import type { GameSummary, PlayerSummary, PlayerRoomView } from "@opg/protocol";
 import {
   Avatar,
   Card,
+  Chip,
   Highlight,
   Icon,
   Marker,
@@ -14,7 +15,7 @@ import {
 } from "@opg/ui";
 import { format, joinNamesOr, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
-import { gameIconFor } from "../games";
+import { GameIcon } from "../games";
 
 export interface PhoneLobbyProps {
   view: PlayerRoomView;
@@ -226,7 +227,7 @@ function YouCard({
         gap: 16,
       }}
     >
-      <Tape right={40} top={-18} width={120} height={36} rotate={-3} />
+      <Tape right="11%" top={-18} width="34%" height={36} rotate={-3} />
       <Avatar id={me?.avatar ?? null} size={96} />
       <div
         style={{
@@ -321,19 +322,18 @@ function BlockedReason({ t }: { t: Dictionary }) {
       style={{
         display: "flex",
         alignItems: "center",
-        gap: 10,
-        padding: "12px 14px",
-        background: "var(--opg-paper)",
+        gap: 12,
+        padding: "14px 16px",
+        background: "var(--opg-card)",
         border: "4px solid var(--opg-marker)",
-        borderRadius: "var(--opg-radius-l)",
+        borderRadius: "var(--opg-radius-button)",
       }}
     >
-      <Icon name="monitor" size={22} color="var(--opg-marker)" />
+      <Icon name="monitor-off" size={28} color="var(--opg-marker)" />
       <div
         style={{
-          fontSize: 18,
+          fontSize: 20,
           fontWeight: 700,
-          // 18px bold is just under WCAG's 18.66px "large text", so this is body text.
           color: "var(--opg-marker-text)",
           lineHeight: 1.3,
         }}
@@ -359,20 +359,22 @@ function GameCard({ game, t }: { game: GameSummary; t: Dictionary }) {
       <div
         style={{
           display: "flex",
+          // At 200% text the name takes the whole line; the icon then goes under it.
+          flexWrap: "wrap",
           alignItems: "center",
           justifyContent: "space-between",
           gap: 14,
         }}
       >
-        <Marker size={26} style={{ lineHeight: 1.1 }}>
+        <Marker size={34} style={{ lineHeight: 1.1 }}>
           {game.name}
         </Marker>
-        <Icon name={gameIconFor(game.id)} size={40} />
+        <GameIcon id={game.id} size={52} />
       </div>
-      <div style={{ fontSize: 17, lineHeight: 1.35 }}>{game.blurb}</div>
+      <div style={{ fontSize: 19, lineHeight: 1.35 }}>{game.blurb}</div>
       <div
         style={{
-          fontSize: 16,
+          fontSize: 17,
           fontWeight: 700,
           color: "var(--opg-ink-secondary)",
         }}
@@ -477,31 +479,47 @@ function LobbyBody({
   );
 }
 
+/** "You're in!", with the room code under it, or beside it when this phone is the only screen. */
+function LobbyHeader({ view, t }: { view: PlayerRoomView; t: Dictionary }) {
+  const room = format(t.lobby.room, { code: view.code });
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: view.sharedScreen ? "column" : "row",
+        flexWrap: "wrap",
+        justifyContent: "space-between",
+        gap: view.sharedScreen ? 2 : 12,
+      }}
+    >
+      <Highlight style={{ alignSelf: "flex-start", padding: "0 10px" }}>
+        <Marker level={1} size={view.sharedScreen ? 40 : 32} style={{ lineHeight: 1.15 }}>
+          {t.lobby.youreIn}
+        </Marker>
+      </Highlight>
+      {view.sharedScreen ? (
+        <div style={{ fontSize: 17, fontWeight: 700, color: "var(--opg-ink-secondary)" }}>
+          {room}
+        </div>
+      ) : (
+        <Chip fontSize={20} style={{ fontWeight: 700 }}>
+          {room}
+        </Chip>
+      )}
+    </div>
+  );
+}
+
 export function PhoneLobby({ view, onChangeAvatar, onLeave }: PhoneLobbyProps) {
   const { t } = useLocale();
-  const me = findMe(view);
   const vip = findVip(view);
+  const youCard = <YouCard me={findMe(view)} onChangeAvatar={onChangeAvatar} t={t} />;
 
   return (
     <PhoneScreen>
-      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        <Highlight style={{ alignSelf: "flex-start", padding: "0 10px" }}>
-          <Marker level={1} size={40} style={{ lineHeight: 1.15 }}>
-            {t.lobby.youreIn}
-          </Marker>
-        </Highlight>
-        <div
-          style={{
-            fontSize: 17,
-            fontWeight: 700,
-            color: "var(--opg-ink-secondary)",
-          }}
-        >
-          {format(t.lobby.room, { code: view.code })}
-        </div>
-      </div>
+      <LobbyHeader view={view} t={t} />
 
-      <YouCard me={me} onChangeAvatar={onChangeAvatar} t={t} />
+      {view.sharedScreen ? youCard : null}
 
       <VipNote
         vipName={vipLabel(vip, t)}
@@ -510,8 +528,12 @@ export function PhoneLobby({ view, onChangeAvatar, onLeave }: PhoneLobbyProps) {
         t={t}
       />
 
+      {/* With no TV to show it, the picked game leads and your own card follows it. */}
       {view.sharedScreen ? null : (
-        <SelectedGameSection view={view} vipName={vipLabel(vip, t)} t={t} />
+        <>
+          <SelectedGameSection view={view} vipName={vipLabel(vip, t)} t={t} />
+          {youCard}
+        </>
       )}
 
       <Marker level={2} size={28} style={{ lineHeight: 1.15 }}>

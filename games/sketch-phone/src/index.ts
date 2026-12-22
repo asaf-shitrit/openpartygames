@@ -52,6 +52,7 @@ import {
   TEXT_MAX_LENGTH,
   VOTE_MS,
   WRITE_MS,
+  isReactPhase,
   type ChainLink,
   type SketchAction,
   type SketchPhase,
@@ -605,6 +606,7 @@ export const sketchPhone: GameDefinition<
   scores: (state) => ({ ...state.scores }),
   bot: botAction,
   awards: sketchPhoneAwards,
+  canReact: (state) => isReactPhase(state.phase),
 };
 
 export type { SketchState, SketchAction, SketchPhase };

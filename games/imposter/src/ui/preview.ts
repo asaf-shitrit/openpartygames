@@ -6,8 +6,8 @@ import type {
   PlayerRoomView,
   PlayerSummary,
 } from "@opg/protocol";
-import type { PreviewMoment } from "@opg/ui";
-import { LAST_CHANCE_MS, REVEAL_MS, resultDurationMs } from "../state";
+import type { PreviewMoment, PreviewStep } from "@opg/ui";
+import { DISCUSS_MS, isReactPhase, LAST_CHANCE_MS, REVEAL_MS, resultDurationMs } from "../state";
 import type { ImposterHostView, ImposterPlayerView } from "../state";
 
 const SERVER_NOW = 1735689600000;
@@ -21,9 +21,13 @@ const LEO = "leo";
 
 const WORD_CHECK_DEADLINE = SERVER_NOW + 6000;
 const CLUES_DEADLINE = SERVER_NOW + 22000;
+const DISCUSS_DEADLINE = SERVER_NOW + DISCUSS_MS - 18000;
 const VOTE_DEADLINE = SERVER_NOW + 31000;
 const REVEAL_DEADLINE = SERVER_NOW + 1000;
+const REVEAL_HOLD_DEADLINE = SERVER_NOW + REVEAL_MS - 7000;
 const LAST_CHANCE_DEADLINE = SERVER_NOW + 12000;
+/** A few seconds on from the empty field, which is how long typing a guess takes. */
+const TYPED_DEADLINE = SERVER_NOW + 8000;
 const RESULT_DEADLINE = SERVER_NOW + 7000;
 
 /** A reveal already at its 11s mark, so previews and tests render the settled end state. */
@@ -133,6 +137,7 @@ const HOST_BASE = {
   wordCount: 6,
   playerIds: ALL_IDS,
   clueOrder: CLUE_ORDER,
+  clueLap: null,
   totals: TOTALS,
 };
 
@@ -168,6 +173,37 @@ const hostClues: ImposterHostView = {
   guessCorrect: null,
   pointsThisWord: null,
   guessLength: null,
+};
+
+/** Five at the table, so two laps. Lap 2 starts one seat later than lap 1 did. */
+const FIVE_PLAYERS: PlayerSummary[] = PLAYERS.slice(0, 5);
+const FIVE_IDS = FIVE_PLAYERS.map((p) => p.id);
+const LAP_ONE_ORDER: PlayerId[] = [DOV, PRIYA, SAM, NOA, MAYA];
+const LAP_TWO_ORDER: PlayerId[] = [PRIYA, SAM, NOA, MAYA, DOV];
+
+const hostCluesLapOne: ImposterHostView = {
+  ...hostClues,
+  playerIds: FIVE_IDS,
+  clueOrder: LAP_ONE_ORDER,
+  clueLap: { number: 1, count: 2 },
+  currentSpeakerId: DOV,
+  doneSpeakerIds: [],
+};
+
+const hostCluesLapTwo: ImposterHostView = {
+  ...hostCluesLapOne,
+  clueOrder: LAP_TWO_ORDER,
+  clueLap: { number: 2, count: 2 },
+  currentSpeakerId: SAM,
+  doneSpeakerIds: [PRIYA],
+};
+
+const hostDiscuss: ImposterHostView = {
+  ...hostCluesLapTwo,
+  phase: "discuss",
+  clueLap: null,
+  currentSpeakerId: null,
+  doneSpeakerIds: LAP_TWO_ORDER,
 };
 
 const hostVote: ImposterHostView = {
@@ -315,6 +351,7 @@ const PLAYER_BASE = {
   wordNumber: 3,
   wordCount: 6,
   clueOrder: CLUE_ORDER,
+  clueLap: null,
   voteCandidates: [MAYA, PRIYA, SAM, NOA, LEO],
   votedCount: VOTED_IDS.length,
   totals: TOTALS,
@@ -357,6 +394,32 @@ const phoneYourTurn: ImposterPlayerView = {
   currentSpeakerId: DOV,
   isMyTurn: true,
   nextSpeakerId: PRIYA,
+};
+
+/** Priya watches Dov open the first of two laps, and she is up next. */
+const phoneWatchingLapOne: ImposterPlayerView = {
+  ...phoneYourTurn,
+  role: "imposter",
+  word: DECOY_WORD,
+  clueOrder: LAP_ONE_ORDER,
+  clueLap: { number: 1, count: 2 },
+  isMyTurn: false,
+};
+
+/** Sam's second clue. */
+const phoneYourTurnLapTwo: ImposterPlayerView = {
+  ...phoneYourTurn,
+  clueOrder: LAP_TWO_ORDER,
+  clueLap: { number: 2, count: 2 },
+  currentSpeakerId: SAM,
+  nextSpeakerId: NOA,
+};
+
+/** The table argues; the word stays one tap away. Maya is the VIP, Dov is not. */
+const phoneDiscuss: ImposterPlayerView = {
+  ...phoneCrewCard,
+  phase: "discuss",
+  clueOrder: LAP_TWO_ORDER,
 };
 
 /** Dov picking someone to vote for. */
@@ -599,7 +662,7 @@ function commonRoom(
     selectedGameId: "imposter",
     packs: [],
     lastResult: null,
-    game: { id: "imposter", view, stage, deadline, timerStartedAt },
+    game: { id: "imposter", canReact: isReactPhase(view.phase), view, stage, deadline, timerStartedAt },
     serverNow: SERVER_NOW,
     contentLanguage: "en" as const,
   };
@@ -701,6 +764,22 @@ const stressHostClues: ImposterHostView = {
   doneSpeakerIds: ["stress-0"],
 };
 
+/** The most crowded two-lap table: five long names. */
+const STRESS_FIVE_IDS = STRESS_IDS.slice(0, 5);
+const stressHostCluesLapTwo: ImposterHostView = {
+  ...stressHostClues,
+  playerIds: STRESS_FIVE_IDS,
+  clueOrder: STRESS_FIVE_IDS,
+  clueLap: { number: 2, count: 2 },
+};
+
+const stressHostDiscuss: ImposterHostView = {
+  ...stressHostClues,
+  phase: "discuss",
+  currentSpeakerId: null,
+  doneSpeakerIds: STRESS_IDS,
+};
+
 const stressHostVote: ImposterHostView = {
   ...stressHostClues,
   phase: "vote",
@@ -776,6 +855,17 @@ const stressPhoneCrewCard: ImposterPlayerView = {
   nextSpeakerId: null,
 };
 
+const stressPhoneTurnLapTwo: ImposterPlayerView = {
+  ...stressPhoneImposterTurn,
+  clueOrder: STRESS_FIVE_IDS,
+  clueLap: { number: 2, count: 2 },
+};
+
+const stressPhoneDiscuss: ImposterPlayerView = {
+  ...stressPhoneCrewCard,
+  phase: "discuss",
+};
+
 const stressPhoneVote: ImposterPlayerView = {
   ...stressPhoneImposterTurn,
   phase: "vote",
@@ -783,6 +873,42 @@ const stressPhoneVote: ImposterPlayerView = {
   currentSpeakerId: null,
   nextSpeakerId: null,
   votedCount: 3,
+};
+
+/** The word-check card is the only button on its screen that says whether it is pressed. */
+const TURN_CARD_OVER: readonly PreviewStep[] = [{ press: "button[aria-pressed]" }];
+
+/** Seven of eight catch the imposter: the big tile takes every voter it can ever hold. */
+const stressHostReveal: ImposterHostView = {
+  ...stressHostRevealWrong,
+  decoyWord: STRESS_TEXT,
+  tally: { [STRESS_IMPOSTER]: STRESS_CREW },
+  caught: true,
+};
+
+const stressHostLastChance: ImposterHostView = {
+  ...stressHostReveal,
+  phase: "last-chance",
+  guessLength: STRESS_GUESS.length,
+};
+
+const stressPhoneReveal: ImposterPlayerView = {
+  ...phoneReveal,
+  word: STRESS_TEXT,
+  clueOrder: STRESS_IDS,
+  totals: STRESS_TOTALS,
+  imposterId: STRESS_IMPOSTER,
+  myVote: STRESS_IMPOSTER,
+};
+
+const stressPhoneResult: ImposterPlayerView = {
+  ...phoneResult,
+  word: STRESS_TEXT,
+  crewWord: STRESS_TEXT,
+  clueOrder: STRESS_IDS,
+  totals: STRESS_TOTALS,
+  imposterId: STRESS_IMPOSTER,
+  myVote: STRESS_IMPOSTER,
 };
 
 // ---------- Final round ----------
@@ -820,6 +946,7 @@ export const imposterPreviews: Array<{
   surface: "host" | "phone";
   view: ImposterHostView | ImposterPlayerView;
   room: HostRoomView | PlayerRoomView;
+  steps?: readonly PreviewStep[];
 }> = [
   {
     label: "Host: check your phones",
@@ -832,6 +959,18 @@ export const imposterPreviews: Array<{
     surface: "host",
     view: hostClues,
     room: hostRoom(hostClues, CLUES_DEADLINE),
+  },
+  {
+    label: "Host: clues, lap 2 of 2",
+    surface: "host",
+    view: hostCluesLapTwo,
+    room: hostRoom(hostCluesLapTwo, CLUES_DEADLINE, null, FIVE_PLAYERS),
+  },
+  {
+    label: "Host: discuss",
+    surface: "host",
+    view: hostDiscuss,
+    room: hostRoom(hostDiscuss, DISCUSS_DEADLINE, null, FIVE_PLAYERS),
   },
   {
     label: "Host: vote",
@@ -931,6 +1070,30 @@ export const imposterPreviews: Array<{
     surface: "phone",
     view: phoneYourTurn,
     room: playerRoom(phoneYourTurn, DOV, CLUES_DEADLINE),
+  },
+  {
+    label: "Phone: Priya watching Dov's clue, lap 1 of 2",
+    surface: "phone",
+    view: phoneWatchingLapOne,
+    room: playerRoom(phoneWatchingLapOne, PRIYA, CLUES_DEADLINE, { players: FIVE_PLAYERS }),
+  },
+  {
+    label: "Phone: Sam your turn, lap 2 of 2",
+    surface: "phone",
+    view: phoneYourTurnLapTwo,
+    room: playerRoom(phoneYourTurnLapTwo, SAM, CLUES_DEADLINE, { players: FIVE_PLAYERS }),
+  },
+  {
+    label: "Phone: Maya discuss, VIP",
+    surface: "phone",
+    view: phoneDiscuss,
+    room: playerRoom(phoneDiscuss, MAYA, DISCUSS_DEADLINE, { players: FIVE_PLAYERS }),
+  },
+  {
+    label: "Phone: Dov discuss",
+    surface: "phone",
+    view: phoneDiscuss,
+    room: playerRoom(phoneDiscuss, DOV, DISCUSS_DEADLINE, { players: FIVE_PLAYERS }),
   },
   {
     label: "Phone: Dov vote selecting",
@@ -1078,6 +1241,42 @@ export const imposterPreviews: Array<{
     }),
   },
   {
+    label: "Phone (no-TV): Priya watching Dov's clue, lap 1 of 2",
+    surface: "phone",
+    view: phoneWatchingLapOne,
+    room: playerRoom(phoneWatchingLapOne, PRIYA, CLUES_DEADLINE, {
+      stage: hostCluesLapOne,
+      players: FIVE_PLAYERS,
+    }),
+  },
+  {
+    label: "Phone (no-TV): Sam your turn, lap 2 of 2",
+    surface: "phone",
+    view: phoneYourTurnLapTwo,
+    room: playerRoom(phoneYourTurnLapTwo, SAM, CLUES_DEADLINE, {
+      stage: hostCluesLapTwo,
+      players: FIVE_PLAYERS,
+    }),
+  },
+  {
+    label: "Phone (no-TV): Maya discuss, VIP",
+    surface: "phone",
+    view: phoneDiscuss,
+    room: playerRoom(phoneDiscuss, MAYA, DISCUSS_DEADLINE, {
+      stage: hostDiscuss,
+      players: FIVE_PLAYERS,
+    }),
+  },
+  {
+    label: "Phone (no-TV): Dov discuss",
+    surface: "phone",
+    view: phoneDiscuss,
+    room: playerRoom(phoneDiscuss, DOV, DISCUSS_DEADLINE, {
+      stage: hostDiscuss,
+      players: FIVE_PLAYERS,
+    }),
+  },
+  {
     label: "Phone (no-TV): Dov vote selecting",
     surface: "phone",
     view: phoneVoteSelecting,
@@ -1105,7 +1304,7 @@ export const imposterPreviews: Array<{
     surface: "phone",
     view: phoneLastChance,
     room: playerRoom(phoneLastChance, PRIYA, LAST_CHANCE_DEADLINE, {
-      stage: hostLastChance,
+      stage: { ...hostLastChance, guessLength: null },
     }),
   },
   {
@@ -1142,6 +1341,31 @@ export const imposterPreviews: Array<{
     }),
   },
   {
+    label: "Phone: worst case, imposter turn, lap 2 of 2 (long word, 5 long names)",
+    surface: "phone",
+    view: stressPhoneTurnLapTwo,
+    room: playerRoom(stressPhoneTurnLapTwo, STRESS_SPEAKER, CLUES_DEADLINE, {
+      players: STRESS_PLAYERS.slice(0, 5),
+    }),
+  },
+  {
+    label: "Phone: worst case, discuss (8 long names)",
+    surface: "phone",
+    view: stressPhoneDiscuss,
+    room: playerRoom(stressPhoneDiscuss, STRESS_SPEAKER, DISCUSS_DEADLINE, {
+      players: STRESS_PLAYERS,
+    }),
+  },
+  {
+    label: "Phone (no-TV): worst case, discuss, VIP (8 long names)",
+    surface: "phone",
+    view: stressPhoneDiscuss,
+    room: playerRoom(stressPhoneDiscuss, "stress-0", DISCUSS_DEADLINE, {
+      stage: stressHostDiscuss,
+      players: STRESS_PLAYERS,
+    }),
+  },
+  {
     label: "Phone: worst case, vote (8 long names)",
     surface: "phone",
     view: stressPhoneVote,
@@ -1154,6 +1378,18 @@ export const imposterPreviews: Array<{
     surface: "host",
     view: stressHostClues,
     room: hostRoom(stressHostClues, CLUES_DEADLINE, null, STRESS_PLAYERS),
+  },
+  {
+    label: "Host: worst case, clue turns, lap 2 of 2 (5 long names)",
+    surface: "host",
+    view: stressHostCluesLapTwo,
+    room: hostRoom(stressHostCluesLapTwo, CLUES_DEADLINE, null, STRESS_PLAYERS.slice(0, 5)),
+  },
+  {
+    label: "Host: worst case, discuss (8 long names)",
+    surface: "host",
+    view: stressHostDiscuss,
+    room: hostRoom(stressHostDiscuss, DISCUSS_DEADLINE, null, STRESS_PLAYERS),
   },
   {
     label: "Host: worst case, voting (8 long names)",
@@ -1172,6 +1408,126 @@ export const imposterPreviews: Array<{
     surface: "host",
     view: stressHostResult,
     room: hostRoom(stressHostResult, RESULT_PREVIEW_DEADLINE, null, STRESS_RESULT_PLAYERS),
+  },
+  {
+    // 7s in, between the last mark and the verdict: the only beat that shows the caption.
+    label: "Host: reveal, holding for the verdict",
+    surface: "host",
+    view: hostReveal,
+    room: hostRoom(hostReveal, REVEAL_HOLD_DEADLINE),
+  },
+  // The states below live in the component, not the view, so each is played with `steps`.
+  {
+    label: "Phone: Maya crew card, turned over",
+    surface: "phone",
+    view: phoneCrewCard,
+    room: playerRoom(phoneCrewCard, MAYA, WORD_CHECK_DEADLINE),
+    steps: TURN_CARD_OVER,
+  },
+  {
+    label: "Phone: Priya imposter card, turned over",
+    surface: "phone",
+    view: phoneImposterCard,
+    room: playerRoom(phoneImposterCard, PRIYA, WORD_CHECK_DEADLINE),
+    steps: TURN_CARD_OVER,
+  },
+  {
+    label: "Phone: Dov your turn, word hidden",
+    surface: "phone",
+    view: phoneYourTurn,
+    room: playerRoom(phoneYourTurn, DOV, CLUES_DEADLINE),
+    steps: [{ press: "div:has(> h2) + div button" }],
+  },
+  {
+    label: "Phone: Dov vote, Priya picked",
+    surface: "phone",
+    view: phoneVoteSelecting,
+    room: playerRoom(phoneVoteSelecting, DOV, VOTE_DEADLINE),
+    steps: [{ press: "button", text: "Priya" }],
+  },
+  {
+    label: "Phone: Priya last chance, typing",
+    surface: "phone",
+    view: phoneLastChance,
+    room: playerRoom(phoneLastChance, PRIYA, TYPED_DEADLINE),
+    steps: [{ type: "horse" }],
+  },
+  {
+    label: "Phone (no-TV): Dov vote, Priya picked",
+    surface: "phone",
+    view: phoneVoteSelecting,
+    room: playerRoom(phoneVoteSelecting, DOV, VOTE_DEADLINE, { stage: hostVote }),
+    steps: [{ press: "button", text: "Priya" }],
+  },
+  {
+    label: "Phone (no-TV): Priya last chance, typing",
+    surface: "phone",
+    view: phoneLastChance,
+    room: playerRoom(phoneLastChance, PRIYA, TYPED_DEADLINE, { stage: hostLastChance }),
+    steps: [{ type: "horse" }],
+  },
+  // The imposter's own side of a no-TV reveal and result, which is what the artboards draw.
+  {
+    label: "Phone (no-TV): Priya reveal settled",
+    surface: "phone",
+    view: phoneImposterReveal,
+    room: playerRoom(phoneImposterReveal, PRIYA, REVEAL_DEADLINE, { stage: hostReveal }),
+  },
+  {
+    label: "Phone (no-TV): Priya result settled",
+    surface: "phone",
+    view: phoneResultNope,
+    room: playerRoom(phoneResultNope, PRIYA, RESULT_PREVIEW_DEADLINE, {
+      stage: hostResultCaughtNope,
+    }),
+  },
+  {
+    label: "Phone: worst case, crew card turned over (long word)",
+    surface: "phone",
+    view: stressPhoneCrewCard,
+    room: playerRoom(stressPhoneCrewCard, STRESS_SPEAKER, WORD_CHECK_DEADLINE, {
+      players: STRESS_PLAYERS,
+    }),
+    steps: TURN_CARD_OVER,
+  },
+  {
+    label: "Host: worst case, reveal caught (7 votes on the imposter of 8 players)",
+    surface: "host",
+    view: stressHostReveal,
+    room: hostRoom(stressHostReveal, REVEAL_DEADLINE, null, STRESS_RESULT_PLAYERS),
+  },
+  {
+    label: "Host: worst case, last chance (12-letter name, 40-letter guess)",
+    surface: "host",
+    view: stressHostLastChance,
+    room: hostRoom(stressHostLastChance, LAST_CHANCE_DEADLINE, null, STRESS_RESULT_PLAYERS),
+  },
+  {
+    label: "Phone (no-TV): worst case, reveal (8 long names, 7 votes)",
+    surface: "phone",
+    view: stressPhoneReveal,
+    room: playerRoom(stressPhoneReveal, "stress-0", REVEAL_DEADLINE, {
+      players: STRESS_RESULT_PLAYERS,
+      stage: stressHostReveal,
+    }),
+  },
+  {
+    label: "Phone (no-TV): worst case, result (8 long names, 40-letter guess)",
+    surface: "phone",
+    view: stressPhoneResult,
+    room: playerRoom(stressPhoneResult, "stress-0", RESULT_PREVIEW_DEADLINE, {
+      players: STRESS_RESULT_PLAYERS,
+      stage: stressHostResult,
+    }),
+  },
+  {
+    label: "Phone (no-TV): worst case, vote (8 long names)",
+    surface: "phone",
+    view: stressPhoneVote,
+    room: playerRoom(stressPhoneVote, STRESS_SPEAKER, VOTE_DEADLINE, {
+      players: STRESS_PLAYERS,
+      stage: stressHostVote,
+    }),
   },
   {
     label: "Host: final round, last chance",
