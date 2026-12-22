@@ -122,6 +122,12 @@ describe("the phone screens", () => {
     expect(screen.queryByText(/words to write/)).toBeNull();
   });
 
+  it("names no chain while waiting: none is on stage until the replay", () => {
+    renderPhone("Phone: Maya sent");
+    expect(screen.getByText("Sent to Dov")).toBeTruthy();
+    expect(screen.queryByText(/^Chain \d/)).toBeNull();
+  });
+
   it("tells the last describer that their words end the chain", () => {
     const { preview } = renderPhone("Phone: Noa describing the last link");
     expect(preview.view.roundNumber).toBe(preview.view.roundCount);
