@@ -2,9 +2,8 @@
 // view never carries another player's prompt, title or vote. Each field is its own small helper
 // so buildHostView/buildPlayerView stay a flat object literal with no branching of their own.
 import type { PlayerId } from "@opg/protocol";
-import { doneDrawingCount, doneDrawingIds, galleryEntries } from "./rules";
+import { doneDrawingCount, doneDrawingIds, drawingIdsOf, galleryEntries } from "./rules";
 import {
-  drawingIdOf,
   type DoodleHostOption,
   type DoodleHostView,
   type DoodlePlayerOption,
@@ -34,6 +33,11 @@ function drawnCountsFor(state: DoodleState): Record<PlayerId, number> {
   return Object.fromEntries(state.playerIds.map((id) => [id, doneDrawingCount(state, id)]));
 }
 
+function dealtCountsFor(state: DoodleState): Record<PlayerId, number> {
+  if (state.phase !== "draw") return {};
+  return Object.fromEntries(state.playerIds.map((id) => [id, drawingIdsOf(state, id).length]));
+}
+
 function writtenIdsFor(state: DoodleState): PlayerId[] {
   return state.phase === "title" ? Object.keys(state.titles) : [];
 }
@@ -61,6 +65,7 @@ export function buildHostView(state: DoodleState): DoodleHostView {
     playerIds: [...state.playerIds],
     drawnIds: doneDrawingIds(state),
     drawnCounts: drawnCountsFor(state),
+    dealtCounts: dealtCountsFor(state),
     roundNumber: state.shownCount,
     roundCount: state.plannedRounds,
     artistId: drawing === null ? null : drawing.artistId,
@@ -77,8 +82,7 @@ export function buildHostView(state: DoodleState): DoodleHostView {
 
 function myPromptsOf(state: DoodleState, playerId: PlayerId): DoodlePlayerPrompt[] {
   if (state.phase !== "draw") return [];
-  return ([0, 1] as const).flatMap((slot) => {
-    const id = drawingIdOf(playerId, slot);
+  return drawingIdsOf(state, playerId).flatMap((id) => {
     const drawing = state.drawings[id];
     return drawing === undefined ? [] : [{ drawingId: id, prompt: drawing.prompt }];
   });
@@ -86,8 +90,7 @@ function myPromptsOf(state: DoodleState, playerId: PlayerId): DoodlePlayerPrompt
 
 function myStrokeCountsOf(state: DoodleState, playerId: PlayerId) {
   const counts: Record<string, number> = {};
-  for (const slot of [0, 1] as const) {
-    const id = drawingIdOf(playerId, slot);
+  for (const id of drawingIdsOf(state, playerId)) {
     const drawing = state.drawings[id];
     if (drawing !== undefined) counts[id] = drawing.doodle.s.length;
   }
@@ -96,8 +99,7 @@ function myStrokeCountsOf(state: DoodleState, playerId: PlayerId) {
 
 function myDoneOf(state: DoodleState, playerId: PlayerId) {
   const done: Record<string, boolean> = {};
-  for (const slot of [0, 1] as const) {
-    const id = drawingIdOf(playerId, slot);
+  for (const id of drawingIdsOf(state, playerId)) {
     const drawing = state.drawings[id];
     if (drawing !== undefined) done[id] = drawing.done;
   }

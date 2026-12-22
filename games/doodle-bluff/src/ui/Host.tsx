@@ -75,9 +75,14 @@ function PlayerTile({
   );
 }
 
-/** design/TVDoodleBluffDraw.dc.html: the draw phase is 130s where this is the only thing on the TV. */
-function drawingProgressLabel(t: Dictionary, done: number): string {
-  return format(t.doodleBluff.drawingOfTotal, { current: done + 1, total: 2 });
+/** Drawings this player was dealt. A view from before `dealtCounts` is from when everyone drew two. */
+function dealtTo(view: DoodleHostView, id: PlayerId): number {
+  return view.dealtCounts?.[id] ?? 2;
+}
+
+/** design/TVDoodleBluffDraw.dc.html: this is the only thing on the TV for the whole draw phase. */
+function drawingProgressLabel(t: Dictionary, view: DoodleHostView, id: PlayerId): string {
+  return format(t.doodleBluff.drawingOfTotal, { current: (view.drawnCounts[id] ?? 0) + 1, total: dealtTo(view, id) });
 }
 
 function TileGrid({ children, count }: { children: ReactNode; count: number }) {
@@ -105,8 +110,8 @@ function Draw({ view, players, deadline, timerStartedAt, clock }: SectionProps) 
             id={id}
             players={players}
             done={view.drawnIds.includes(id)}
-            doneLabel={t.doodleBluff.bothDone}
-            workingLabel={drawingProgressLabel(t, view.drawnCounts[id] ?? 0)}
+            doneLabel={dealtTo(view, id) > 1 ? t.doodleBluff.bothDone : t.doodleBluff.doneShort}
+            workingLabel={drawingProgressLabel(t, view, id)}
             t={t}
           />
         ))}

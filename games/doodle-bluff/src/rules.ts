@@ -10,6 +10,7 @@ import {
   type Stroke,
 } from "@opg/sdk";
 import {
+  DRAWING_SLOTS,
   drawingIdOf,
   MAX_POINTS_PER_CHUNK,
   MIN_OPTIONS,
@@ -70,21 +71,26 @@ export function titleErrorOf(
 
 // ---------- Draw phase ----------
 
-function isSlotDone(state: DoodleState, drawingId: string): boolean {
-  return state.drawings[drawingId]?.done === true;
+/**
+ * The drawings a player was dealt, in slot order. Read from the state, never from the size of the
+ * room: a room that shrinks mid-game, or one saved when everybody drew two, keeps what it dealt.
+ */
+export function drawingIdsOf(state: Pick<DoodleState, "drawings">, playerId: PlayerId): string[] {
+  return DRAWING_SLOTS.map((slot) => drawingIdOf(playerId, slot)).filter((id) => state.drawings[id] !== undefined);
 }
 
 export function isDoneDrawing(state: DoodleState, playerId: PlayerId): boolean {
-  return isSlotDone(state, drawingIdOf(playerId, 0)) && isSlotDone(state, drawingIdOf(playerId, 1));
+  const ids = drawingIdsOf(state, playerId);
+  return ids.length > 0 && doneDrawingCount(state, playerId) === ids.length;
 }
 
 export function doneDrawingIds(state: DoodleState): PlayerId[] {
   return state.playerIds.filter((id) => isDoneDrawing(state, id));
 }
 
-/** How many of a player's two drawings are finished. The TV shows this for the whole draw phase. */
+/** How many of a player's drawings are finished. The TV shows this for the whole draw phase. */
 export function doneDrawingCount(state: DoodleState, playerId: PlayerId): number {
-  return ([0, 1] as const).filter((slot) => isSlotDone(state, drawingIdOf(playerId, slot))).length;
+  return drawingIdsOf(state, playerId).filter((id) => state.drawings[id]?.done === true).length;
 }
 
 export function totalPoints(strokes: readonly Stroke[]): number {
@@ -101,12 +107,11 @@ export function chunkFits(existing: Doodle, chunk: readonly Stroke[]): boolean {
 
 // ---------- Shown-drawing queue ----------
 
-/** Round-robin candidate order: every player's first drawing, then every player's second. */
-export function candidateOrder(shuffledPlayerIds: readonly PlayerId[]): string[] {
-  return [
-    ...shuffledPlayerIds.map((id) => drawingIdOf(id, 0)),
-    ...shuffledPlayerIds.map((id) => drawingIdOf(id, 1)),
-  ];
+/** Round-robin candidate order: every player's first drawing, then every second one that was dealt. */
+export function candidateOrder(state: Pick<DoodleState, "drawings">, shuffledPlayerIds: readonly PlayerId[]): string[] {
+  return DRAWING_SLOTS.flatMap((slot) => shuffledPlayerIds.map((id) => drawingIdOf(id, slot))).filter(
+    (id) => state.drawings[id] !== undefined,
+  );
 }
 
 function isValidDrawing(drawing: DrawingSlot | undefined): drawing is DrawingSlot {

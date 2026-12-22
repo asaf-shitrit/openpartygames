@@ -110,6 +110,13 @@ describe("galleryFit", () => {
     expect(3 * (fit.doodleSize + 177) + 2 * 20).toBeLessThanOrEqual(808);
   });
 
+  it("keeps two rows inside the stage when the found-by line wraps, as it does for eight players", () => {
+    // A tile's chrome, then a 6px gap and two 28px lines at 1.2.
+    const fit = galleryFit(8);
+    expect(fit.withStatus).toBe(true);
+    expect(2 * (fit.doodleSize + 177 + 6 + 2 * 28 * 1.2) + 20).toBeLessThanOrEqual(808);
+  });
+
   it("treats an empty gallery as one row", () => {
     expect(galleryFit(0).doodleSize).toBe(220);
   });

@@ -2,7 +2,7 @@ import { minutesMatchLength } from "@opg/sdk/testing";
 import { describe, expect, it } from "vitest";
 import { doodleBluff } from "./index";
 import {
-  DRAW_MS,
+  drawMsFor,
   GALLERY_MS,
   REVEAL_MS,
   TITLE_MS,
@@ -10,18 +10,26 @@ import {
   shownCount,
 } from "./state";
 
-/** A full table: one drawing window, every shown doodle's title and vote timers run out, then the gallery. */
-const NOMINAL_MS =
-  DRAW_MS +
-  shownCount(doodleBluff.maxPlayers) * (TITLE_MS + VOTE_MS + REVEAL_MS) +
-  GALLERY_MS;
+/** One drawing window, every shown doodle's title and vote timers run out, then the gallery. */
+function nominalMs(players: number): number {
+  return drawMsFor(players) + shownCount(players) * (TITLE_MS + VOTE_MS + REVEAL_MS) + GALLERY_MS;
+}
+
+/** The most players who draw two each: the longest game there is. */
+const LONGEST_ROOM = 5;
 
 describe("Doodle Bluff's advertised length", () => {
-  it("is within 20% of what its phases add up to", () => {
-    expect(minutesMatchLength(doodleBluff.minutes, NOMINAL_MS)).toBe(true);
+  it.each([LONGEST_ROOM, doodleBluff.maxPlayers])("is within 20%% of what the phases add up to for %i players", (players) => {
+    expect(minutesMatchLength(doodleBluff.minutes, nominalMs(players))).toBe(true);
   });
 
-  it("would catch a game picker that promised 5 minutes", () => {
-    expect(minutesMatchLength(5, NOMINAL_MS)).toBe(false);
+  it("no other room size runs longer than the longest one", () => {
+    for (let n = doodleBluff.minPlayers; n <= doodleBluff.maxPlayers; n += 1) {
+      expect(nominalMs(n)).toBeLessThanOrEqual(nominalMs(LONGEST_ROOM));
+    }
+  });
+
+  it.each([LONGEST_ROOM, doodleBluff.maxPlayers])("would catch a game picker that promised %i players 5 minutes", (players) => {
+    expect(minutesMatchLength(5, nominalMs(players))).toBe(false);
   });
 });

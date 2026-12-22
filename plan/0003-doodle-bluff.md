@@ -38,7 +38,7 @@ Treat every row as settled. The plan is built around them.
 | Topic | Decision |
 |---|---|
 | Ink | **A palette of about six marker colours**, not a single ink. Colour is decoration only: no rule, score, title or vote ever references a stroke's colour |
-| Drawings per player | **Two prompts each, all drawn in one phase up front.** Then drawings are shown one at a time: everyone except the artist titles, then the room votes, exactly as Real or Nah handles lies and voting |
+| Drawings per player | **Two prompts each at 3–5 players, one each at 6–8 (#212), all drawn in one phase up front.** Every drawing made gets its round. Then drawings are shown one at a time: everyone except the artist titles, then the room votes, exactly as Real or Nah handles lies and voting |
 | Replay | **The drawing replays stroke by stroke** over a couple of seconds when it is shown, matching the staged reveals in `plan/0002-game-feel.md`. Stroke order and enough timing to replay must survive in the stored drawing |
 | Finale | **A gallery of every drawing at the finale**, then the drawings die with the room. Nothing stored server-side beyond the room, no accounts, no export |
 | Thin ballots | **Topped up with house titles from the content pack**, the same mechanism Real or Nah uses for decoys. The pack item carries house titles alongside the prompt. Playable at 3 players; the option minimum does not rise |
@@ -69,28 +69,30 @@ Where it differs:
 
 3–8 players, matching the platform (`packages/protocol/src/index.ts:32`–`:33`), at the platform's fixed ~15 minute length (`intent/0001-platform-mvp.md:134`).
 
-1. **`draw`** — one phase. Every player receives **two** secret prompts and draws both. Ends early when every connected player has marked both done.
+1. **`draw`** — one phase. Every player receives **two** secret prompts at 3–5 players, or **one** at 6–8, and draws them all. Ends early when every connected player has marked all of theirs done.
 2. **`title` / `vote` / `reveal`** — repeated once per *shown* drawing.
-3. **`gallery`** — every drawing made in the game, the shown ones and the unshown ones, on the TV.
+3. **`gallery`** — every drawing made in the game, on the TV.
 
 ### How many drawings get shown, with the arithmetic
 
-Eight players draw 16 drawings. At 77 s per shown drawing that is 20 minutes of titling alone, well past the platform's ~15 minutes. Three levers were considered:
+Two drawings each at eight players is 16 drawings. At 77 s per shown drawing that is 20 minutes of titling alone, well past the platform's ~15 minutes. Three levers were considered:
 
-- **Fewer drawings per player in a big room** — ruled out, since two each is settled.
+- **Fewer drawings per player in a big room** — used since #212. First ruled out, which left 2 to 6 players at a 6–8 player table spending half the draw phase on a drawing the room never played.
 - **A shorter per-round clock** — used, but only so far. 35 s is already brisk for writing a funny title while reading a picture, and the vote has to be long enough to read up to eight options.
-- **A cap on how many drawings get titled** — the lever that actually scales, and the one recommended.
+- **A cap on how many drawings get titled** — still in the rules as `TITLED_MAX`, but no new game reaches past it: five players land exactly on it.
 
 Proposed constants:
 
 ```
-DRAW_MS     = 130000     // both prompts, one phase
+DRAW_MS        = 130000  // two prompts, one phase
+DRAW_SINGLE_MS =  80000  // one prompt, at 6-8 players
 TITLE_MS    =  35000
 VOTE_MS     =  30000
 REVEAL_MS   =  12000     // fixed, one storyboard, like MLT (games/most-likely-to/src/state.ts:10)
 GALLERY_MS  =  20000
 TITLED_MAX  =     10
-shownCount(n) = min(2 * n, TITLED_MAX)
+drawingsPerPlayer(n) = n <= 5 ? 2 : 1
+shownCount(n) = min(drawingsPerPlayer(n) * n, TITLED_MAX)
 ```
 
 One shown drawing costs `35 + 30 + 12 = 77 s`.
@@ -100,18 +102,17 @@ One shown drawing costs `35 + 30 + 12 = 77 s`.
 | 3 | 6 | 6 | 130 s | 6 × 77 = 462 s | 20 s | **~10.2 min** |
 | 4 | 8 | 8 | 130 s | 8 × 77 = 616 s | 20 s | **~12.8 min** |
 | 5 | 10 | 10 | 130 s | 10 × 77 = 770 s | 20 s | **~15.3 min** |
-| 6 | 12 | 10 | 130 s | 770 s | 20 s | **~15.3 min** |
-| 7 | 14 | 10 | 130 s | 770 s | 20 s | **~15.3 min** |
-| 8 | 16 | 10 | 130 s | 770 s | 20 s | **~15.3 min** |
+| 6 | 6 | 6 | 80 s | 6 × 77 = 462 s | 20 s | **~9.4 min** |
+| 7 | 7 | 7 | 80 s | 7 × 77 = 539 s | 20 s | **~10.7 min** |
+| 8 | 8 | 8 | 80 s | 8 × 77 = 616 s | 20 s | **~11.9 min** |
 
-Five through eight players land flat at ~15.3 minutes, which is the target. Three and four players run short — 10 and 13 minutes — because there simply are not enough drawings. That is honest rather than ideal, and it matches Most Likely To already declaring `minutes: 12`. `minutes: 15` in the `GameDefinition`, which is what the picker shows (`packages/sdk/src/types.ts:129`).
+Five players is the longest game at ~15.3 minutes; every other table runs 9 to 13. `minutes: 13` in the `GameDefinition`, which is what the picker shows (`packages/sdk/src/types.ts:129`), is within 20% of both the longest game and a full table (`games/doodle-bluff/src/minutes.test.ts`).
 
-**Which drawings get shown, at 6–8 players.** Round-robin over `ctx.rng.shuffle(playerIds)`: pass one takes each player's first drawing, pass two takes each player's second, stopping at `TITLED_MAX`. So **every player's work is shown at least once** before anyone's is shown twice, and which players get a second showing is deterministic from the seed. At 8 players, 8 drawings are shown in pass one and 2 in pass two.
+**The order drawings are shown.** Round-robin over `ctx.rng.shuffle(playerIds)`: pass one takes each player's first drawing, pass two takes each second one that was dealt, stopping at `TITLED_MAX`. So **every player's work is shown at least once** before anyone's is shown twice, and the order is deterministic from the seed.
 
-**The second drawing is not wasted**, for three reasons worth saying out loud on the phone ("Draw two — we'll show as many as we have time for"):
-1. It is the **spare** when the first one never arrives (see Edge cases), which is what makes that edge case cheap to handle.
-2. Every drawing appears in the **gallery**, shown or not.
-3. Drawing two in one uninterrupted phase is a better experience than two short phases — nobody is sitting idle waiting for the slowest artist twice.
+**What a player was dealt is read from `state.drawings`, never from the size of the room.** A table that shrinks from six to five mid-draw keeps one drawing each and its 80 s clock, and a game saved when every table drew two keeps both and its 130 s one.
+
+**Where two are dealt**, at 3–5 players, the second is also the **spare** when the first one never arrives (see Edge cases), and drawing both in one uninterrupted phase beats two short ones — nobody sits idle waiting for the slowest artist twice.
 
 ### Scoring
 
@@ -135,7 +136,7 @@ Following `intent/0001-platform-mvp.md:63` — phones mirror the essentials, rev
 
 | Phase | TV | Phones |
 |---|---|---|
-| `draw` | "Everyone is drawing", a timer, and who has finished both. **No drawings.** | The pad, the player's own two secret prompts, the palette, undo, clear, done |
+| `draw` | "Everyone is drawing", a timer, and who has finished. **No drawings.** | The pad, the player's own secret prompts (two, or one at 6–8 players), the palette, undo, clear, done |
 | `title` | The drawing, replaying stroke by stroke over ~2.2 s then held finished, plus who has written | The drawing (finished immediately), the title box; the artist sees "Your drawing — sit tight" |
 | `vote` | The drawing and the ballot, plus who has voted | The drawing and tappable options; the artist is a spectator |
 | `reveal` | The full storyboard: fakes, who they fooled, the truth, the artist, standings | Personal result card, held back behind the TV beat (`plan/0002-game-feel.md:44`) |
@@ -229,7 +230,7 @@ function replaySchedule(doodle: Doodle, replayMs: number): StrokeWindow[];
 function replayStateAt(schedule: StrokeWindow[], elapsedMs: number): ReplayState;
 ```
 
-- Stored timings are a *relative shape*, not a wall clock — the artist had 130 s for two drawings and the replay is `REPLAY_MS = 2200`. `replaySchedule` sums `d + g` across the strokes (gaps already capped at 1000 ms so one long pause cannot swallow the budget) and scales the total to `REPLAY_MS`, preserving the ratios. A drawing with 3 strokes and one with 60 both take 2.2 s; the *rhythm* inside them differs.
+- Stored timings are a *relative shape*, not a wall clock — the artist had 130 s for two drawings, or 80 s for one, and the replay is `REPLAY_MS = 2200`. `replaySchedule` sums `d + g` across the strokes (gaps already capped at 1000 ms so one long pause cannot swallow the budget) and scales the total to `REPLAY_MS`, preserving the ratios. A drawing with 3 strokes and one with 60 both take 2.2 s; the *rhythm* inside them differs.
 - The in-progress stroke draws its points up to the elapsed fraction, so nothing pops.
 - **Both functions are pure over plain numbers**, unit-tested in node with no DOM. Table tests cover: an empty drawing, one stroke, all-gap-no-draw, and a drawing whose raw total is 200× `REPLAY_MS`.
 
@@ -247,17 +248,18 @@ The `Room` class is SQLite-backed — `apps/worker/wrangler.jsonc:20` declares `
 - Storage per Durable Object: 10 GB (irrelevant — one key).
 - WebSocket message size: 32 MiB, received only (also irrelevant — the self-imposed 4096-byte frame cap below is far tighter).
 
-**The gallery forces every drawing to survive to the end of the game.** All `2n` drawings stay in game state from the draw phase until `isOver`, including the ones never shown. At 8 players that is 16 drawings:
+**The gallery forces every drawing to survive to the end of the game.** All of them stay in game state from the draw phase until `isOver`. The most a game deals is ten, at five players; the 16-drawing rows are the table this was first sized for, eight players drawing two each, kept as the upper bound:
 
 | Case | Drawings | Each | In the snapshot | Share of 2 MB |
 |---|---|---|---|---|
-| 8 players, typical drawings | 16 | 2.7 KB | **43 KB** | 2.1% |
-| 8 players, every drawing at the caps | 16 | 16.3 KB | **261 KB** | 12.7% |
-| 5 players (the worst shown-count case), typical | 10 | 2.7 KB | 27 KB | 1.3% |
+| 8 players × 2 (before #212), typical drawings | 16 | 2.7 KB | **43 KB** | 2.1% |
+| 8 players × 2 (before #212), every drawing at the caps | 16 | 16.3 KB | **261 KB** | 12.7% |
+| 5 players (the most a game deals now), typical | 10 | 2.7 KB | **27 KB** | 1.3% |
+| 8 players, typical | 8 | 2.7 KB | 22 KB | 1.1% |
 
 Room overhead today — players, tokens, pack catalog, scores, per-round history — is a few KB.
 
-**Conclusion: keeping every drawing to the end of the game for the gallery costs at most ~13% of the snapshot limit, in a case where all 16 artists max out every cap.** Storage is not the constraint. Broadcast bandwidth is.
+**Conclusion: keeping every drawing to the end of the game for the gallery costs at most ~13% of the snapshot limit, even with 16 drawings that all max out every cap.** Storage is not the constraint. Broadcast bandwidth is.
 
 ### Getting a drawing to the server, given the message cap
 
@@ -282,7 +284,7 @@ A 2.7 KB drawing fits in one frame; a 16 KB one does not.
 
 The rule from `plan/0001-platform-mvp.md:20` is full views, no diffs: after every change each socket gets its own complete view. The hub broadcasts on a real change (`apps/worker/src/room-hub.ts:265`–`:272`, `:274`–`:281`) and builds each socket's own view (`apps/worker/src/room-hub.ts:284`–`:300`). A room has at most 9 sockets (8 players, `packages/protocol/src/index.ts:33`, plus the host).
 
-**The design rule that follows: outside the gallery, a view carries at most one drawing — the one currently being titled, voted on or revealed.** All 16 live in state; only one goes on the wire at a time.
+**The design rule that follows: outside the gallery, a view carries at most one drawing — the one currently being titled, voted on or revealed.** All of them live in state; only one goes on the wire at a time.
 
 | | Per broadcast (9 sockets) | Broadcasts | Subtotal |
 |---|---|---|---|
@@ -290,13 +292,13 @@ The rule from `plan/0001-platform-mvp.md:20` is full views, no diffs: after ever
 | One shown drawing, typical | (2 + 2.7) × 9 = **42 KB** | ~18 per round (title entry + 8 titles + vote entry + 7 picks + reveal) | ~760 KB per round |
 | Ten rounds, typical | | | **~7.6 MB per game across all sockets** (~845 KB per device) |
 | One shown drawing, at the caps | (2 + 16.3) × 9 = **165 KB** | ~18 | ~3 MB per round, ~30 MB per game |
-| **If a view carried all 16 instead** | ~10× | ~18 | **~76 MB — not acceptable** |
+| **If a view carried every drawing instead** (16, before #212) | ~10× | ~18 | **~76 MB — not acceptable** |
 
-**Measured** (`apps/worker/src/doodle-payload.test.ts`, 8 players, real view builders, the game frame `{ id, view, stage, deadline, timerStartedAt }`; the room chrome around it — player list, code, settings — is not counted): the title-phase host frame carrying one typical drawing is **3,209 B**, so the game view around the drawing is about 0.5 KB, well under the 2 KB assumed here. With one drawing at the caps it is 9,652 B. The per-round figures above therefore hold or come in lower.
+**Measured** (`apps/worker/src/doodle-payload.test.ts`, 5 players, real view builders, the game frame `{ id, view, stage, deadline, timerStartedAt }`; the room chrome around it — player list, code, settings — is not counted): the title-phase host frame carrying one typical drawing is **3,175 B**, so the game view around the drawing is about 0.5 KB, well under the 2 KB assumed here. With one drawing at the caps it is 9,618 B. The per-round figures above therefore hold or come in lower.
 
-**The gallery is the one place all drawings are on the wire at once, and it is affordable precisely because it happens once.** The gallery is a TV moment, so the **host view carries all 16 and the player views carry none** ("look up"). One broadcast of 16 × 2.7 KB + 2 KB = **~45 KB to a single socket**, or ~263 KB at the caps. In no-TV mode the same payload goes to 8 phone sockets instead: ~360 KB typical, ~2.1 MB at the caps, still once. **Measured** (`apps/worker/src/doodle-payload.test.ts`): the gallery host frame is **46,665 B** typical and **149,753 B** at the caps; a no-TV player frame (own view plus `stage`) is **47,102 B** typical and **150,190 B** at the caps, so ~377 KB and ~1.2 MB across 8 phones. The typical case matches the estimate; the cap case is well under half of the ~2.1 MB estimate, for the same small-delta reason as the single-doodle measurement.
+**The gallery is the one place all drawings are on the wire at once, and it is affordable precisely because it happens once.** The gallery is a TV moment, so the **host view carries all of them and the player views carry none** ("look up"). At the most a game deals, one broadcast of 10 × 2.7 KB + 2 KB = **~29 KB to a single socket**, or ~165 KB at the caps. In no-TV mode the same payload goes to each phone socket instead, still once. **Measured** (`apps/worker/src/doodle-payload.test.ts`): the gallery host frame is **29,286 B** typical and **93,716 B** at the caps; a no-TV player frame (own view plus `stage`) is **29,711 B** typical and **94,141 B** at the caps, so ~149 KB and ~471 KB across 5 phones. A full room's eight drawings are fewer than that per phone. The typical case matches the estimate; the cap case is well under it, for the same small-delta reason as the single-doodle measurement.
 
-This is also why **live stroke mirroring is out of scope**. Mirroring means one accepted change per stroke — roughly 15 per player per drawing, 240 per draw phase at 8 players drawing two each — each a full snapshot write plus a full broadcast to 9 sockets. `intent/0001-platform-mvp.md:128` requires WebSocket volume per round to stay bounded, and `plan/0001-platform-mvp.md:299` names it a billing risk. Quick Sketch needs a different transport, not this one.
+This is also why **live stroke mirroring is out of scope**. Mirroring means one accepted change per stroke — roughly 15 per player per drawing, 150 per draw phase at 5 players drawing two each — each a full snapshot write plus a full broadcast to 9 sockets. `intent/0001-platform-mvp.md:128` requires WebSocket volume per round to stay bounded, and `plan/0001-platform-mvp.md:299` names it a billing risk. Quick Sketch needs a different transport, not this one.
 
 **A future optimization, deliberately not in v1:** the repeated cost is re-sending an unchanged drawing 18 times per round. A keyed side-channel — views carry `drawingId`, and a drawing is pushed once per socket and cached client-side — would cut titling and voting to near zero drawing bytes, and would make the gallery free. It breaks "full views, no diffs", so it needs its own decision and its own reconnect story. Revisit only if slice 1's measurements demand it.
 
@@ -332,7 +334,7 @@ The palette control is a row of six swatches under the canvas, each a ≥44 px t
 
 **Undo and clear.** Undo pops the last stroke and repaints from the model — no pixel-level undo buffer, so it is exact and costs nothing. Clear empties the stroke list behind a confirm, since it is destructive and the phase is timed. Both ≥44 px.
 
-**Two prompts in one phase.** The pad shows prompt 1, and a "Next drawing" control switches to prompt 2 with its own canvas and its own undo stack. A progress marker ("Drawing 1 of 2") and the shared phase timer sit in the header. Switching back and forth is free — both models live in phone state. A player who only finishes one still has a valid drawing; see Edge cases.
+**Two prompts in one phase, at 3–5 players.** The pad shows prompt 1, and a "Next drawing" control switches to prompt 2 with its own canvas and its own undo stack. A progress marker ("Drawing 1 of 2") and the shared phase timer sit in the header. Switching back and forth is free — both models live in phone state. A player who only finishes one still has a valid drawing; see Edge cases. At 6–8 players there is one prompt, the marker reads "Drawing 1 of 1", and the control is not there.
 
 **Rotate, resize, reconnect.**
 - The model is grid coordinates, independent of pixels, so a rotation or a keyboard opening is a `ResizeObserver` repaint from the model. Nothing is lost. This is the main reason not to keep pixels.
@@ -347,19 +349,19 @@ The palette control is a row of six swatches under the canvas, each a ≥44 px t
 
 At 1920×1080 the drawing gets roughly a 900×900 box inside the doodle-notebook card, so one grid unit is ~0.9 px. `paintDoodle` scales the grid square to the card box. Line width scales with the box, minimum 4 px on the TV to match the kit's 4 px ink borders (`design/AVATARS.md`).
 
-The gallery lays out up to 16 drawings in a grid at ~360×360 each, inking in as a staggered cascade off one shared schedule, with each artist's avatar and the title that won beside it.
+The gallery lays out up to 10 drawings in a grid (and still fits the 16 of a game saved before #212), inking in as a staggered cascade off one shared schedule, with each artist's avatar and the title that won beside it.
 
 ### What a bot draws
 
 `bot(view, rng)` is pure and has no DOM (`packages/sdk/src/types.ts:150`), so:
 
 - `botDoodle(rng, drawingId)` returns a deterministic little scribble — 3 strokes of 8 points each, well under every cap, with `c` from the palette and plausible `d` / `g` values, all from `rng`, so the colour and replay-timing paths are exercised.
-- The bot submits it **through the real chunk action**, one chunk per `bot()` call, using `myStrokeCounts` from its own view to know what the server already has. So the chunk path, the `from` check and `doodle-done` are all covered by `runBotPlaythrough` (`packages/sdk/src/testing.ts:343`) — for **both** of its drawings.
+- The bot submits it **through the real chunk action**, one chunk per `bot()` call, using `myStrokeCounts` from its own view to know what the server already has. So the chunk path, the `from` check and `doodle-done` are all covered by `runBotPlaythrough` (`packages/sdk/src/testing.ts:343`) — for **every** drawing it was dealt.
 - Titles: `"bot title <id> <n>"`, mirroring Real or Nah's `"bot lie <id> <factNumber>"` (`plan/0001-platform-mvp.md:131`) so titles never collide as duplicates.
 - Vote: a random option that is not the bot's own.
 - **The bot must make progress on every call or return `null`** — never a repeatable no-op — because the harness only advances the fake clock when no bot acted (`packages/sdk/src/testing.ts:293`–`:308`), and `plan/0002-game-feel.md:57` records this exact trap.
 
-3-player and 8-player playthroughs with `disconnectRejoin` (`packages/sdk/src/testing.ts:225`–`:246`) then cover: a bot dropping mid-draw with one finished drawing and a partial second one on the server and rejoining to finish it, and a bot dropping mid-title.
+3-, 5-, 6- and 8-player playthroughs with `disconnectRejoin` (`packages/sdk/src/testing.ts:225`–`:246`) then cover: a bot dropping mid-draw with one finished drawing and a partial second one on the server and rejoining to finish it, and a bot dropping mid-title.
 
 ## Content: the `drawing-prompts` pack kind
 
@@ -439,7 +441,7 @@ Two, both CC0-1.0 with original prompts, matching the superlative packs (`packs/
 - `packs/doodle-bluff/doodle-everyday.json` — `rating: "family"`. Everyday and animal prompts. On by default (`plan/0001-platform-mvp.md:53`).
 - `packs/doodle-bluff/doodle-absurd.json` — `rating: "teen"`. Sillier, still classroom-safe.
 
-A pack needs at least `2 × MAX_PLAYERS = 16` prompts to fill an 8-player game without repeats; both starters ship 40+.
+A pack needs at least 10 prompts to fill the largest deal, two each at five players, without repeats; both starters ship 40+.
 
 Licensing per `CONTRIBUTING.md:75`–`:84`: `CC0-1.0`, original prompts written for the project, inbound = outbound, no NonCommercial content, no Jackbox names or text. The pack `attribution` string states authorship rather than claiming a public-domain *release* of someone else's work — the mistake commit `ec3d6b8` already fixed once for the Imposter packs.
 
@@ -447,7 +449,7 @@ Licensing per `CONTRIBUTING.md:75`–`:84`: `CC0-1.0`, original prompts written 
 
 The gallery is an in-game `gallery` phase before `isOver`, not part of the platform finale. The platform finale runs off `GameResultSummary`, which carries scores, winners and awards only (`packages/protocol/src/index.ts:91`–`:101`), and putting drawings there would put every drawing in every finale broadcast.
 
-**What the gallery costs the snapshot:** every drawing must survive from the draw phase to `isOver`, shown or not. At 8 players that is 16 drawings — **43 KB typical, 261 KB if all 16 max out every cap**, against the 2 MB key-plus-value limit. The arithmetic is in the snapshot table above. Even in a case the rules do not really allow, the gallery uses under 13% of the limit, so **no eviction, no "keep only the shown ones", no compaction is needed.**
+**What the gallery costs the snapshot:** every drawing must survive from the draw phase to `isOver`, shown or not. The most a game deals is ten — **27 KB typical** — and the older deal of 16 came to **43 KB typical, 261 KB if all 16 max out every cap**, against the 2 MB key-plus-value limit. The arithmetic is in the snapshot table above. Even in a case the rules do not really allow, the gallery uses under 13% of the limit, so **no eviction, no "keep only the shown ones", no compaction is needed.**
 
 **What dies, and when:**
 
@@ -461,9 +463,9 @@ The gallery is an in-game `gallery` phase before `isOver`, not part of the platf
 
 | Case | Behaviour |
 |---|---|
-| A player finishes only one of their two drawings | The finished one is theirs. The unfinished one is dropped and does not enter the shown queue or the gallery |
-| A player draws nothing at all | Neither drawing enters the queue. They still title, vote and score normally |
-| **A drawing that never arrives** (below `MIN_STROKES = 1`) | **Its slot is filled from the queue**, so the shown count holds. This is what the second drawing is really for: a player's spare covers their blank. If both are blank, the next player's spare fills the slot; if the queue is exhausted the round is skipped and the TV says "That's everything we've got" |
+| A player dealt two finishes only one | The finished one is theirs. The unfinished one is dropped and does not enter the shown queue or the gallery |
+| A player draws nothing at all | Nothing of theirs enters the queue. They still title, vote and score normally |
+| **A drawing that never arrives** (below `MIN_STROKES = 1`) | **Its slot is filled from the queue** where two were dealt: a player's spare covers their blank. At 6–8 players there is no spare, so a blank is one round fewer. If both are blank, the next player's spare fills the slot; if the queue is exhausted the round is skipped and the TV says "That's everything we've got" |
 | Artist disconnects during `draw` | The phase ends on the deadline with whatever chunks arrived; partial drawings above `MIN_STROKES` still count |
 | Artist kicked before their drawing is shown | Their drawings are dropped from the queue and from the gallery, and the queue refills |
 | Artist kicked during their round | The round finishes. Finders and forgers still score; the artist's points are dropped, as `onPlayerRemoved` drops their score entry. Follow MLT's frozen-reveal rule so the ceremony keeps its tiles (`games/most-likely-to/src/state.ts:43`–`:46`) |
@@ -495,7 +497,7 @@ What each phone shows:
 - **`title`** — nearly unchanged. The phone already carries the drawing full-size, because a player cannot write a title without seeing it. Two changes: the replay moves to the phone (same schedule, same `timerStartedAt` anchor, same finished-on-late-join rule), and the TV's "4 of 8 have written" banner moves into the existing `PhoneStrip` (`packages/ui/src/index.ts:141`).
 - **`vote`** — unchanged. Options are already on the phone.
 - **`reveal`** — **this is the real cost.** Today the reveal is a TV storyboard and the phone deliberately holds back a personal card behind it (`EyesOnTv`, `packages/ui/src/index.ts:53`; the follow model is `plan/0002-game-feel.md:44`). With no TV, the phone must run the *whole* storyboard: the drawing, each fake title with who it fooled, the truth, the artist, the standings. That is a second component, not a re-skin.
-- **`gallery`** — the grid moves to every phone. At 16 drawings that is a ~377 KB broadcast across 8 sockets, once, typical (~1.2 MB at the caps), measured in `apps/worker/src/doodle-payload.test.ts` at 47,102 B and 150,190 B per phone frame. That is in line with the ~360 KB / ~2.1 MB estimate or under it, so the swipeable one-at-a-time fallback this line held in reserve is not needed on size grounds.
+- **`gallery`** — the grid moves to every phone. At ten drawings that is a ~149 KB broadcast across 5 sockets, once, typical (~471 KB at the caps), measured in `apps/worker/src/doodle-payload.test.ts` at 29,711 B and 94,141 B per phone frame. That is in line with the estimate or under it, so the swipeable one-at-a-time fallback this line held in reserve is not needed on size grounds.
 
 Cost to opt in:
 
@@ -540,9 +542,9 @@ The four per-kind tables, the pack rules including the four-house-title minimum,
 **Done when:** `pnpm validate:packs` passes and rejects a bad pack for each new rule, including a house title that normalizes to the prompt and a prompt with only three house titles; `scripts/pack-rules.test.ts` covers every rule; the worker content tests cover `drawingPromptFromRow`; removing a table entry fails typecheck.
 
 ### Slice 3 — game rules
-`games/doodle-bluff/src/{state,rules,views,awards,index}.ts`. The draw phase with two prompts each, the chunk action with the `from` check, the shown-drawing queue and `TITLED_MAX`, titling reusing Real or Nah's text rules, ballot building with house top-up, scoring, the gallery phase, `onPlayerRemoved`, awards, bot.
+`games/doodle-bluff/src/{state,rules,views,awards,index}.ts`. The draw phase with two prompts each (one at 6–8 players since #212), the chunk action with the `from` check, the shown-drawing queue and `TITLED_MAX`, titling reusing Real or Nah's text rules, ballot building with house top-up, scoring, the gallery phase, `onPlayerRemoved`, awards, bot.
 
-**Done when:** unit tests cover every phase transition, every scoring path (including the artist earning nothing when nobody finds it), every row of the edge-case table, the ballot-size table at 3 players, the shown-drawing selection at 3 and 8 players, and the secrets rule (no view carries another player's prompt or title before reveal, `packages/sdk/src/types.ts:146`); a 3-player and an 8-player `runBotPlaythrough` with `disconnectRejoin` both finish with awards; a chunk replayed after a rejoin is a no-op; a snapshot round-trips through `restoreRoom` with 16 drawings in it.
+**Done when:** unit tests cover every phase transition, every scoring path (including the artist earning nothing when nobody finds it), every row of the edge-case table, the ballot-size table at 3 players, the shown-drawing selection at 3 and 8 players, and the secrets rule (no view carries another player's prompt or title before reveal, `packages/sdk/src/types.ts:146`); a 3-player and an 8-player `runBotPlaythrough` with `disconnectRejoin` both finish with awards; a chunk replayed after a rejoin is a no-op; a snapshot round-trips through `restoreRoom` with every drawing in it.
 
 ### Slice 4 — TV and phone UI
 `src/ui/`: Host, Phone, `reveal-timeline.ts`, the gallery, `preview.ts`, award copy. The pad wired to the chunk action with client-side batching and the `sessionStorage` mirror.
@@ -551,7 +553,7 @@ The four per-kind tables, the pack rules including the four-house-title minimum,
 
 **What slice 4 settled that this plan did not anticipate:**
 
-- **The host view needed `drawnCounts`.** The draw phase is 130 seconds during which per-player progress is the TV's only content, and `drawnIds` only names who finished *both* drawings, so the TV could not show the "Drawing 1 of 2" state the artboard specifies. It is filled during `draw` and empty in every other phase, so nothing else pays for it.
+- **The host view needed `drawnCounts`.** The draw phase is 130 seconds during which per-player progress is the TV's only content, and `drawnIds` only names who finished *both* drawings, so the TV could not show the "Drawing 1 of 2" state the artboard specifies. It is filled during `draw` and empty in every other phase, so nothing else pays for it. #212 added `dealtCounts` beside it, so the TV knows whether a player is on "1 of 2" or "1 of 1".
 - **`DoodleView` takes a required `label`.** It shipped `aria-hidden` with no alternative, which means the titling screen — where the entire task is to look at the drawing — offered a screen reader nothing at all. A freehand drawing cannot be described from its strokes, so the caller has to name it; making the prop required is what forces every caller to. The words sit in a visually-hidden span beside the canvas rather than a `role` on it, because a canvas is not an image element and `jsx-a11y(prefer-tag-over-role)` is right to say so.
 - **The TV overflowed the 1080 stage, and no test could have caught it.** At 8 players the reveal ran 233px past the bottom and clipped the card carrying the real title. The cause was flex-basis: `flexGrow: 1` leaves the basis at `auto`, which sizes a column from its content, so the phase bodies grew with the player count. happy-dom reports every rect as zero (this plan's own risk list says so), so this was found by playing a full 8-player game and measuring, and that is the only way it could have been found. **Every future TV screen in this game should be measured the same way before it ships.**
 - **`/dev/moments` does not host these previews.** `MomentPlayer` is built around `ImposterHostView` and Imposter's own phase constants; the previews are exported and used by tests, as Most Likely To's and Real or Nah's are. Generalizing the moments player is its own piece of work, not a slice-4 detail; it is tracked as issue #104.
@@ -564,7 +566,7 @@ Every row of the registration table, plus `e2e/browser/doodle-bluff.{ts,spec.ts}
 ### Slice 6 — feel, no-TV mode, playtest
 Beats and cues for the reveal and the gallery cascade, the cue-to-visual table, the no-TV solo reveal and phone gallery, the reduced-motion pass.
 
-**Done when:** every cue has a stated visual equivalent and a test; the no-TV reveal plays the whole storyboard on a phone with haptics only; **a real playtest with a TV and 3–8 phones** settles the timing table, the palette, `REPLAY_MS`, and whether 130 s is enough to draw two prompts on a phone.
+**Done when:** every cue has a stated visual equivalent and a test; the no-TV reveal plays the whole storyboard on a phone with haptics only; **a real playtest with a TV and 3–8 phones** settles the timing table, the palette, `REPLAY_MS`, and whether 130 s is enough to draw two prompts on a phone, and 80 s one.
 
 ### Verification checklist
 
@@ -581,12 +583,12 @@ Run before calling any slice done:
 
 - **Broadcast bandwidth is the binding constraint.** The room view is now measured (`apps/worker/src/doodle-payload.test.ts`): about 0.5 KB of game view around a 2.7 KB drawing, 3,209 B per title-phase host frame, so the per-game figures above are conservative. The test's ranges fail if a view change grows it materially.
 - **Drawing two prompts on a phone in 130 s is the hardest thing here to get right**, and no amount of unit testing settles it. It is a playtest question, and the timing table may move a lot.
-- **At 6–8 players, six of sixteen drawings are never titled.** The gallery and the spare-drawing rule are the mitigations, but a player whose second drawing was their good one will feel it. Decision D2.
-- **Three- and four-player games run short** — 10 and 13 minutes against a ~15 minute standard — because two drawings each is not enough content. Decision D2.
+- **At 6–8 players there is no spare drawing**, so a player who draws nothing costs the room a round. Accepted in #212: the alternative was every player drawing a second one that the room mostly never played. Decision D2.
+- **Most games run short of the ~15 minute standard** — 10 and 13 minutes at three and four players, 9 to 12 at six to eight. Decision D2.
 - **iOS Safari pointer behaviour.** `touch-action: none`, rubber-band scrolling, `pointercancel` fired by system gestures, and the address bar resizing the viewport mid-stroke. The `ResizeObserver` repaint covers the last; the rest needs a real device.
 - **happy-dom cannot render a canvas or report a layout rect**, so anything that drifts back into impure geometry or impure timing silently loses its test coverage and its CRAP score. The pure-function rule has to hold across every slice, not just slice 1.
 - **The gallery is the single largest message the game sends** — one broadcast carrying every drawing. Affordable once, but a reconnect storm during the gallery phase would repeat it. Worth watching in the playtest.
-- **Snapshot writes during the draw phase** grow with accumulated ink — ~16 writes against a snapshot heading toward 43 KB typical, 261 KB at the caps. Well inside the 2 MB limit, but more write volume than any existing game, and `plan/0001-platform-mvp.md:299` flags Durable Object billing.
+- **Snapshot writes during the draw phase** grow with accumulated ink — ~16 writes against a snapshot heading toward 43 KB typical, 261 KB at the caps. Ten drawings are the most now, 27 KB typical. Well inside the 2 MB limit, but more write volume than any existing game, and `plan/0001-platform-mvp.md:299` flags Durable Object billing.
 - **Prompt quality is the whole game.** A prompt that is not drawable, or that needs reading, kills a round, and a weak set of house titles makes a 3-player ballot obvious. There is no machine check for either; it is reviewer work.
 - **Scope creep toward live sync.** The moment someone asks "why doesn't the TV show it as they draw", the cost model above is the answer.
 - **The e2e browser suite drawing for real is slow.** Hence the "Send a squiggle" escape, which exists for accessibility first and pays for itself twice.
@@ -597,19 +599,19 @@ The maintainer settled ink, drawings per player, replay, the gallery, house titl
 
 **D1 — Protocol change or chunked upload.** **Decided: chunked upload, no protocol change.** `MAX_MESSAGE_LENGTH` is one length check on the raw frame before parsing (`packages/protocol/src/index.ts:227`), so it cannot be raised for a single action without weakening the guard for every message from every socket — and a drawing at the caps would need chunking anyway. Chunking costs nothing in the typical case, because a typical drawing fits in one chunk. Trade-off accepted: the rules carry a `from` cursor and a `doodle-done` action that a single-frame upload would not need, and the view has to expose `myStrokeCounts` so a reconnecting phone knows where to resume.
 
-**D2 — How the shown count scales, and the short small-room game.** **Decided: `shownCount(n) = min(2n, 10)` with a flat 77 s round**, giving the timing table above: flat ~15.3 minutes from 5 to 8 players, 10.2 at 3 and 12.8 at 4. The alternatives are a per-player-count clock (fiddly to test, hard to explain, and it makes a 3-player game feel padded rather than shorter) or showing all 16 at 8 players (20+ minutes of titling, past the platform standard). The small-room end was the open part: leave 3- and 4-player games short, or spend the saved minutes on a longer reveal and a longer gallery there. **They stay short, and get revisited at the slice 6 playtest**, since the 77 s round is itself a guess.
+**D2 — How the shown count scales, and the short small-room game.** **Revised by #212: two drawings each at 3–5 players, one each at 6–8, with a flat 77 s round**, giving the timing table above. The first decision was two each at every size with `shownCount(n) = min(2n, 10)`, which held 5 to 8 players flat at ~15.3 minutes but left up to six drawings unplayed. The alternatives are a per-player-count clock (fiddly to test, hard to explain, and it makes a 3-player game feel padded rather than shorter) or showing all 16 at 8 players (20+ minutes of titling, past the platform standard). The small-room end was the open part: leave 3- and 4-player games short, or spend the saved minutes on a longer reveal and a longer gallery there. **They stay short, and get revisited at the slice 6 playtest**, since the 77 s round is itself a guess.
 
 **D3 — Where `DOODLE_INKS` lives.** **Decided: `packages/ui`, not the game package.** The draw-your-own-avatar picker that `intent/0001-platform-mvp.md:56` promises is the next caller, and Sketch Phone and Shirt Fight (`ROADMAP.md:54`, `ROADMAP.md:86`) are the ones after that. The design pass owns all six hex values; the palette table above holds placeholders for indices 2–5 until it runs (D7).
 
 **D4 — Whether the replay carries per-stroke timing or is paced synthetically.** **Decided: per-stroke `d` and `g`, as specified above.** Synthetic pacing off point counts would cost zero bytes and is a real option — at 2.2 s nobody is auditing the rhythm. The reason to store timing is that a hesitation before the punchline detail is the thing that makes a replay feel like watching a person rather than a plotter, and 18% of a 2.7 KB payload is a cheap price. If slice 1's measurements come in worse than estimated, dropping `g` alone recovers half of it with most of the character intact.
 
-**D5 — Whether the gallery is host-only or mirrored to phones in TV mode.** **Decided: host-only in TV mode**, phones showing "look up". It keeps the largest message in the game down to a single socket (measured 46,665 B, rather than ~420 KB mirrored to 8 phones as well; `apps/worker/src/doodle-payload.test.ts`) and it is the right staging — a gallery is something a room looks at together. No-TV mode necessarily mirrors it to phones. The counter-argument is that a player might want to see their own drawing up close, which a "show me mine" tap could serve without putting all 16 in every view.
+**D5 — Whether the gallery is host-only or mirrored to phones in TV mode.** **Decided: host-only in TV mode**, phones showing "look up". It keeps the largest message in the game down to a single socket (measured 29,286 B, rather than ~150 KB mirrored to 5 phones as well; `apps/worker/src/doodle-payload.test.ts`) and it is the right staging — a gallery is something a room looks at together. No-TV mode necessarily mirrors it to phones. The counter-argument is that a player might want to see their own drawing up close, which a "show me mine" tap could serve without putting them all in every view.
 
-**D6 — Mirroring in-progress strokes to `sessionStorage`.** **Decided: yes, on stroke end.** A phone reload mid-draw currently loses everything, and with two drawings and a 130 s phase there is more to lose than in any other game. At most ~33 KB, keyed per room and drawing, dead when the tab closes, every access wrapped because a private window throws. The cost is one more thing that can go stale; the `drawingId` key makes staleness harmless.
+**D6 — Mirroring in-progress strokes to `sessionStorage`.** **Decided: yes, on stroke end.** A phone reload mid-draw currently loses everything, and with up to two drawings and a phase of 80 to 130 s there is more to lose than in any other game. At most ~33 KB, keyed per room and drawing, dead when the tab closes, every access wrapped because a private window throws. The cost is one more thing that can go stale; the `drawingId` key makes staleness harmless.
 
 **D7 — Design artboards before UI code.** Same rule no-TV mode adopted. The pad, the six-ink palette, the TV drawing card and the finale gallery get `design/*.dc.html` artboards, approved, before any component is written, and **the design pass owns the six `DOODLE_INKS` hex values** rather than the placeholders in the palette table above. The pad is the one screen in the product where a mouse lies about the experience, so settling its geometry on paper first is cheaper than discovering it on a phone.
 
-**D8 — Scope is slices 1 through 6.** Including the no-TV opt-in, which is why no-TV mode lands first. The human playtest that slice 6 calls for — real phones, a real TV, and the question of whether 130 s is enough to draw two prompts — stays with the maintainer.
+**D8 — Scope is slices 1 through 6.** Including the no-TV opt-in, which is why no-TV mode lands first. The human playtest that slice 6 calls for — real phones, a real TV, and the question of whether 130 s is enough to draw two prompts and 80 s one — stays with the maintainer.
 
 **D9 — where the stroke model lives.** **Decided and done: `packages/sdk/src/doodle.ts`.** Slice 1 put it in
 `packages/ui/src/doodle/types.ts` and slice 3 repeated it in `games/doodle-bluff/src/state.ts`, because

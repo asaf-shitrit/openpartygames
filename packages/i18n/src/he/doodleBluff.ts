@@ -33,7 +33,7 @@ export const doodleBluff: Dictionary["doodleBluff"] = {
   drawnBy: "צויר על ידי {name}",
   lookUp: "תסתכלו למעלה",
   galleryOnTv: "הגלריה על הטלוויזיה.",
-  waitingOnPrompts: "מחכים למשימות שלכם…",
+  waitingOnPrompts: "המשימה בדרך…",
   nextDrawing: "הציור הבא",
   drawThisNoWords: "ציירו את זה — בלי מילים: {prompt}",
   doneShort: "בוצע",
@@ -70,7 +70,7 @@ export const doodleBluff: Dictionary["doodleBluff"] = {
   roomIsVoting: "החדר מצביע",
   awards: {
     penOfThePeople: "העט של העם",
-    penOfThePeopleDetail: "הכותרות האמיתיות שלכם נמצאו על ידי {people}",
+    penOfThePeopleDetail: "מה שצויר זוהה על ידי {people}",
     masterForger: "אמנות הזיוף",
     masterForgerDetail: "הכותרות המזויפות רימו {people}",
     sharpEye: "עין חדה",
