@@ -97,6 +97,13 @@ describe("LinedCard", () => {
     expect(el.style.paddingLeft).toBe("");
   });
 
+  it("moves the gutter and the painted rules together when the rules are wider apart", () => {
+    const { container } = render(<LinedCard ruleGap={64}>lines</LinedCard>);
+    const el = firstChild(container);
+    expect(el.style.getPropertyValue("--opg-rule-gap")).toBe("64px");
+    expect(el.style.paddingInlineStart).toBe("82px");
+  });
+
   it("merges an extra className", () => {
     const { container } = render(
       <LinedCard className="extra">lines</LinedCard>,

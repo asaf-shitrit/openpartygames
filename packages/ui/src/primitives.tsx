@@ -79,14 +79,22 @@ export function StickyNote({
 export interface LinedCardProps {
   children: ReactNode;
   tilt?: number;
+  /** Space between the blue rules, and from the edge to the red margin. 38 on phones, 64 on the TV. */
+  ruleGap?: number;
   style?: CSSProperties;
   className?: string;
 }
 
-/** Lined index card: red margin line at 38px, blue rules every 38px. */
+/** Hands the rule spacing to `.opg-lined`, which paints the rules. */
+function ruleGapStyle(gap: number) {
+  return { "--opg-rule-gap": `${gap}px` };
+}
+
+/** Lined index card: a red margin line, and blue rules at the same spacing. */
 export function LinedCard({
   children,
   tilt = 1,
+  ruleGap = 38,
   style,
   className,
 }: LinedCardProps) {
@@ -100,7 +108,8 @@ export function LinedCard({
         // Logical, not physical: this gap exists to clear the margin rule `.opg-lined`
         // paints, and that rule follows the card's own text direction. A physical left
         // padding puts the gap on the opposite side from the rule in Hebrew.
-        paddingInlineStart: 56,
+        paddingInlineStart: ruleGap + 18,
+        ...ruleGapStyle(ruleGap),
         transform: `rotate(${tilt}deg)`,
         ...style,
       }}
