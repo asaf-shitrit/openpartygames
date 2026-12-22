@@ -59,3 +59,16 @@ export interface PreviewMoment {
   /** Labels of the no-TV phone previews, each staged with the host preview's view. */
   noTvPhones: readonly string[];
 }
+
+/**
+ * One thing a player does on a screen before a preview is shown, for a state that lives in the
+ * component rather than in the view: a picked row, a typed answer, a flipped card.
+ * `/dev/screens` plays a preview's steps in order, then says the screen is ready.
+ *
+ * `press` and `into` are CSS selectors, not words, so a step works in every language. `text`
+ * narrows `press` to the first match containing it; use it for content that is not translated,
+ * such as a player's name. `into` defaults to the screen's first text field.
+ */
+export type PreviewStep =
+  | { press: string; text?: string }
+  | { type: string; into?: string };

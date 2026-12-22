@@ -5,10 +5,11 @@
 // measurement can never race a ticking timer. Without an id it lists what is there.
 import { useEffect } from "react";
 import { Stage } from "@opg/ui";
-import type { ServerClock } from "@opg/ui";
+import type { PreviewStep, ServerClock } from "@opg/ui";
 import { gameUiFor, preloadGameUi } from "../games";
 import { LOADING_ATTRIBUTE } from "../loading";
 import { appScreenById } from "./app-screens";
+import { playSteps } from "./play-steps";
 import { SCREENS, screenById, screenIdFromSearch, timingOf } from "./screens";
 import type { AppCase, HostCase, PhoneCase, ScreenCase } from "./screens";
 
@@ -97,7 +98,11 @@ function ScreenView({ screen }: { screen: ScreenCase }) {
  * measurement can land on a blank page — and a blank page violates nothing, which would make
  * the layout suite pass by measuring nothing at all.
  */
-function useScreenReady(id: string | null, gameId: string | null): void {
+function useScreenReady(
+  id: string | null,
+  gameId: string | null,
+  steps: readonly PreviewStep[],
+): void {
   useEffect(() => {
     if (id === null) return undefined;
     let cancelled = false;
@@ -107,13 +112,16 @@ function useScreenReady(id: string | null, gameId: string | null): void {
     // App screens wait too: the lobby's QR code loads on demand behind an empty square.
     void (async () => {
       await screensLoaded(gameId);
+      // The preview's own steps come before the signal: until they have played, the screen on
+      // show is not the state the preview is named after.
+      await playSteps(steps, () => cancelled);
       if (!cancelled) document.body.dataset.screen = id;
     })();
     return () => {
       cancelled = true;
       delete document.body.dataset.screen;
     };
-  }, [id, gameId]);
+  }, [id, gameId, steps]);
 }
 
 /** Resolves once the game's screens (or an app screen's QR code) are loaded and painted. */
@@ -133,10 +141,12 @@ function loadingMessageGone(): Promise<void> {
   });
 }
 
+const NO_STEPS: readonly PreviewStep[] = [];
+
 export function ScreenGallery({ search }: { search?: string }) {
   const id = screenIdFromSearch(search ?? window.location.search);
   const screen = id === null ? null : screenById(id);
-  useScreenReady(id, screen?.gameId ?? null);
+  useScreenReady(id, screen?.gameId ?? null, screen?.steps ?? NO_STEPS);
   if (id === null) return <ScreenIndex />;
   if (screen === null) return <Missing text={`No screen with id ${id}`} />;
   return <ScreenView screen={screen} />;

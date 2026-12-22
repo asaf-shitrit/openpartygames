@@ -161,7 +161,7 @@ export {
 export { useFullscreen, useScreenWakeLock } from "./screen";
 export type { FullscreenControl } from "./screen";
 
-export type { ServerClock, GameUi, PreviewMoment } from "./game-ui";
+export type { ServerClock, GameUi, PreviewMoment, PreviewStep } from "./game-ui";
 
 export { doodleInkNames, DOODLE_INKS } from "./doodle/inks";
 export {
