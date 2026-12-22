@@ -117,6 +117,18 @@ describe("the phone screens", () => {
     expect(screen.getByText(en.sketchPhone.nextUpWords)).toBeTruthy();
   });
 
+  it("promises a drawing, not more writing, once words are sent", () => {
+    renderPhone("Phone: Maya sent the first line");
+    expect(screen.getByText("Next up: words to draw")).toBeTruthy();
+    expect(screen.queryByText(/words to write/)).toBeNull();
+  });
+
+  it("names no chain while waiting: none is on stage until the replay", () => {
+    renderPhone("Phone: Maya sent");
+    expect(screen.getByText(en.sketchPhone.sent)).toBeTruthy();
+    expect(screen.queryByText(/^Chain \d/)).toBeNull();
+  });
+
   it("tells the last describer that their words end the chain", () => {
     const { preview } = renderPhone("Phone: Noa describing the last link");
     expect(preview.view.roundNumber).toBe(preview.view.roundCount);
