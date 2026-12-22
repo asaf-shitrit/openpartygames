@@ -21,7 +21,21 @@ const BADGE: CSSProperties = {
 
 const SIZES = {
   tv: { box: { gap: 14, padding: "6px 24px", border: "4px solid var(--opg-ink)", fontSize: 40 }, times: 52 },
-  phone: { box: { gap: 6, padding: "1px 10px", border: "3px solid var(--opg-ink)", fontSize: 17 }, times: 21 },
+  phone: {
+    box: {
+      gap: "0 6px",
+      padding: "1px 10px",
+      border: "3px solid var(--opg-ink)",
+      fontSize: 17,
+      // One line until the text is enlarged; then it wraps inside its outline instead of running
+      // off the phone, and never narrower than its longest word.
+      flexWrap: "wrap",
+      whiteSpace: "normal",
+      minWidth: "min-content",
+      maxWidth: "100%",
+    },
+    times: 21,
+  },
 } satisfies Record<"tv" | "phone", { box: CSSProperties; times: number }>;
 
 export interface FinalRoundBadgeProps {
