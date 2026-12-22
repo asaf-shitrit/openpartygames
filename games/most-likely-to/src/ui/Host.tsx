@@ -8,6 +8,7 @@ import {
   Card,
   Icon,
   PhaseEnter,
+  Tape,
   Timer,
   TvHeader,
   playFx,
@@ -19,7 +20,7 @@ import {
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { MltHostView, MltPhase } from "../state";
-import { avatarOf, nameOf, PromptLine } from "./common";
+import { avatarOf, isCompactRow, nameOf, PromptTitle, tileNameSize } from "./common";
 import { HostReveal } from "./HostReveal";
 
 const TILTS = [-1.5, 1, -1, 1.5, -1, 2];
@@ -48,6 +49,12 @@ function avatarLabel(t: Dictionary, players: PlayerSummary[], id: PlayerId): str
 
 // ---------- vote ----------
 
+const PROMPT_CARD: CSSProperties = {
+  flex: "1 1 0",
+  minWidth: 0,
+  padding: "44px 48px 38px",
+};
+
 function VoteHeading({ view, deadline, timerStartedAt, clock }: SectionProps) {
   const { t } = useLocale();
   return (
@@ -56,16 +63,20 @@ function VoteHeading({ view, deadline, timerStartedAt, clock }: SectionProps) {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: 48,
+        gap: 64,
       }}
     >
-      <PromptLine prompt={view.prompt} size={46} level={1} />
+      <Card tilt={-0.6} style={PROMPT_CARD}>
+        <Tape left={72} top={-28} width={240} height={54} />
+        <PromptTitle prompt={view.prompt} size={68} level={1} />
+      </Card>
       <div
         style={{
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
           gap: 12,
+          flexShrink: 0,
         }}
       >
         <Timer
@@ -75,7 +86,7 @@ function VoteHeading({ view, deadline, timerStartedAt, clock }: SectionProps) {
           startedAt={timerStartedAt}
           ticks
         />
-        <div style={{ fontSize: 36, fontWeight: 700 }}>
+        <div style={{ fontSize: 36, fontWeight: 700, whiteSpace: "nowrap" }}>
           {format(t.mostLikelyTo.votedOfTotalTv, {
             voted: view.votedIds.length,
             total: view.playerIds.length,
@@ -86,7 +97,37 @@ function VoteHeading({ view, deadline, timerStartedAt, clock }: SectionProps) {
   );
 }
 
-function VoteStatus({ hasVoted, t }: { hasVoted: boolean; t: Dictionary }) {
+/** Fills the height the row leaves, so a one-line name still lines up with a two-line one. */
+const TILE_NAME: CSSProperties = {
+  flexGrow: 1,
+  maxWidth: "100%",
+  display: "flex",
+  alignItems: "center",
+  fontWeight: 700,
+  lineHeight: 1.1,
+  textAlign: "center",
+};
+
+interface TileLook {
+  avatar: number;
+  status: number;
+  icon: number;
+  /** The pencil beside "Thinking…". In Hebrew the word alone fills a narrow tile. */
+  pencil: boolean;
+}
+
+const ROOMY_TILE: TileLook = { avatar: 150, status: 30, icon: 36, pencil: true };
+const COMPACT_TILE: TileLook = { avatar: 120, status: 28, icon: 28, pencil: false };
+
+function VoteStatus({
+  hasVoted,
+  look,
+  t,
+}: {
+  hasVoted: boolean;
+  look: TileLook;
+  t: Dictionary;
+}) {
   return (
     <div
       style={{
@@ -94,16 +135,19 @@ function VoteStatus({ hasVoted, t }: { hasVoted: boolean; t: Dictionary }) {
         alignItems: "center",
         gap: 8,
         height: 44,
-        fontSize: 30,
+        fontSize: look.status,
+        whiteSpace: "nowrap",
         fontWeight: 700,
         color: hasVoted ? undefined : "var(--opg-ink-secondary)",
       }}
     >
-      <Icon
-        name={hasVoted ? "check" : "pencil"}
-        size={hasVoted ? 36 : 34}
-        color={hasVoted ? "var(--opg-marker)" : "var(--opg-muted)"}
-      />
+      {hasVoted || look.pencil ? (
+        <Icon
+          name={hasVoted ? "check" : "pencil"}
+          size={look.icon}
+          color={hasVoted ? "var(--opg-marker)" : "var(--opg-muted)"}
+        />
+      ) : null}
       <div>{hasVoted ? t.mostLikelyTo.voted : t.mostLikelyTo.thinking}</div>
     </div>
   );
@@ -114,10 +158,12 @@ function VoteTile({
   index,
   hasVoted,
   justArrived,
+  playerCount,
   players,
   t,
 }: {
   id: PlayerId;
+  playerCount: number;
   index: number;
   hasVoted: boolean;
   justArrived: boolean;
@@ -125,6 +171,8 @@ function VoteTile({
   t: Dictionary;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
+  const look = isCompactRow(playerCount) ? COMPACT_TILE : ROOMY_TILE;
+  const name = nameOf(players, id, t.common.someone);
   const play = useCue();
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -133,7 +181,7 @@ function VoteTile({
     playFx(cardRef.current, "pop", reduced);
   }, [justArrived, play, reduced]);
   return (
-    <div ref={cardRef}>
+    <div ref={cardRef} style={{ display: "flex", flexDirection: "column" }}>
       <Card
         variant={index % 2 === 0 ? "M" : "Malt"}
         tilt={TILTS[index % TILTS.length]}
@@ -141,6 +189,7 @@ function VoteTile({
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
+          flexGrow: 1,
           gap: 12,
           padding: "26px 12px 24px",
           border: hasVoted
@@ -150,13 +199,11 @@ function VoteTile({
       >
         <Avatar
           id={avatarOf(players, id)}
-          size={150}
+          size={look.avatar}
           alt={avatarLabel(t, players, id)}
         />
-        <div style={{ fontSize: 38, fontWeight: 700, lineHeight: 1.1 }}>
-          {nameOf(players, id, t.common.someone)}
-        </div>
-        <VoteStatus hasVoted={hasVoted} t={t} />
+        <div style={{ ...TILE_NAME, fontSize: tileNameSize(name, playerCount) }}>{name}</div>
+        <VoteStatus hasVoted={hasVoted} look={look} t={t} />
       </Card>
     </div>
   );
@@ -168,7 +215,7 @@ function Vote(props: SectionProps) {
   const arrivals = useArrivals(view.votedIds);
   useMusic("tension");
   return (
-    <div style={{ ...BODY, gap: 64 }}>
+    <div style={{ ...BODY, gap: 52 }}>
       <VoteHeading {...props} />
       <div
         style={{
@@ -184,6 +231,7 @@ function Vote(props: SectionProps) {
             index={index}
             hasVoted={view.votedIds.includes(id)}
             justArrived={arrivals.includes(id)}
+            playerCount={view.playerIds.length}
             players={players}
             t={t}
           />
