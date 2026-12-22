@@ -60,7 +60,7 @@ function FavouriteCard({ view, players, clock }: { view: FavouriteView; players:
       background="var(--opg-highlight-soft)"
       style={{ marginTop: 22, padding: "0 18px 16px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}
     >
-      <FavouriteStamp size={34} lift={28} />
+      <FavouriteStamp size={34} lift={28} level={1} />
       {favourite === undefined ? (
         <div style={{ fontSize: 19, fontWeight: 700 }}>{t.sketchPhone.noFavourite}</div>
       ) : (

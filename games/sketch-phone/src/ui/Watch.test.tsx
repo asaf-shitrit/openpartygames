@@ -2,14 +2,16 @@
 // What someone who joined mid-game sees of a reveal, drawn from the TV's own fixtures.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { LocaleProvider } from "@opg/i18n";
+import { en, LocaleProvider } from "@opg/i18n";
+import type { SketchHostView } from "../state";
+import { linkLabel } from "./common";
 import { sketchPhoneHostPreviews } from "./preview";
 import { Watch } from "./Watch";
 
 afterEach(cleanup);
 
 /** The TV preview called `label`, on a joiner's phone, `elapsedMs` into its phase. */
-function watch(label: string, elapsedMs = 60_000) {
+function watch(label: string, elapsedMs = 60_000): SketchHostView {
   const preview = sketchPhoneHostPreviews.find((each) => each.label === label);
   if (preview === undefined || preview.surface !== "host") throw new Error(`no TV preview labelled ${label}`);
   const { room, view } = preview;
@@ -26,6 +28,7 @@ function watch(label: string, elapsedMs = 60_000) {
       />
     </LocaleProvider>,
   );
+  return view;
 }
 
 function title(): string {
@@ -34,9 +37,13 @@ function title(): string {
 
 describe("Watch", () => {
   it("names whose chain is playing and shows its newest links", () => {
-    watch("Host: replay");
+    const { links } = watch("Host: replay");
     expect(title()).toBe("Priya's chain");
-    expect(screen.getByText("a duck with a briefcase")).toBeTruthy();
+    const [words, drawing] = (links ?? []).slice(-2);
+    if (words?.kind !== "words" || drawing?.kind !== "drawing") throw new Error("the fixture should end on a drawing");
+    expect(screen.getByText(words.text ?? "")).toBeTruthy();
+    // Once under the drawing, once as the drawing's own spoken label.
+    expect(screen.getAllByText(linkLabel(en, "drawing", "Leo"))).toHaveLength(2);
   });
 
   it("shows the room's favourite link", () => {

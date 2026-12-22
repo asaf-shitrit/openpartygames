@@ -131,12 +131,13 @@ export function WordsSheet({
 }
 
 /** "Favourite!" stamped across the top edge of the card it sits in. */
-export function FavouriteStamp({ size, lift }: { size: number; lift: number }) {
+export function FavouriteStamp({ size, lift, level }: { size: number; lift: number; level?: 1 }) {
   const { t } = useLocale();
   return (
     <div style={{ alignSelf: "stretch", containerType: "inline-size", marginTop: -lift, display: "flex", justifyContent: "center" }}>
       <Stamp
         size={size}
+        level={level}
         style={{
           background: "var(--opg-card)",
           border: `${Math.max(4, Math.round(size / 13))}px solid var(--opg-marker)`,
