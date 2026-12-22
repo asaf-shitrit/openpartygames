@@ -14,15 +14,20 @@ export type IconName =
   | "mask"
   | "cards"
   | "monitor"
+  | "monitor-off"
   | "expand"
   | "kick"
   | "point"
-  | "link";
+  | "link"
+  | "phone"
+  | "play";
 
 interface IconSpec {
   viewBox: string;
   strokeWidth: number;
   nodes: ReactNode;
+  /** The same drawing coloured in with `fill`, for the icons that stand for a game. */
+  filled?: (fill: string) => ReactNode;
 }
 
 const ICONS = {
@@ -58,6 +63,12 @@ const ICONS = {
     nodes: (
       <>
         <path d="M4 20h4L19 9l-4-4L4 16z" />
+        <path d="M13.5 6.5l4 4" />
+      </>
+    ),
+    filled: (fill) => (
+      <>
+        <path d="M4 20h4L19 9l-4-4L4 16z" fill={fill} />
         <path d="M13.5 6.5l4 4" />
       </>
     ),
@@ -114,6 +125,16 @@ const ICONS = {
         <ellipse cx="70" cy="52" rx="9" ry="6" />
       </>
     ),
+    filled: (fill) => (
+      <>
+        <path
+          d="M8 38c14-10 28-10 42 0 14-10 28-10 42 0v12c0 18-12 30-26 30-8 0-13-5-16-11-3 6-8 11-16 11C20 80 8 68 8 50z"
+          fill={fill}
+        />
+        <ellipse cx="30" cy="52" rx="9" ry="6" fill="var(--opg-paper)" />
+        <ellipse cx="70" cy="52" rx="9" ry="6" fill="var(--opg-paper)" />
+      </>
+    ),
   },
   cards: {
     viewBox: "0 0 100 100",
@@ -139,6 +160,30 @@ const ICONS = {
         <path d="M52 46l9 9 17-19" transform="rotate(9 65 45)" />
       </>
     ),
+    filled: (fill) => (
+      <>
+        <rect
+          x="12"
+          y="24"
+          width="50"
+          height="62"
+          rx="8"
+          transform="rotate(-10 37 55)"
+          fill="var(--opg-card)"
+        />
+        <path d="M28 48l14 14M42 48L28 62" transform="rotate(-10 37 55)" />
+        <rect
+          x="40"
+          y="14"
+          width="50"
+          height="62"
+          rx="8"
+          transform="rotate(9 65 45)"
+          fill={fill}
+        />
+        <path d="M52 46l9 9 17-19" transform="rotate(9 65 45)" stroke="var(--opg-marker)" />
+      </>
+    ),
   },
   monitor: {
     viewBox: "0 0 24 24",
@@ -147,6 +192,16 @@ const ICONS = {
       <>
         <rect x="3" y="5" width="18" height="12" rx="2" />
         <path d="M8 21h8M12 17v4" />
+      </>
+    ),
+  },
+  "monitor-off": {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2.4,
+    nodes: (
+      <>
+        <rect x="3" y="5" width="18" height="12" rx="2" />
+        <path d="M8 21h8M12 17v4M4 4l16 16" />
       </>
     ),
   },
@@ -177,6 +232,16 @@ const ICONS = {
         <path d="M36 38l8-10c3-4 9-4 11 1l-3 9" />
       </>
     ),
+    filled: (fill) => (
+      <>
+        {/* The whole hand in one shape to carry the colour; the finger lines go over it. */}
+        <path
+          d="M34 38h2l8-10c3-4 9-4 11 1l-3 9h34a6 6 0 0 1 0 12H60c5 0 8 3 8 6.5S65 63 60 63c5 0 8 3 8 6.5S65 76 60 76c4 0 6 2.5 6 5.5S64 87 60 87H38c-12 0-22-10-22-22V56c0-10 8-18 18-18z"
+          fill={fill}
+        />
+        <path d="M36 38h16" />
+      </>
+    ),
   },
   link: {
     viewBox: "0 0 24 24",
@@ -188,6 +253,21 @@ const ICONS = {
       </>
     ),
   },
+  phone: {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2.4,
+    nodes: (
+      <>
+        <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+        <path d="M11 18h2" />
+      </>
+    ),
+  },
+  play: {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2,
+    nodes: <path d="M7 5l12 7-12 7z" fill="currentColor" />,
+  },
 } satisfies Record<IconName, IconSpec>;
 
 export interface IconProps {
@@ -195,6 +275,8 @@ export interface IconProps {
   size?: number;
   color?: string;
   strokeWidth?: number;
+  /** Colours in an icon that has a coloured drawing (mask, cards, point, pencil). */
+  fill?: string;
   style?: CSSProperties;
   /** Accessible label; omit for icons that are already labelled by adjacent text. */
   title?: string;
@@ -205,10 +287,11 @@ export function Icon({
   size = 28,
   color,
   strokeWidth,
+  fill,
   style,
   title,
 }: IconProps) {
-  const spec = ICONS[name];
+  const spec: IconSpec = ICONS[name];
   return (
     <svg
       // Lets styles.css mirror reading-order arrows under [dir="rtl"] without a useLocale()
@@ -227,7 +310,7 @@ export function Icon({
       role={title ? "img" : undefined}
     >
       {title ? <title>{title}</title> : null}
-      {spec.nodes}
+      {fill !== undefined && spec.filled ? spec.filled(fill) : spec.nodes}
     </svg>
   );
 }

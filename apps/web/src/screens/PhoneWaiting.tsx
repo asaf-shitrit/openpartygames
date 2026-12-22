@@ -201,6 +201,8 @@ function PlayersSection({
 export function PhoneWaiting({ view }: { view: PlayerRoomView }) {
   const { t } = useLocale();
   const me = findMe(view);
+  // Under "Who's playing": the people in the game, not you or anyone else waiting to join it.
+  const playing = view.players.filter((player) => !player.waitingForNextGame);
 
   return (
     <PhoneScreen>
@@ -214,7 +216,7 @@ export function PhoneWaiting({ view }: { view: PlayerRoomView }) {
 
       <WaitingNote t={t} />
 
-      <PlayersSection players={view.players} you={view.you} t={t} />
+      <PlayersSection players={playing} you={view.you} t={t} />
     </PhoneScreen>
   );
 }

@@ -83,7 +83,7 @@
       "h": 844,
       "screen": {
         "game": "app",
-        "label": "Phone: join a room"
+        "label": "Phone: join, code and name typed"
       }
     },
     {
@@ -96,7 +96,7 @@
       "h": 844,
       "screen": {
         "game": "app",
-        "label": "Phone: avatar picker"
+        "label": "Phone: avatar picker, two doodles taken"
       }
     },
     {
@@ -119,7 +119,7 @@
       "x": 4080,
       "y": 1280,
       "w": 390,
-      "h": 1240,
+      "h": 1560,
       "screen": {
         "game": "app",
         "label": "Phone: VIP controls"
@@ -449,38 +449,41 @@
     },
     {
       "file": "PhoneNoTvLobbyStarter.dc.html",
-      "title": "Phone \u00b7 No-TV \u00b7 Lobby (starter)",
+      "title": "Phone \u00b7 No-TV \u00b7 VIP controls with the room code (scrolls)",
       "page": "no-tv",
       "x": 450,
       "y": 0,
       "w": 390,
-      "h": 844,
-      "screen": null
+      "h": 1880,
+      "screen": {
+        "game": "app",
+        "label": "Phone: VIP controls, no shared screen"
+      }
     },
     {
       "file": "PhoneNoTvLobbyPlayer.dc.html",
-      "title": "Phone \u00b7 No-TV \u00b7 Lobby (not the VIP)",
+      "title": "Phone \u00b7 No-TV \u00b7 Lobby (not the VIP, scrolls)",
       "page": "no-tv",
       "x": 900,
       "y": 0,
       "w": 390,
-      "h": 844,
+      "h": 1080,
       "screen": {
         "game": "app",
-        "label": "Phone: lobby, worst case (no shared screen, 8 long names)"
+        "label": "Phone: lobby, no shared screen and a TV game picked"
       }
     },
     {
       "file": "PhoneNoTvVipPicker.dc.html",
-      "title": "Phone \u00b7 No-TV \u00b7 VIP picker, blocked game",
+      "title": "Phone \u00b7 No-TV \u00b7 VIP picker, blocked game (scrolls)",
       "page": "no-tv",
       "x": 1350,
       "y": 0,
       "w": 390,
-      "h": 1240,
+      "h": 1930,
       "screen": {
         "game": "app",
-        "label": "Phone: VIP controls, worst case (8 long names, every pack, an error)"
+        "label": "Phone: VIP controls, no shared screen and a TV game picked"
       }
     },
     {
@@ -514,7 +517,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Word check",
       "page": "no-tv",
       "x": 0,
-      "y": 1440,
+      "y": 2130,
       "w": 390,
       "h": 844,
       "screen": {
@@ -527,7 +530,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Clue turns",
       "page": "no-tv",
       "x": 450,
-      "y": 1440,
+      "y": 2130,
       "w": 390,
       "h": 844,
       "screen": {
@@ -540,7 +543,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Vote",
       "page": "no-tv",
       "x": 900,
-      "y": 1440,
+      "y": 2130,
       "w": 390,
       "h": 844,
       "screen": {
@@ -553,7 +556,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Reveal",
       "page": "no-tv",
       "x": 1350,
-      "y": 1440,
+      "y": 2130,
       "w": 390,
       "h": 844,
       "screen": {
@@ -566,7 +569,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Last chance",
       "page": "no-tv",
       "x": 1800,
-      "y": 1440,
+      "y": 2130,
       "w": 390,
       "h": 844,
       "screen": {
@@ -579,7 +582,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Round result",
       "page": "no-tv",
       "x": 2250,
-      "y": 1440,
+      "y": 2130,
       "w": 390,
       "h": 844,
       "screen": {
