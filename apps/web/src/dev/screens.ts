@@ -283,6 +283,11 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
   { appId: "tv-privacy", label: "TV: privacy", surface: "host" },
   { appId: "privacy", label: "Phone: privacy", surface: "phone" },
   { appId: "tv-reconnecting", label: "TV: reconnecting overlay", surface: "host" },
+  {
+    appId: "tv-final-scores-doodle-bluff",
+    label: "TV: final scores, Doodle Bluff awards",
+    surface: "host",
+  },
   { appId: "join-typed", label: "Phone: join, code and name typed", surface: "phone" },
   {
     appId: "avatar-picker-taken",

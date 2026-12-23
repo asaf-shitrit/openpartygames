@@ -750,6 +750,27 @@ function TvFinalScoresSketchPhoneScreen() {
   return <TvFinalScores view={view} clock={clockAt(SERVER_NOW + 40_000)} />;
 }
 
+/** Doodle Bluff's own awards, the muse among them. */
+function TvFinalScoresDoodleBluffScreen() {
+  const players = [
+    makePlayer({ id: "p1", name: "Priya", avatar: "drop" }),
+    makePlayer({ id: "p2", name: "Sam", avatar: "star" }),
+    makePlayer({ id: "p3", name: "Lee", avatar: "cat" }),
+  ];
+  const result = makeResultWithAwards({
+    gameId: "doodle-bluff",
+    scores: { p1: 6500, p2: 5000, p3: 4000 },
+    winnerIds: ["p1"],
+    awards: [
+      { id: "pen-of-the-people", playerIds: ["p1"], value: 4 },
+      { id: "master-forger", playerIds: ["p2"], value: 3 },
+      { id: "muse", playerIds: ["p3"], value: 2 },
+    ],
+  });
+  const view = makeHostView({ players, games: ALL_GAMES, lastResult: result });
+  return <TvFinalScores view={view} clock={clockAt(SERVER_NOW + 40_000)} />;
+}
+
 function TvCreditsScreen() {
   return <TvCredits />;
 }
@@ -927,6 +948,7 @@ const APP_SCREEN_COMPONENTS = {
   "tv-final-scores": TvFinalScoresScreen,
   "tv-final-scores-worst": TvFinalScoresWorstScreen,
   "tv-final-scores-sketch-phone": TvFinalScoresSketchPhoneScreen,
+  "tv-final-scores-doodle-bluff": TvFinalScoresDoodleBluffScreen,
   "tv-final-scores-ranks": TvFinalScoresRanksScreen,
   "tv-final-scores-all-tied": TvFinalScoresAllTiedScreen,
   "tv-final-scores-all-tied-crown": TvFinalScoresAllTiedCrownScreen,

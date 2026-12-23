@@ -174,6 +174,25 @@ describe("HostReveal, staged from the start", () => {
     expect(screen.getByText("Maya, Dov, Maya and Dov")).toBeTruthy();
   });
 
+  it("stamps only the artist's pick", () => {
+    vi.useFakeTimers();
+    const [lie] = REVEAL.titles;
+    if (lie === undefined) throw new Error("no lie");
+    const other = { ...lie, optionId: "o3", text: "a duck on a unicycle" };
+    setup(7300, hostView({ reveal: { ...REVEAL, titles: [other, { ...lie, picked: true }] } }));
+    expect(screen.getAllByText("Artist's Pick")).toHaveLength(1);
+    expect(screen.getByText("Artist's Pick").parentElement?.textContent).toContain("a cat riding a skateboard");
+  });
+
+  it("names no house for a picked title whose author left", () => {
+    vi.useFakeTimers();
+    const [lie] = REVEAL.titles;
+    if (lie === undefined) throw new Error("no lie");
+    setup(7300, hostView({ reveal: { ...REVEAL, titles: [{ ...lie, authorId: null, picked: true, authorLeft: true }] } }));
+    expect(screen.getByText("Someone")).toBeTruthy();
+    expect(screen.queryByText(/House title/)).toBeNull();
+  });
+
   it("shows nobody found it when foundByIds is empty", () => {
     vi.useFakeTimers();
     const view = hostView({

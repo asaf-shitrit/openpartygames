@@ -225,39 +225,6 @@ export function topUpWithHouseTitles(
 
 // ---------- Reveal and scoring ----------
 
-function fooledTitleOf(
-  option: DoodleOption,
-  votes: Record<PlayerId, string>,
-  playerIds: readonly PlayerId[],
-  multiplier: number,
-): DoodleFooledTitle {
-  const fooledIds = playerIds.filter((id) => votes[id] === option.id);
-  return {
-    optionId: option.id,
-    text: option.text,
-    authorId: option.authorId,
-    fooledIds,
-    points: fooledIds.length * POINTS_PER_FOOL * multiplier,
-  };
-}
-
-/** Every fake title worth telling the story of: an authored one, or a house title that fooled someone. */
-function revealedTitlesOf(
-  options: readonly DoodleOption[],
-  votes: Record<PlayerId, string>,
-  playerIds: readonly PlayerId[],
-  multiplier: number,
-): DoodleFooledTitle[] {
-  const out: DoodleFooledTitle[] = [];
-  for (const option of options) {
-    if (option.isTruth) continue;
-    const title = fooledTitleOf(option, votes, playerIds, multiplier);
-    const houseFooled = option.isHouse === true && title.fooledIds.length > 0;
-    if (title.authorId !== null || houseFooled) out.push(title);
-  }
-  return out;
-}
-
 export interface Ballot {
   drawingId: string;
   drawing: DrawingSlot;
@@ -266,6 +233,41 @@ export interface Ballot {
   playerIds: readonly PlayerId[];
   /** Multiplies every award. Default 1. */
   multiplier?: number;
+  /** The artist's favourite fake title. It pays nothing. */
+  artistPickId?: string | null;
+}
+
+/** The titles the artist may pick from: everything on the ballot but the truth. */
+export function fakeOptions(options: readonly DoodleOption[] | null): DoodleOption[] {
+  return (options ?? []).filter((o) => !o.isTruth);
+}
+
+function fooledTitleOf(option: DoodleOption, ballot: Ballot): DoodleFooledTitle {
+  const { votes, playerIds, multiplier = 1, artistPickId } = ballot;
+  const fooledIds = playerIds.filter((id) => votes[id] === option.id);
+  const title: DoodleFooledTitle = {
+    optionId: option.id,
+    text: option.text,
+    authorId: option.authorId,
+    fooledIds,
+    points: fooledIds.length * POINTS_PER_FOOL * multiplier,
+  };
+  if (option.id !== artistPickId) return title;
+  title.picked = true;
+  if (option.authorId === null && option.isHouse !== true) title.authorLeft = true;
+  return title;
+}
+
+/**
+ * Every fake title worth telling the story of: an authored one, the artist's favourite whoever
+ * wrote it, or a house title that fooled someone.
+ */
+function revealedTitlesOf(ballot: Ballot): DoodleFooledTitle[] {
+  return fakeOptions(ballot.options).flatMap((option) => {
+    const title = fooledTitleOf(option, ballot);
+    const houseFooled = option.isHouse === true && title.fooledIds.length > 0;
+    return title.authorId !== null || title.picked === true || houseFooled ? [title] : [];
+  });
 }
 
 export function computeReveal(ballot: Ballot): DoodleReveal {
@@ -279,7 +281,7 @@ export function computeReveal(ballot: Ballot): DoodleReveal {
     truthOptionId: truthId,
     prompt: drawing.prompt,
     foundByIds,
-    titles: revealedTitlesOf(options, votes, playerIds, multiplier),
+    titles: revealedTitlesOf(ballot),
     artistPoints: foundByIds.length * POINTS_PER_FOUND * multiplier,
   };
 }
@@ -325,6 +327,12 @@ export function addPoints(scores: Record<PlayerId, number>, gained: Record<Playe
 
 // ---------- History and gallery ----------
 
+function titleRecordOf(title: DoodleFooledTitle) {
+  const record: DoodleRoundRecord["titles"][number] = { authorId: title.authorId, fooledIds: Array.from(title.fooledIds) };
+  if (title.picked === true) record.picked = true;
+  return record;
+}
+
 export function roundRecordOf(state: DoodleState): DoodleRoundRecord | null {
   const reveal = state.reveal;
   if (reveal === null) return null;
@@ -332,7 +340,7 @@ export function roundRecordOf(state: DoodleState): DoodleRoundRecord | null {
     drawingId: reveal.drawingId,
     artistId: reveal.artistId,
     foundByIds: [...reveal.foundByIds],
-    titles: reveal.titles.map((t) => ({ authorId: t.authorId, fooledIds: [...t.fooledIds] })),
+    titles: reveal.titles.map(titleRecordOf),
   };
 }
 

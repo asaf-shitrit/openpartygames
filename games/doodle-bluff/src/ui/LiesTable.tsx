@@ -8,6 +8,7 @@ import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { DoodleFooledTitle } from "../state";
 import { avatarOf, nameOf } from "./common";
+import { PickStamp } from "./PickStamp";
 import { fooledAvatarSize } from "./reveal-layout";
 import type { RevealDensity } from "./reveal-layout";
 
@@ -67,14 +68,23 @@ function Fooled({ ids, players, t }: { ids: readonly PlayerId[]; players: Player
   );
 }
 
+/** A title nobody at the table wrote is the house's, unless its author has left. */
+function Author({ title, players, t }: { title: DoodleFooledTitle; players: PlayerSummary[]; t: Dictionary }) {
+  if (title.authorId !== null) return <Person id={title.authorId} players={players} t={t} />;
+  return <div style={QUIET}>{title.authorLeft === true ? t.common.someone : t.doodleBluff.houseTitle}</div>;
+}
+
 function LieTableRow({ title, index, live, players, density }: { title: DoodleFooledTitle; index: number; live: boolean; players: PlayerSummary[]; density: RevealDensity }) {
   const { t } = useLocale();
   const dud = title.fooledIds.length === 0;
   return (
     <FxIn live={live} preset="slideIn" style={rowStyle(dud, index, density)}>
-      <div dir="auto" style={{ minWidth: 0, fontSize: density.lieText, fontWeight: 700, lineHeight: 1.12, overflowWrap: "anywhere" }}>{title.text}</div>
+      <div style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+        <div dir="auto" style={{ maxWidth: "100%", fontSize: density.lieText, fontWeight: 700, lineHeight: 1.12, overflowWrap: "anywhere" }}>{title.text}</div>
+        <PickStamp title={title} size={28} />
+      </div>
       <Stamp size={28} style={{ padding: "0 10px", borderWidth: 4 }}>{t.doodleBluff.nahStamp}</Stamp>
-      {title.authorId === null ? <div style={QUIET}>{t.doodleBluff.houseTitle}</div> : <Person id={title.authorId} players={players} t={t} />}
+      <Author title={title} players={players} t={t} />
       <Fooled ids={title.fooledIds} players={players} t={t} />
       <Marker size={34} color={dud ? "var(--opg-ink-secondary)" : undefined} style={{ justifySelf: "end" }}>
         <bdi dir="ltr">+{title.points.toLocaleString("en-US")}</bdi>

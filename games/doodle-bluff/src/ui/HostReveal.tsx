@@ -15,6 +15,7 @@ import type { Dictionary } from "@opg/i18n";
 import { REVEAL_MS, type DoodleFooledTitle, type DoodleHostView } from "../state";
 import { avatarOf, nameOf } from "./common";
 import { LiesTable } from "./LiesTable";
+import { PickStamp } from "./PickStamp";
 import { revealDensity, revealLook } from "./reveal-layout";
 import type { RevealDensity, RevealLook } from "./reveal-layout";
 import { hostRevealBeats, titlesShown } from "./reveal-timeline";
@@ -57,8 +58,9 @@ function lieTextStyle(look: RevealLook): CSSProperties {
   return { flex: "1 1 100%", minWidth: 0, fontSize: look.text, fontWeight: 700, lineHeight: 1.2, overflowWrap: "anywhere" };
 }
 
-function authorName(t: Dictionary, players: PlayerSummary[], authorId: PlayerId | null): string {
-  return authorId === null ? t.doodleBluff.houseTitle : nameOf(players, authorId, t.common.someone);
+function authorName(t: Dictionary, players: PlayerSummary[], title: DoodleFooledTitle): string {
+  if (title.authorId === null && title.authorLeft !== true) return t.doodleBluff.houseTitle;
+  return nameOf(players, title.authorId, t.common.someone);
 }
 
 function FooledAvatars({ ids, players, look, t }: { ids: PlayerId[]; players: PlayerSummary[]; look: RevealLook; t: Dictionary }) {
@@ -79,13 +81,23 @@ function FooledAvatars({ ids, players, look, t }: { ids: PlayerId[]; players: Pl
   );
 }
 
+/** A lie's words, with the artist's stamp under them when it was the favourite. */
+function LieTitle({ title, look }: { title: DoodleFooledTitle; look: RevealLook }) {
+  return (
+    <div style={{ flex: "1 1 100%", minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+      <div style={lieTextStyle(look)}>{title.text}</div>
+      <PickStamp title={title} size={look.text} />
+    </div>
+  );
+}
+
 /** One lie on a phone: its text on top, then who wrote it, who it caught and what it scored. */
 function LieRow({ title, players, look, t }: { title: DoodleFooledTitle; players: PlayerSummary[]; look: RevealLook; t: Dictionary }) {
   return (
     <Card variant="M" style={{ boxSizing: "border-box", padding: "6px 16px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-      <div style={lieTextStyle(look)}>{title.text}</div>
+      <LieTitle title={title} look={look} />
       <div style={{ flexGrow: 1, minWidth: 0, fontSize: look.text, fontWeight: 700, color: "var(--opg-ink-secondary)", overflowWrap: "anywhere" }}>
-        {format(t.doodleBluff.writtenBy, { name: authorName(t, players, title.authorId) })}
+        {format(t.doodleBluff.writtenBy, { name: authorName(t, players, title) })}
       </div>
       <FooledAvatars ids={title.fooledIds} players={players} look={look} t={t} />
       {title.points > 0 ? (
