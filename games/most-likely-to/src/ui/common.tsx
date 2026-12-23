@@ -1,6 +1,6 @@
 // Shared bits for the Most Likely To host and phone screens.
 import type { AvatarId, PlayerId, PlayerSummary } from "@opg/protocol";
-import { Highlight } from "@opg/ui";
+import { fitTextSize, Highlight, Marker } from "@opg/ui";
 import type { MarkerProps } from "@opg/ui";
 import { useLocale } from "@opg/i18n";
 
@@ -56,4 +56,39 @@ export function PromptLine({ prompt, size, level }: PromptLineProps) {
       </Highlight>
     </Tag>
   );
+}
+
+/**
+ * The same sentence as the title of a card, in marker with no highlight. The kit's highlight is
+ * one swipe behind a whole box, so on a prompt that wraps (every phone, and most TV cards) it
+ * runs past the words of the last line.
+ */
+export function PromptTitle({ prompt, size, level }: PromptLineProps) {
+  const { t } = useLocale();
+  return (
+    <Marker size={size} level={level} style={{ lineHeight: 1.2 }}>
+      {t.mostLikelyTo.promptPrefix}{" "}
+      <span>{prompt}
+        <span>?</span>
+      </span>
+    </Marker>
+  );
+}
+
+/** Above this many players the TV tiles are narrow enough to need smaller type and avatars. */
+const ROOMY_TV_TILES = 6;
+/** What is left inside a tile of the full-width row once its border and padding are taken off. */
+const TV_ROW_WIDTH = 1776;
+const TV_TILE_GAP = 28;
+const TV_TILE_INSET = 32;
+
+export function isCompactRow(playerCount: number): boolean {
+  return playerCount > ROOMY_TV_TILES;
+}
+
+/** The largest name size, down to the TV's 28px floor, that keeps each word inside its tile. */
+export function tileNameSize(name: string, playerCount: number): number {
+  const count = Math.max(playerCount, 1);
+  const widthPx = (TV_ROW_WIDTH - TV_TILE_GAP * (count - 1)) / count - TV_TILE_INSET;
+  return fitTextSize(name, { max: 38, min: 28, widthPx, advance: 0.6 });
 }
