@@ -63,7 +63,8 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
 - **`game-action`** from a player in the game: `parseAction` null → `invalid-action`; else `onAction`.
 - **`tick(now)`:** repeatedly apply `onDeadline` while `nextDeadline <= now` (cap at 50 iterations), and handle the VIP disconnect timeout.
 - **Game over** (checked after every game change): `scores`; winners = everyone with the top score if it is > 0; winners get `crowns + 1`; set `lastResult`, `lobbyScreen: "results"`; clear `waitingForNextGame`; emit `game-finished{completed:true}`.
-- **Views:** `game` is `{id, view, deadline}` in-game. Waiting players get `view: null`. Game context `players` are the game's players (with current names/avatars); `connectedIds` are those of them connected now.
+- **Reactions** (`react`, one of `haha`, `whoa`, `clap`, `sus`): never reach `handle`, because they change nothing in the room. `canReact(playerId)` says whether one is welcome: the player holds a seat (waiting for the next game counts) and the running game's optional `canReact(state)` is true. `drawsStage(caller)` says who sees it: the host, and every phone in a room with no shared screen. Games open them only on phases where everyone is watching: Imposter's reveal and result, the reveals of Most Likely To and Real or Nah, Doodle Bluff's reveal and gallery, Sketch Phone's replay and favourite. Nothing in the lobby takes them, the finale included.
+- **Views:** `game` is `{id, view, stage, canReact, deadline, timerStartedAt}` in-game. Waiting players get `view: null`, and the public stage while `canReact` is true (plan 0004 §4). Game context `players` are the game's players (with current names/avatars); `connectedIds` are those of them connected now.
 - **Snapshot:** everything, including rng state, tokens, host token, pack catalog and game state. `restoreRoom(snapshot, games, newToken)` resumes exactly.
 - `isIdleSince(now, idleMs)`: no socket connected and no game running for `idleMs`.
 
@@ -203,6 +204,7 @@ Routes (`src/index.ts`):
 - Restore from `ctx.storage.get("room")` inside `blockConcurrencyWhile`. Use `setWebSocketAutoResponse` for `"ping"` → `"pong"`.
 - Accept sockets with `ctx.acceptWebSocket` (hibernation). Keep the caller in `serializeAttachment`.
 - `webSocketMessage`:
+  0. A `react` leaves here: if `canReact` holds and the player's last one is at least 1.5s old, send `reaction {playerId, reaction}` to every socket that draws the stage. Anything else is dropped in silence. No snapshot, no storage, no alarm, no view broadcast, and it runs before the wake-up work that would write one. The cooldown is in memory, per player and not per socket.
   1. `parseClientMessage`; null → `error bad-message`.
   2. `room.handle`. When a `welcome` goes to a player, update that socket's attachment.
   3. Apply the result: persist, send the replies, broadcast views to every socket, run the effects, re-arm the alarm.

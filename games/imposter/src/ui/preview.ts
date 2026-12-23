@@ -7,7 +7,7 @@ import type {
   PlayerSummary,
 } from "@opg/protocol";
 import type { PreviewMoment, PreviewStep } from "@opg/ui";
-import { DISCUSS_MS, LAST_CHANCE_MS, REVEAL_MS, resultDurationMs } from "../state";
+import { DISCUSS_MS, isReactPhase, LAST_CHANCE_MS, REVEAL_MS, resultDurationMs } from "../state";
 import type { ImposterHostView, ImposterPlayerView } from "../state";
 
 const SERVER_NOW = 1735689600000;
@@ -662,7 +662,7 @@ function commonRoom(
     selectedGameId: "imposter",
     packs: [],
     lastResult: null,
-    game: { id: "imposter", view, stage, deadline, timerStartedAt },
+    game: { id: "imposter", canReact: isReactPhase(view.phase), view, stage, deadline, timerStartedAt },
     serverNow: SERVER_NOW,
     contentLanguage: "en" as const,
   };

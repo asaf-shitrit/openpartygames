@@ -5,7 +5,7 @@ import type { PlayerSummary } from "@opg/protocol";
 import { Button, Card, Icon, LinedCard, Marker } from "@opg/ui";
 import type { ServerClock } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
-import type { SketchLinkView } from "../state";
+import type { SketchLinkView, SketchPlayerView } from "../state";
 import { ChainDots } from "./ChainDots";
 import { linkLabel, nameOf } from "./common";
 import { MovesOnHint } from "./MovesOnHint";
@@ -66,8 +66,15 @@ function StageLink({ link, players, clock, first }: {
   );
 }
 
-/** One step of the chain at a time: what it said, and what came of it. */
-function PhoneStage({ view, players, clock }: BodyProps) {
+/**
+ * One step of the chain at a time: what it said, and what came of it. The host view carries these
+ * too, for someone watching from outside the game.
+ */
+export function NewestLinks({ view, players, clock }: {
+  view: Pick<SketchPlayerView, "links" | "linkCount">;
+  players: PlayerSummary[];
+  clock: ServerClock;
+}) {
   const links = view.links ?? [];
   return (
     <>
@@ -104,7 +111,7 @@ function PresentStage(props: BodyProps) {
   const { t } = useLocale();
   return (
     <div style={{ ...COLUMN, gap: 12 }}>
-      {noTv ? <PhoneStage {...props} /> : <RemoteStage {...props} />}
+      {noTv ? <NewestLinks {...props} /> : <RemoteStage {...props} />}
       <div style={{ ...BOTTOM, display: "flex", flexDirection: "column", gap: 12 }}>
         <Button fullWidth size={noTv ? "lg" : "xl"} onClick={() => send({ type: "next-link" })}>
           {t.sketchPhone.nextLink}
@@ -145,7 +152,7 @@ function WatchStage(props: BodyProps) {
   }
   return (
     <div style={{ ...COLUMN, gap: 12 }}>
-      <PhoneStage {...props} />
+      <NewestLinks {...props} />
       <div style={{ ...BOTTOM, display: "flex", flexDirection: "column", gap: 12 }}>
         <PresenterNote {...props} />
         <MovesOnHint deadline={deadline} clock={clock} />

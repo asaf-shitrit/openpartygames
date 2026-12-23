@@ -53,6 +53,11 @@ export const sketchPhaseSchema = z.enum(["write", "draw", "describe", "replay", 
 
 export type SketchPhase = z.infer<typeof sketchPhaseSchema>;
 
+/** The phases the room may react to: the replay and the favourite. The vote between them is not one: picks are still open. */
+export function isReactPhase(phase: SketchPhase): boolean {
+  return phase === "replay" || phase === "favourite";
+}
+
 export const sketchLinkKindSchema = z.enum(["words", "drawing"]);
 
 export type SketchLinkKind = z.infer<typeof sketchLinkKindSchema>;

@@ -6,6 +6,7 @@ import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
 import { Marker, PRESSABLE_CLASS } from "./primitives";
+import { HeaderStamps } from "./reactions";
 import { useCue, useSound } from "./audio/SoundProvider";
 import type { SoundStatus } from "./audio/types";
 import { useFullscreen } from "./screen";
@@ -252,6 +253,7 @@ export function TvHeader({
         <GameTitle gameName={gameName} progress={progress} />
         {finalRoundsLeft === null ? null : <FinalRoundBadge roundsLeft={finalRoundsLeft} size="tv" />}
       </div>
+      <HeaderStamps />
       <HeaderChips roomCode={roomCode} actions={actions} />
     </div>
   );

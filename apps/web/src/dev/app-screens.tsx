@@ -42,6 +42,8 @@ import { TvGamePicker } from "../screens/TvGamePicker";
 import { TvLanding } from "../screens/TvLanding";
 import { TvLobby } from "../screens/TvLobby";
 import { TvReconnecting } from "../screens/TvReconnecting";
+import { LiveScreen } from "./LiveScreen";
+import { LIVE_SCREENS } from "./live-screens";
 
 const SERVER_NOW = 1_700_000_000_000;
 
@@ -505,9 +507,9 @@ function WaitingScreen() {
     games: ALL_GAMES,
     selectedGameId: "imposter",
     phase: "in-game",
-    game: { id: "imposter", view: {}, stage: null, deadline: null, timerStartedAt: null },
+    game: { id: "imposter", view: {}, stage: null, canReact: false, deadline: null, timerStartedAt: null },
   });
-  return <PhoneWaiting view={view} />;
+  return <PhoneWaiting view={view} clock={clockAt(SERVER_NOW)} />;
 }
 
 /**
@@ -543,9 +545,9 @@ function WaitingAwayScreen() {
     games: ALL_GAMES,
     selectedGameId: "doodle-bluff",
     phase: "in-game",
-    game: { id: "doodle-bluff", view: {}, stage: null, deadline: null, timerStartedAt: null },
+    game: { id: "doodle-bluff", view: {}, stage: null, canReact: false, deadline: null, timerStartedAt: null },
   });
-  return <PhoneWaiting view={view} />;
+  return <PhoneWaiting view={view} clock={clockAt(SERVER_NOW)} />;
 }
 
 function WaitingWorstScreen() {
@@ -556,9 +558,9 @@ function WaitingWorstScreen() {
     games: ALL_GAMES,
     selectedGameId: "doodle-bluff",
     phase: "in-game",
-    game: { id: "doodle-bluff", view: {}, stage: null, deadline: null, timerStartedAt: null },
+    game: { id: "doodle-bluff", view: {}, stage: null, canReact: false, deadline: null, timerStartedAt: null },
   });
-  return <PhoneWaiting view={view} />;
+  return <PhoneWaiting view={view} clock={clockAt(SERVER_NOW)} />;
 }
 
 function LandingScreen() {
@@ -824,7 +826,10 @@ const APP_SCREEN_COMPONENTS = {
 } satisfies Record<string, () => JSX.Element>;
 
 /** A `Map` rather than the object itself, so a lookup by an arbitrary string needs no cast. */
-const APP_SCREEN_BY_ID = new Map(Object.entries(APP_SCREEN_COMPONENTS));
+const APP_SCREEN_BY_ID = new Map<string, () => JSX.Element>([
+  ...Object.entries(APP_SCREEN_COMPONENTS),
+  ...LIVE_SCREENS.map((spec): [string, () => JSX.Element] => [spec.appId, () => <LiveScreen spec={spec} />]),
+]);
 
 /** Every `appId` `screens.ts`'s `APP_SCREENS` can name — a test holds the two lists in step. */
 export const APP_SCREEN_IDS: readonly string[] = [...APP_SCREEN_BY_ID.keys()];

@@ -372,6 +372,7 @@ const CAPTION: CSSProperties = {
 
 const DECOY_ROW: CSSProperties = {
   display: "flex",
+  // The word drops under the sentence when there is no room beside it.
   flexWrap: "wrap",
   alignItems: "center",
   gap: 8,

@@ -71,6 +71,11 @@ export const imposterPhaseSchema = z.enum([
 
 export type ImposterPhase = z.infer<typeof imposterPhaseSchema>;
 
+/** The phases the room may react to: the reveal and the result. Last chance is not one: the imposter is still typing. */
+export function isReactPhase(phase: ImposterPhase): boolean {
+  return phase === "reveal" || phase === "result";
+}
+
 export interface ImposterWord {
  /** Word the crew sees. */
  crew: string;

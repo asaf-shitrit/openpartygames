@@ -258,6 +258,8 @@ export function Marker({
 
 export interface StampProps {
   children: ReactNode;
+  /** Makes it a real heading, for a screen whose stamp is its title. See `MarkerProps.level`. */
+  level?: HeadingLevel;
   size?: number;
   color?: string;
   tilt?: number;
@@ -267,16 +269,19 @@ export interface StampProps {
 /** Marker stamp, e.g. REAL / NAH / IMPOSTER! / VIP / Picked. */
 export function Stamp({
   children,
+  level,
   size = 38,
   color,
   tilt = -6,
   style,
 }: StampProps) {
   const c = color ?? "var(--opg-marker)";
+  const Tag = level === undefined ? "div" : HEADING_TAGS[level];
   return (
-    <div
+    <Tag
       className="opg-marker"
       style={{
+        margin: 0,
         display: "inline-flex",
         alignItems: "center",
         gap: 8,
@@ -291,7 +296,7 @@ export function Stamp({
       }}
     >
       {children}
-    </div>
+    </Tag>
   );
 }
 

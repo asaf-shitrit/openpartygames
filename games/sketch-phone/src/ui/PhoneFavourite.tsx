@@ -17,6 +17,9 @@ import { DrawingFrame, Faces, FavouriteStamp, LinkName, WordsSheet } from "./pie
 
 const MOST_ROWS = 3;
 
+/** What showing the winner takes. The host view has it too, for someone watching from outside the game. */
+type FavouriteView = Pick<SketchPlayerView, "links" | "voteCounts" | "favouriteId" | "favouriteVoterIds">;
+
 function WinningLink({ link, players, clock }: { link: SketchLinkView; players: PlayerSummary[]; clock: ServerClock }) {
   const { t } = useLocale();
   if (link.doodle === null) {
@@ -29,7 +32,7 @@ function WinningLink({ link, players, clock }: { link: SketchLinkView; players: 
 /** Whose link won, what it pays, and who voted for it. */
 function Winner({ link, view, players, clock }: {
   link: SketchLinkView;
-  view: SketchPlayerView;
+  view: FavouriteView;
   players: PlayerSummary[];
   clock: ServerClock;
 }) {
@@ -48,7 +51,7 @@ function Winner({ link, view, players, clock }: {
   );
 }
 
-function FavouriteCard({ view, players, clock }: { view: SketchPlayerView; players: PlayerSummary[]; clock: ServerClock }) {
+function FavouriteCard({ view, players, clock }: { view: FavouriteView; players: PlayerSummary[]; clock: ServerClock }) {
   const { t } = useLocale();
   const favourite = view.links?.find((link) => link.id === view.favouriteId);
   return (
@@ -57,7 +60,7 @@ function FavouriteCard({ view, players, clock }: { view: SketchPlayerView; playe
       background="var(--opg-highlight-soft)"
       style={{ marginTop: 22, padding: "0 18px 16px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}
     >
-      <FavouriteStamp size={34} lift={28} />
+      <FavouriteStamp size={34} lift={28} level={1} />
       {favourite === undefined ? (
         <div style={{ fontSize: 19, fontWeight: 700 }}>{t.sketchPhone.noFavourite}</div>
       ) : (
@@ -106,15 +109,29 @@ function yourLineOf(t: Dictionary, mine: SketchLinkView | undefined, votes: numb
   });
 }
 
+/** The winner and the runners-up, which are the same for everyone. */
+export function FavouriteBoard({ view, players, clock, you }: {
+  view: FavouriteView;
+  players: PlayerSummary[];
+  clock: ServerClock;
+  you: PlayerId;
+}) {
+  const others = runnersUp(view.links ?? [], view.voteCounts ?? {}, view.favouriteId).slice(0, MOST_ROWS);
+  return (
+    <>
+      <FavouriteCard view={view} players={players} clock={clock} />
+      <EveryoneElse tallies={others} players={players} you={you} />
+    </>
+  );
+}
+
 export function FavouriteStage({ view, room, players, clock }: BodyProps) {
   const { t } = useLocale();
-  const links = view.links ?? [];
-  const mine = links.find((link) => link.authorId === room.you);
+  const mine = view.links?.find((link) => link.authorId === room.you);
   const yourLine = yourLineOf(t, mine, view.myLinkVotes);
   return (
     <div style={COLUMN}>
-      <FavouriteCard view={view} players={players} clock={clock} />
-      <EveryoneElse tallies={runnersUp(links, view.voteCounts ?? {}, view.favouriteId).slice(0, MOST_ROWS)} players={players} you={room.you} />
+      <FavouriteBoard view={view} players={players} clock={clock} you={room.you} />
       {yourLine === null ? null : (
         <div style={BOTTOM}>
           <NoteBar icon={<Icon name="check" size={26} />}>{yourLine}</NoteBar>

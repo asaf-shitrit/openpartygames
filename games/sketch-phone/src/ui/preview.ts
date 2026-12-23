@@ -8,6 +8,7 @@ import { buildHostView, buildPlayerView } from "../views";
 import { chainLinks } from "../rules";
 import { setup } from "../index";
 import {
+  isReactPhase,
   DESCRIBE_MS,
   DRAW_MS,
   FAVOURITE_MS,
@@ -260,7 +261,7 @@ function commonRoom(view: SketchHostView | SketchPlayerView, timing: RoomTiming)
     selectedGameId: "sketch-phone",
     packs: [],
     lastResult: null,
-    game: { id: "sketch-phone", view, deadline, timerStartedAt, stage },
+    game: { id: "sketch-phone", canReact: isReactPhase(view.phase), view, deadline, timerStartedAt, stage },
     serverNow: SERVER_NOW,
     contentLanguage: "en",
   };

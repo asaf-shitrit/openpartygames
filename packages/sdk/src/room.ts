@@ -35,6 +35,7 @@ import type {
   GamePlayer,
   HandleResult,
   PackMeta,
+  RoomCommand,
   RoomCore,
   RoomEffect,
   RoomSnapshot,
@@ -222,9 +223,9 @@ type VipMessage = Extract<
       | "start-game";
   }
 >;
-type RoomMessage = Exclude<ClientMessage, GameMessage | VipMessage>;
+type RoomMessage = Exclude<RoomCommand, GameMessage | VipMessage>;
 
-function isGameMessage(message: ClientMessage): message is GameMessage {
+function isGameMessage(message: RoomCommand): message is GameMessage {
   return (
     message.t === "skip-phase" ||
     message.t === "end-game" ||
@@ -232,7 +233,7 @@ function isGameMessage(message: ClientMessage): message is GameMessage {
   );
 }
 
-function isVipMessage(message: ClientMessage): message is VipMessage {
+function isVipMessage(message: RoomCommand): message is VipMessage {
   return (
     message.t === "pick-game" ||
     message.t === "set-pack" ||
@@ -462,7 +463,24 @@ class RoomImpl implements RoomCore {
       : pack.rating !== "adult";
   }
 
-  handle(caller: Caller, message: ClientMessage, now: number): HandleResult {
+  canReact(playerId: PlayerId): boolean {
+    return this.getPlayer(playerId) !== undefined && this.takesReactions();
+  }
+
+  drawsStage(caller: Caller): boolean {
+    if (caller.kind === "host") return true;
+    if (caller.kind !== "player" || this.sharedScreen) return false;
+    return this.getPlayer(caller.playerId) !== undefined;
+  }
+
+  /** Whether the running game is on a phase it opened to reactions. */
+  private takesReactions(): boolean {
+    const game = this.game;
+    if (this.phase !== "in-game" || !game) return false;
+    return this.gameDef(game.gameId)?.canReact?.(game.state) === true;
+  }
+
+  handle(caller: Caller, message: RoomCommand, now: number): HandleResult {
     const out = newOut();
     if (isGameMessage(message)) {
       this.applyGameMessage(caller, message, now, out);
@@ -1514,6 +1532,7 @@ class RoomImpl implements RoomCore {
       id: game.gameId,
       deadline: game.deadline,
       timerStartedAt: game.timerStartedAt ?? null,
+      canReact: this.takesReactions(),
     };
   }
 
@@ -1533,7 +1552,11 @@ class RoomImpl implements RoomCore {
     return { ...base, ...this.playerGameView(game, def, now, playerId) };
   }
 
-  /** A player's own view, plus the stage they share with the room when there is no TV. */
+  /**
+   * A player's own view, plus the stage they share with the room when there is no TV. Someone
+   * who joined mid-game has no view of their own; while the game is on a reveal they get the
+   * stage, which is what the TV shows everyone, and nothing in any other phase.
+   */
   private playerGameView(
     game: GameRuntime,
     def: AnyGame,
@@ -1541,7 +1564,8 @@ class RoomImpl implements RoomCore {
     playerId?: PlayerId,
   ): Pick<ActiveGameView, "view" | "stage"> {
     if (playerId === undefined || !game.playerIds.includes(playerId)) {
-      return { view: null, stage: null };
+      const stage = this.takesReactions() ? def.hostView(game.state, { now }) : null;
+      return { view: null, stage };
     }
     // `stage` is literally the host view in a no-TV room: a game can never put
     // something on it that is not already on the TV.

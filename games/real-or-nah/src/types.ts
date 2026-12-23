@@ -22,6 +22,11 @@ export const ronPhaseSchema = z.enum(["write", "vote", "reveal"]);
 
 export type RonPhase = z.infer<typeof ronPhaseSchema>;
 
+/** The phases the room may react to: the reveal. */
+export function isReactPhase(phase: RonPhase): boolean {
+  return phase === "reveal";
+}
+
 const ronLieErrorSchema = z.enum(["invalid", "truth", "duplicate"]);
 
 export type RonLieError = z.infer<typeof ronLieErrorSchema>;

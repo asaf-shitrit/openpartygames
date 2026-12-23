@@ -156,6 +156,8 @@ The kit's sound chip stays on TV routes only (`packages/ui/src/chrome.tsx:103-12
 
 > **In a no-TV room, a player's view carries exactly two things: that player's own view, and the host view unchanged. Nothing is composed in between.**
 
+The rule covers one more phone since reactions (#220): someone who joined mid-game gets `view: null` and, only in a phase whose game says `canReact`, the host view unchanged. That holds with or without a shared screen. `apps/worker/src/live-stage.test.ts` checks their whole frame against the TV's, on every view of a full game of all five.
+
 The host view is already, by definition, what everyone in the room may see — that is what a TV is. So sending it to every phone is not a new disclosure; it is the same disclosure to the same people through a different pane of glass. The invariant is mechanical rather than a judgement call, because `stage` is literally `def.hostView(state, ctx)` (`room.ts:1169-1170`). A game that wants something on the stage must put it on the host view, where the existing review rule already applies (`packages/sdk/src/types.ts:144-146`, `CLAUDE.md:35`, `CONTRIBUTING.md:26`).
 
 **Proposed test, one per game:** for a table of states covering every phase, assert `playerView(state, id).stage` deep-equals `hostView(state)`. It cannot drift.

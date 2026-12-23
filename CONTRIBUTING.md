@@ -43,6 +43,7 @@ A game is one pure, deterministic rule module plus React UI.
 - A player's view must never contain another player's secret — not the imposter's identity, not the decoy word, not which option is the truth.
 - `games/<id>/src/ui/` exports a `GameUi` with a Host component (the shared screen) and a Phone component (one player's view).
 - Playing with no shared screen is **opt-in**. A game that can carry its whole ceremony on a phone sets `noTv: true` on its `GameDefinition`; one that says nothing stays shared-screen only, and the picker explains why rather than hiding it. The Phone component then receives a `stage` prop, which is the host view unchanged and `null` in a room with a shared screen — so `stage !== null` is the flag, and a game can never put something on the stage that is not already on the shared screen. Each stage section lives in its own small file under `src/ui/stage/`; the existing phase switch keeps owning dispatch. `games/most-likely-to/` is the worked example.
+- Reactions are **opt-in** too: `canReact(state)` on the `GameDefinition`, true only on phases where nobody has anything to do but watch. Those are also the phases a mid-game joiner sees, so export a `Watch` component from `src/ui/` that draws the host view at phone size.
 - Phones are silent with no shared screen, so **every audio cue needs a visual equivalent** there, and a verdict needs a visible change large enough to read with no sound and no buzz — iOS Safari has no Vibration API, so an iPhone gets neither.
 
 Required tests for a game:
