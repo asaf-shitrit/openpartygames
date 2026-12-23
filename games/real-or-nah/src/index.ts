@@ -13,6 +13,7 @@ import {
   FACTS_PER_GAME,
   LIE_MAX_LENGTH,
   MIN_OPTIONS,
+  POINTS_PER_AUTO_FOOL,
   POINTS_PER_FOOL,
   POINTS_TRUTH,
   RON_MAX_PLAYERS,
@@ -57,6 +58,7 @@ export {
   FACTS_PER_GAME,
   LIE_MAX_LENGTH,
   MIN_OPTIONS,
+  POINTS_PER_AUTO_FOOL,
   POINTS_PER_FOOL,
   POINTS_TRUTH,
   RON_MAX_PLAYERS,
@@ -92,6 +94,26 @@ function isTruthText(fact: Fact, cleaned: string): boolean {
   return [fact.answer, ...fact.alternates].some((truth) => answersMatch(cleaned, truth));
 }
 
+/**
+ * Whether two lies would read as the same answer on the ballot. Emoji-only and
+ * punctuation-only lies normalize to ""; two of them are different lies unless the text is
+ * identical (#147).
+ */
+function sameLie(a: string, b: string): boolean {
+  if (normalizeLie(a) === "") return a === b;
+  return answersMatch(a, b);
+}
+
+/** The fact's house decoys that match neither the truth, nor a taken text, nor each other. */
+function unusedDecoys(fact: Fact | undefined, taken: readonly string[]): string[] {
+  const unused: string[] = [];
+  for (const decoy of fact?.decoys ?? []) {
+    const used = [...taken, ...unused].some((text) => sameLie(text, decoy));
+    if (!used && fact !== undefined && !isTruthText(fact, decoy)) unused.push(decoy);
+  }
+  return unused;
+}
+
 // ---------- Setup ----------
 
 export function setup(ctx: Ctx): RonState {
@@ -123,6 +145,7 @@ export function setup(ctx: Ctx): RonState {
 
 export const ronActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("lie"), text: z.string().max(200) }),
+  z.object({ type: z.literal("auto-lie") }),
   z.object({ type: z.literal("pick"), optionId: z.string().min(1).max(64) }),
 ]) satisfies ZodType<RonAction>;
 
@@ -150,20 +173,10 @@ function lieEntries(state: RonState): OptionEntry[] {
 
 /** Tops the list up to MIN_OPTIONS with house decoys nobody has used yet. */
 function addDecoys(entries: OptionEntry[], fact: Fact | undefined): void {
-  if (fact === undefined) return;
-  const seen = entries.map((entry) => normalizeLie(entry.text));
-  for (const decoy of fact.decoys) {
-    if (entries.length >= MIN_OPTIONS) return;
-    const normalized = normalizeLie(decoy);
-    if (seen.includes(normalized)) continue;
-    seen.push(normalized);
-    entries.push({
-      text: decoy,
-      authorId: null,
-      isTruth: false,
-      isDecoy: true,
-    });
-  }
+  const missing = Math.max(0, MIN_OPTIONS - entries.length);
+  const taken = entries.map((entry) => entry.text);
+  for (const text of unusedDecoys(fact, taken).slice(0, missing))
+    entries.push({ text, authorId: null, isTruth: false, isDecoy: true });
 }
 
 function buildOptions(state: RonState, ctx: Ctx): RonOption[] {
@@ -181,19 +194,20 @@ function currentMultiplier(state: RonState): number {
   return roundMultiplier({ number: state.factIndex + 1, count: state.facts.length });
 }
 
-function fooledLie(
-  option: RonOption,
-  votes: Record<PlayerId, string>,
-  playerIds: readonly PlayerId[],
-  multiplier: number,
-): RonFooledLie {
-  const fooledIds = playerIds.filter((id) => votes[id] === option.id);
+/** What each fooled player pays this lie's author: nothing to nobody, half for "Lie for me". */
+function pointsPerFool(state: RonState, authorId: PlayerId | null): number {
+  if (authorId === null) return 0;
+  return (state.autoLieIds ?? []).includes(authorId) ? POINTS_PER_AUTO_FOOL : POINTS_PER_FOOL;
+}
+
+function fooledLie(state: RonState, option: RonOption, multiplier: number): RonFooledLie {
+  const fooledIds = state.playerIds.filter((id) => state.votes[id] === option.id);
   return {
     optionId: option.id,
     text: option.text,
     authorId: option.authorId,
     fooledIds,
-    points: fooledIds.length * POINTS_PER_FOOL * multiplier,
+    points: fooledIds.length * pointsPerFool(state, option.authorId) * multiplier,
   };
 }
 
@@ -214,16 +228,11 @@ function revealSource(fact: Fact | undefined): Fact["source"] {
  * is kept once it fooled someone; a departed player's anonymized lie is not, so it is
  * never mistaken for a decoy.
  */
-function revealedLies(
-  options: readonly RonOption[],
-  votes: Record<PlayerId, string>,
-  playerIds: readonly PlayerId[],
-  multiplier: number,
-): RonFooledLie[] {
+function revealedLies(state: RonState, multiplier: number): RonFooledLie[] {
   const lies: RonFooledLie[] = [];
-  for (const option of options) {
+  for (const option of state.options ?? []) {
     if (option.isTruth) continue;
-    const lie = fooledLie(option, votes, playerIds, multiplier);
+    const lie = fooledLie(state, option, multiplier);
     const decoyFooled = option.isDecoy === true && lie.fooledIds.length > 0;
     if (lie.authorId !== null || decoyFooled) lies.push(lie);
   }
@@ -240,7 +249,7 @@ function computeReveal(state: RonState, multiplier: number): RonReveal {
     answer: revealAnswer(fact),
     source: revealSource(fact),
     foundByIds: playerIds.filter((id) => votes[id] === truthId),
-    lies: revealedLies(options, votes, playerIds, multiplier),
+    lies: revealedLies(state, multiplier),
   };
 }
 
@@ -342,6 +351,7 @@ function startNextFact(state: RonState, ctx: Ctx): RonState {
     phase: "write",
     factIndex: next,
     lies: {},
+    autoLieIds: [],
     lieErrors: {},
     options: null,
     votes: {},
@@ -424,20 +434,18 @@ function mayVote(state: RonState, playerId: PlayerId): boolean {
   );
 }
 
-/** Same lie as someone else's once both sides are normalized. */
+/**
+ * Same lie as someone else's. A "Lie for me" lie is compared exactly like a typed one, so a
+ * rejection never says which of the two it ran into.
+ */
 function isDuplicateLie(
   state: RonState,
   playerId: PlayerId,
   cleaned: string,
 ): boolean {
-  const normalized = normalizeLie(cleaned);
-  // Emoji-only and punctuation-only lies normalize to ""; two of them are
-  // different lies unless the cleaned text is identical (#147).
   return Object.keys(state.lies).some((otherId) => {
-    if (otherId === playerId) return false;
     const other = state.lies[otherId];
-    if (other === undefined) return false;
-    return normalized === "" ? other === cleaned : normalizeLie(other) === normalized;
+    return otherId !== playerId && other !== undefined && sameLie(other, cleaned);
   });
 }
 
@@ -479,6 +487,20 @@ function applyLie(
   return settlePhase(acceptLie(state, playerId, cleaned), ctx);
 }
 
+/** The decoys "Lie for me" could still hand this player; none once they have a lie. */
+function autoLieChoices(state: RonState, playerId: PlayerId): string[] {
+  if (!mayWrite(state, playerId)) return [];
+  return unusedDecoys(state.facts[state.factIndex], Object.values(state.lies));
+}
+
+/** "Lie for me": locks in an unused decoy as this player's own lie. A stale tap does nothing. */
+function applyAutoLie(state: RonState, playerId: PlayerId, ctx: Ctx): RonState {
+  const choices = autoLieChoices(state, playerId);
+  if (choices.length === 0) return state;
+  const next = acceptLie(state, playerId, ctx.rng.pick(choices));
+  return settlePhase({ ...next, autoLieIds: [...(state.autoLieIds ?? []), playerId] }, ctx);
+}
+
 /** The chosen option, when it exists and is not the player's own lie. */
 function pickedOption(
   state: RonState,
@@ -515,6 +537,7 @@ export function onAction(
 ): RonState {
   if (state.finished) return state;
   if (action.type === "lie") return applyLie(state, playerId, action.text, ctx);
+  if (action.type === "auto-lie") return applyAutoLie(state, playerId, ctx);
   return applyPick(state, playerId, action.optionId, ctx);
 }
 
@@ -585,6 +608,7 @@ export function onPlayerRemoved(
     ...state,
     playerIds,
     lies: withoutPlayer(state.lies, playerId),
+    autoLieIds: (state.autoLieIds ?? []).filter((id) => id !== playerId),
     lieErrors: withoutPlayer(state.lieErrors, playerId),
     votes,
     options,
@@ -713,6 +737,7 @@ export function buildPlayerView(
     ...factMeta(state),
     myLie: state.lies[playerId] ?? null,
     lieError: state.lieErrors[playerId] ?? null,
+    canAutoLie: autoLieChoices(state, playerId).length > 0,
     submittedCount: submittedIds(state).length,
     playerCount: state.playerIds.length,
     myPick: state.votes[playerId] ?? null,

@@ -63,6 +63,13 @@ const ACTIONS: PrimaryAction[] = [
     canvas: true,
     atLeast: 2,
   },
+  {
+    what: "lie form",
+    gameId: "real-or-nah",
+    matches: (label) => /^Phone: (Dov|final round,) writing$/.test(label),
+    name: (dictionary) => dictionary.realOrNah.submitLie,
+    atLeast: 2,
+  },
 ];
 
 const SIZES = [
