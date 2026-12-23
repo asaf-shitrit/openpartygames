@@ -81,32 +81,34 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
 
 ## Imposter (games/imposter)
 
-Constants (export them; the UI uses them): `WORDS_PER_GAME = 6`, `WORD_CHECK_MS = 8000`, `CLUE_TURN_MS = 30000`, `VOTE_MS = 45000`, `REVEAL_MS = 7000`, `LAST_CHANCE_MS = 25000`, `RESULT_MS = 8000`, `POINTS_PER_WORD = 1000`, `POINTS_PER_CORRECT_VOTE = 500`, `POINTS_LAST_CHANCE_STEAL = 500`, `POINTS_CAUGHT_BEFORE_STEAL = 250`. Content kind `word-pairs`. min 3, max 8 players, `minutes: 15`.
+Constants (export them; the UI uses them): `WORDS_PER_GAME = 6`, `WORD_CHECK_MS = 8000`, `TWO_LAP_MAX_PLAYERS = 5`, `DISCUSS_MS = 90000`, `VOTE_MS = 45000`, `REVEAL_MS = 7000`, `LAST_CHANCE_MS = 25000`, `RESULT_MS = 8000`, `POINTS_PER_WORD = 1000`, `POINTS_PER_CORRECT_VOTE = 500`, `POINTS_LAST_CHANCE_STEAL = 500`, `POINTS_CAUGHT_BEFORE_STEAL = 250`. Content kind `word-pairs`. min 3, max 8 players, `minutes: 20`.
 
 - **Setup:** pick `min(6, items.length)` pairs without repeats (rng shuffle). Per word, swap crew/decoy with 50% chance. The imposter is picked with rng, avoiding the previous word's imposter when possible.
 - **Phases per word:**
   1. `word-check` (8s): everyone reads their phone.
-  2. `clues`: turn order starts at player index `wordIndex % n` and wraps. The imposter can go first: a seat they never took would prove its player innocent. Each turn is 30s. The speaker ends it early with `{type:"done"}`. Speakers not in `connectedIds` are skipped immediately.
-  3. `vote` (45s): `{type:"vote", target}` once, for anyone but yourself. Ends early when every connected game player has voted.
-  4. `reveal` (7s): count votes. **Caught** = one unique top vote-getter, and it is the imposter.
-  5. If caught, `last-chance` (25s): the imposter sends `{type:"guess", text}` once. It ends on the guess or the deadline.
-  6. `result` (8s), then the next word or game over.
+  2. `clues`: turn order starts at player index `wordIndex % n` and wraps. The imposter can go first: a seat they never took would prove its player innocent. The table sets the pace: the speaker ends a turn with `{type:"done"}`, and `CLUE_STALL_MS` (120s) only rescues a turn whose tap never lands. Speakers not in `connectedIds` are skipped immediately.
+     - **Laps:** 2 when `playerIds.length <= 5`, else 1, frozen when the word's clues start. Three to five clues are too few to tell a careful crew member from a lucky imposter. Lap 2 is lap 1's circle started one seat later (A B C D, then B C D A). A straight reverse would give D two clues in a row; this doesn't, and it gives A, who opened with nothing to go on, the last word. If the seats in between are empty and it would still repeat the last speaker, lap 2 keeps lap 1's order.
+  3. `discuss` (90s backstop): the table argues out loud. The room's VIP (`ctx.vipId`) opens the vote with `{type:"open-vote"}`, ignored from anyone else. Nothing pulls the deadline in when the VIP drops: the room hands the crown on after 60s, and at 90s the vote opens by itself. Each phone keeps its own word, covered until tapped.
+  4. `vote` (45s): `{type:"vote", target}` once, for anyone but yourself. Ends early when every connected game player has voted.
+  5. `reveal` (7s): count votes. **Caught** = one unique top vote-getter, and it is the imposter.
+  6. If caught, `last-chance` (25s): the imposter sends `{type:"guess", text}` once. It ends on the guess or the deadline.
+  7. `result` (8s), then the next word or game over.
 - **Scoring per word:**
   - Caught, wrong or missing guess: every player who voted for the imposter gets +500.
   - Caught, right guess (`isStealingGuess`: `answersMatch` with the crew word is right, else `answersMatch` with the decoy is wrong, else `isCloseGuess` with the crew word decides: an English singular or plural, or one typo when both words have 5+ letters): imposter +500, every player who voted for the imposter gets +250.
   - Not caught: imposter +1000.
   - The last word pays double for every award above, the steal and the caught-before-steal points included ("Final rounds" below). A cancelled word pays nobody, so it is never marked as doubled.
 - **HostView:**
-  - Always: `phase`, `wordNumber`, `wordCount`, `playerIds`, `clueOrder`, `currentSpeakerId`, `doneSpeakerIds`, `votedIds`, `totals`.
+  - Always: `phase`, `wordNumber`, `wordCount`, `playerIds`, `clueOrder`, `clueLap` (`{number, count}`, null outside `clues` and on a one-lap table), `currentSpeakerId`, `doneSpeakerIds` (this lap), `votedIds`, `totals`.
   - From `reveal` on: `tally: Record<PlayerId, PlayerId[]>`, `imposterId`, `caught`, `decoyWord`.
   - In `result` only: `crewWord`, `guess`, `guessCorrect`, `pointsThisWord`.
 - **PlayerView:**
-  - Always: `phase`, `wordNumber`, `wordCount`, `role: "crew" | "imposter"`, `word` (their own word only), `clueOrder`, `currentSpeakerId`, `isMyTurn`, `nextSpeakerId`, `myVote`, `voteCandidates`, `votedCount`, `totals`.
+  - Always: `phase`, `wordNumber`, `wordCount`, `role: "crew" | "imposter"`, `word` (their own word only), `clueOrder`, `clueLap`, `currentSpeakerId`, `isMyTurn`, `nextSpeakerId`, `myVote`, `voteCandidates`, `votedCount`, `totals`.
   - From `reveal` on: `imposterId`, `caught`.
   - `last-chance`: `isMyLastChance`, `decoyWord` (imposter only), `myGuess`.
   - `result`: `crewWord`, `guess`, `guessCorrect`, `myPoints`.
   - A crew member's view never has the decoy word or `imposterId` before reveal.
-- **Bot:** done on my turn; vote for a random candidate; as a caught imposter, guess its own decoy word.
+- **Bot:** done on my turn; waits out the table talk; vote for a random candidate; as a caught imposter, guess its own decoy word.
 
 ## Real or Nah (games/real-or-nah)
 

@@ -35,6 +35,7 @@ import {
   type DoodlePlayerView,
   type Stroke,
 } from "../../games/doodle-bluff/src/state";
+import { BURST, REFILL_PER_SECOND } from "../../apps/worker/src/message-budget";
 import {
   BASE_URL,
   createRoom,
@@ -324,6 +325,9 @@ function actImposter(view: ImposterHostView, lobby: Lobby): void {
       return;
     case "clues":
       sendImposterDone(view, lobby);
+      return;
+    case "discuss":
+      vipOf(lobby).send({ t: "game-action", action: { type: "open-vote" } });
       return;
     case "vote":
       sendImposterVote(view, lobby);
@@ -982,6 +986,9 @@ describe("api e2e", () => {
     await playImposter(lobby);
     const first = finishedRound(hostViewOf(lobby.host), "imposter");
 
+    // The games play at machine speed here, so two in a row would spend the VIP's whole frame
+    // budget in a fraction of a second and be throttled. Let it refill, as any real pause would.
+    await sleep((BURST / REFILL_PER_SECOND) * 1000);
     await pickAgain(lobby, "real-or-nah");
     await playRealOrNah(lobby);
     const after = hostViewOf(lobby.host);

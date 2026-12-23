@@ -31,6 +31,7 @@ const CONTENT: WordPairContent = {
 const ALL_PHASES: ImposterPhase[] = [
   "word-check",
   "clues",
+  "discuss",
   "vote",
   "reveal",
   "last-chance",
@@ -118,8 +119,11 @@ describe("view schemas", () => {
     while (state.phase === "clues") {
       const speaker = at(state.clueOrder, state.clueIndex);
       state = onAction(state, speaker, { type: "done" }, ctx);
+      expectViewsParse(state, seen);
     }
-    expectViewsParse(state, seen); // vote
+    expect(state.phase).toBe("discuss");
+    state = onDeadline(state, ctx); // discuss -> vote
+    expectViewsParse(state, seen);
 
     const imposterId = imposterIdOf(state);
     for (const voter of state.playerIds) {

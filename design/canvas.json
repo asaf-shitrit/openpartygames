@@ -282,6 +282,86 @@
       }
     },
     {
+      "file": "TVImposterCluesLaps.dc.html",
+      "title": "TV \u00b7 Imposter \u00b7 Clue turns, two laps (5 or fewer)",
+      "page": "imposter",
+      "x": 2040,
+      "y": 2400,
+      "w": 1920,
+      "h": 1080,
+      "screen": { "game": "imposter", "label": "Host: clues, lap 2 of 2" }
+    },
+    {
+      "file": "TVImposterDiscuss.dc.html",
+      "title": "TV \u00b7 Imposter \u00b7 Table talk",
+      "page": "imposter",
+      "x": 4080,
+      "y": 2400,
+      "w": 1920,
+      "h": 1080,
+      "screen": { "game": "imposter", "label": "Host: discuss" }
+    },
+    {
+      "file": "TVImposterDiscussHe.dc.html",
+      "title": "TV \u00b7 Imposter \u00b7 Table talk (Hebrew)",
+      "page": "imposter",
+      "x": 6120,
+      "y": 2400,
+      "w": 1920,
+      "h": 1080,
+      "screen": { "game": "imposter", "label": "Host: discuss" }
+    },
+    {
+      "file": "PhoneImposterCluesLap.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Clue turns, two laps",
+      "page": "imposter",
+      "x": 2040,
+      "y": 3680,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Priya watching Dov's clue, lap 1 of 2" }
+    },
+    {
+      "file": "PhoneImposterCluesLapHe.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Clue turns, two laps (Hebrew)",
+      "page": "imposter",
+      "x": 2530,
+      "y": 3680,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Priya watching Dov's clue, lap 1 of 2" }
+    },
+    {
+      "file": "PhoneImposterDiscussVip.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Table talk, VIP",
+      "page": "imposter",
+      "x": 4080,
+      "y": 3680,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Maya discuss, VIP" }
+    },
+    {
+      "file": "PhoneImposterDiscuss.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Table talk",
+      "page": "imposter",
+      "x": 4570,
+      "y": 3680,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Dov discuss" }
+    },
+    {
+      "file": "PhoneImposterDiscussVipHe.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Table talk, VIP (Hebrew)",
+      "page": "imposter",
+      "x": 5060,
+      "y": 3680,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Maya discuss, VIP" }
+    },
+    {
       "file": "TVRealOrNahWrite.dc.html",
       "title": "TV \u00b7 Real or Nah \u00b7 Write lies",
       "page": "real-or-nah",
@@ -651,6 +731,36 @@
         "game": "imposter",
         "label": "Phone (no-TV): Dov result settled"
       }
+    },
+    {
+      "file": "PhoneNoTvImposterCluesLap.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Clue turns, two laps",
+      "page": "no-tv",
+      "x": 2700,
+      "y": 1440,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone (no-TV): Priya watching Dov's clue, lap 1 of 2" }
+    },
+    {
+      "file": "PhoneNoTvImposterDiscuss.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Table talk, VIP",
+      "page": "no-tv",
+      "x": 3150,
+      "y": 1440,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone (no-TV): Maya discuss, VIP" }
+    },
+    {
+      "file": "PhoneNoTvImposterDiscussHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Table talk, VIP (Hebrew)",
+      "page": "no-tv",
+      "x": 3600,
+      "y": 1440,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone (no-TV): Maya discuss, VIP" }
     },
     {
       "file": "PhoneDoodleBluffDraw.dc.html",
