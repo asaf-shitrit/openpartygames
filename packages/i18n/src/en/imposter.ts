@@ -70,6 +70,8 @@ export const imposter = {
     hideShort: "Hide",
     showShort: "Show",
     covered: "Covered",
+    faceDown: "Your word is face down",
+    peekHint: "Press and hold to turn the card over. Hide it again when you're done.",
   },
   discuss: {
     heading: "Talk it out!",

@@ -28,8 +28,8 @@
   --opg-highlight-soft: #fff6bf;
   --opg-tape: rgba(255, 228, 92, 0.8);
   --opg-grid: #e4ecf6;
-  --opg-rule-blue: #bcd6f0;
-  --opg-rule-red: #e8a3a3;
+  --opg-rule-blue: #d6e4f5;
+  --opg-rule-red: #f2a3a3;
 
   --opg-font-body: "Atkinson Hyperlegible", Verdana, system-ui, sans-serif;
   --opg-font-marker:
@@ -221,9 +221,9 @@ a.opg-link:hover {
   background-image: repeating-linear-gradient(
     180deg,
     transparent 0,
-    transparent 37px,
-    var(--opg-rule-blue) 37px,
-    var(--opg-rule-blue) 39px
+    transparent calc(var(--opg-rule-pitch, 38px) - 2px),
+    var(--opg-rule-blue) calc(var(--opg-rule-pitch, 38px) - 2px),
+    var(--opg-rule-blue) var(--opg-rule-pitch, 38px)
   );
   background-position: 0 0;
 }
@@ -241,14 +241,28 @@ a.opg-link:hover {
  * direction, and the two can disagree — leaving the rule on one side and the gutter that
  * clears it on the other, with the text running straight through it.
  */
+.opg-lined-tv {
+  --opg-rule-pitch: 89px;
+  --opg-rule-margin: 88px;
+}
+
+/* A card lying face down: the striped back of the deck, which gives nothing away. */
+.opg-card-back {
+  background: repeating-linear-gradient(135deg, #f1eadc 0 10px, #eae1ce 10px 20px);
+}
+
 .opg-lined::before {
   content: "";
   position: absolute;
   inset-block: 0;
-  inset-inline-start: 38px;
-  width: 4px;
+  inset-inline-start: var(--opg-rule-margin, 38px);
+  width: 2px;
   background: var(--opg-rule-red);
   pointer-events: none;
+}
+
+.opg-lined-tv::before {
+  width: 4px;
 }
 
 @media (prefers-reduced-motion: reduce) {

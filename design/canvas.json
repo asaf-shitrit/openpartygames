@@ -226,7 +226,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone: Maya crew card"
+        "label": "Phone: Maya crew card, turned over"
       }
     },
     {
@@ -239,7 +239,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone: Priya imposter card"
+        "label": "Phone: Priya imposter card, turned over"
       }
     },
     {
@@ -265,7 +265,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone: Dov vote selecting"
+        "label": "Phone: Dov vote, Priya picked"
       }
     },
     {
@@ -278,7 +278,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone: Priya last chance"
+        "label": "Phone: Priya last chance, typing"
       }
     },
     {
@@ -423,7 +423,7 @@
       "h": 844,
       "screen": {
         "game": "real-or-nah",
-        "label": "Phone: Dov writing"
+        "label": "Phone: Dov writing, lie typed"
       }
     },
     {
@@ -436,7 +436,7 @@
       "h": 844,
       "screen": {
         "game": "real-or-nah",
-        "label": "Phone: Dov voting"
+        "label": "Phone: Dov voting, dingoes picked"
       }
     },
     {
@@ -690,7 +690,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone (no-TV): Dov vote selecting"
+        "label": "Phone (no-TV): Dov vote, Priya picked"
       }
     },
     {
@@ -703,7 +703,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone (no-TV): Dov reveal settled"
+        "label": "Phone (no-TV): Priya reveal settled"
       }
     },
     {
@@ -716,7 +716,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone (no-TV): Priya last chance"
+        "label": "Phone (no-TV): Priya last chance, typing"
       }
     },
     {
@@ -729,7 +729,7 @@
       "h": 844,
       "screen": {
         "game": "imposter",
-        "label": "Phone (no-TV): Dov result settled"
+        "label": "Phone (no-TV): Priya result settled"
       }
     },
     {

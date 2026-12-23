@@ -81,7 +81,6 @@ export const NOT_YET_RENDERED: readonly string[] = [
   "imposter.reveal.verdictIncoming",
   "imposter.reveal.votesAreInEllipsis",
   "imposter.vote.youVoted",
-  "imposter.vote.yourPick",
   "join.errorCode",
   "join.errorFull",
   "join.errorName",

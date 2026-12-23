@@ -7,6 +7,7 @@
 // a preview whose room disagrees with its surface is dropped here, where it can be tested,
 // rather than guarded against in a component where it can never happen.
 import type { HostRoomView, PlayerRoomView } from "@opg/protocol";
+import type { PreviewStep } from "@opg/ui";
 import { doodleBluffPreviews } from "@opg/game-doodle-bluff/preview";
 import { imposterPreviews } from "@opg/game-imposter/preview";
 import { mostLikelyToPreviews } from "@opg/game-most-likely-to/preview";
@@ -21,6 +22,8 @@ export interface PreviewEntry {
   surface: Surface;
   view: unknown;
   room: HostRoomView | PlayerRoomView;
+  /** What the player does before the screen is shown, for state the view does not carry. */
+  steps?: readonly PreviewStep[];
 }
 
 interface CaseBase {
@@ -29,6 +32,7 @@ interface CaseBase {
   gameId: string;
   label: string;
   view: unknown;
+  steps: readonly PreviewStep[];
 }
 
 export interface HostCase extends CaseBase {
@@ -57,6 +61,7 @@ export interface AppCase {
   surface: Surface;
   /** Looked up in `dev/app-screens.tsx`'s registry. */
   appId: string;
+  steps?: readonly PreviewStep[];
 }
 
 export type ScreenCase = HostCase | PhoneCase | AppCase;
@@ -86,7 +91,13 @@ export function timingOf(room: HostRoomView | PlayerRoomView): ScreenTiming {
 }
 
 function caseOf(gameId: string, preview: PreviewEntry, index: number): ScreenCase | null {
-  const base = { id: `${gameId}/${index}`, gameId, label: preview.label, view: preview.view };
+  const base = {
+    id: `${gameId}/${index}`,
+    gameId,
+    label: preview.label,
+    view: preview.view,
+    steps: preview.steps ?? [],
+  };
   if (preview.surface === "host" && preview.room.role === "host") {
     return { ...base, kind: "game", surface: "host", room: preview.room };
   }
@@ -119,6 +130,8 @@ interface AppScreenSpec {
   appId: string;
   label: string;
   surface: Surface;
+  /** As on a game's `PreviewEntry`. */
+  steps?: readonly PreviewStep[];
 }
 
 /**
@@ -279,6 +292,7 @@ function appCases(specs: readonly AppScreenSpec[]): AppCase[] {
     label: spec.label,
     surface: spec.surface,
     appId: spec.appId,
+    steps: spec.steps,
   }));
 }
 

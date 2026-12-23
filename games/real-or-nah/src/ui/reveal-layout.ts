@@ -18,18 +18,49 @@
 // face actually measures so the result errs small. The real guard is the layout suite: the
 // worst-case reveal fixture renders this at 1920x1080 and fails if the answer crosses the card.
 
-/**
- * The truth card's width on the 1920x1080 stage, and the padding inside it. They live here
- * rather than in HostReveal.tsx because the answer's size is derived from them, and a card
- * narrowed without re-checking that derivation is how the longest answer stops fitting.
- */
-export const TRUTH_CARD_WIDTH = 480;
-export const TRUTH_CARD_PADDING = 28;
+/** The truth card, at one table density. */
+export interface TruthCardLook {
+  width: number;
+  paddingX: number;
+  paddingTop: number;
+  /** Between the card and the table. */
+  columnGap: number;
+  promptSize: number;
+  /** REAL, beside the answer. */
+  stampSize: number;
+  /** "+1,000 each". */
+  pointsSize: number;
+}
+
+/** The design's card. */
+const WIDE_CARD: TruthCardLook = {
+  width: 640,
+  paddingX: 48,
+  paddingTop: 48,
+  columnGap: 56,
+  promptSize: 34,
+  stampSize: 56,
+  pointsSize: 40,
+};
+
+/** What is left for the card once the table needs the width for long lies or a full room. */
+const NARROW_CARD: TruthCardLook = {
+  width: 480,
+  paddingX: 28,
+  paddingTop: 40,
+  columnGap: 40,
+  promptSize: 32,
+  stampSize: 40,
+  pointsSize: 30,
+};
+
 /** What the answer has to fit in: the card, less its padding and the highlighter swipe's own. */
-export const ANSWER_WIDTH = TRUTH_CARD_WIDTH - 2 * TRUTH_CARD_PADDING - 2 * 12;
+export function answerWidth(card: TruthCardLook): number {
+  return card.width - 2 * card.paddingX - 2 * 12;
+}
 
 /** The design's size for a short answer (design/TVRealOrNahReveal.dc.html). */
-export const ANSWER_MAX = 96;
+export const ANSWER_MAX = 108;
 /**
  * Well clear of the 28px TV floor, however long the answer is. It is a backstop for an answer
  * longer than any pack ships, not a size the longest shipped answer should land on: if it ever
@@ -69,7 +100,28 @@ export interface TableDensity {
   /** "The lies", and the gap under it. */
   headingSize: number;
   headingGap: number;
+  /** NAH, the author's name and what the lie paid. */
+  stampSize: number;
+  nameSize: number;
+  pointsSize: number;
+  card: TruthCardLook;
 }
+
+/** As designed: six short lies beside the wide card. */
+const DESIGNED: TableDensity = {
+  fontSize: 36,
+  avatarSize: 52,
+  paddingY: 12,
+  rowGap: 12,
+  minHeight: 92,
+  lineHeight: 1.2,
+  headingSize: 60,
+  headingGap: 14,
+  stampSize: 30,
+  nameSize: 30,
+  pointsSize: 40,
+  card: WIDE_CARD,
+};
 
 const ROOMY: TableDensity = {
   fontSize: 30,
@@ -80,6 +132,10 @@ const ROOMY: TableDensity = {
   lineHeight: 1.2,
   headingSize: 44,
   headingGap: 12,
+  stampSize: 28,
+  nameSize: 28,
+  pointsSize: 34,
+  card: NARROW_CARD,
 };
 
 const TIGHT: TableDensity = {
@@ -91,23 +147,65 @@ const TIGHT: TableDensity = {
   lineHeight: 1.1,
   headingSize: 34,
   headingGap: 8,
+  stampSize: 28,
+  nameSize: 28,
+  pointsSize: 34,
+  card: NARROW_CARD,
 };
 
 /** Above this many rows the table has to give up its breathing room to fit the stage. */
 export const ROOMY_ROW_LIMIT = 6;
 
+/** What a row's width and height depend on. */
+export interface TableRow {
+  text: string;
+  /** The author's name, or "House lie". */
+  author: string;
+}
+
+/** The longest lie and author name the designed columns hold without a third line. */
+const DESIGNED_LIE_MAX = 22;
+const DESIGNED_AUTHOR_MAX = 10;
+/** A lie longer than this wraps to a second line at the designed size. */
+const DESIGNED_LINE_MAX = 14;
+/** What the designed table's rows may add up to, and what a row and its second line each cost. */
+const DESIGNED_ROWS_HEIGHT = 740;
+const DESIGNED_ROW = DESIGNED.minHeight + DESIGNED.rowGap;
+const DESIGNED_SECOND_LINE = 26;
+
+function fitsDesign(rows: readonly TableRow[]): boolean {
+  const wide = rows.some(
+    (row) =>
+      graphemeCount(row.text) > DESIGNED_LIE_MAX || graphemeCount(row.author) > DESIGNED_AUTHOR_MAX,
+  );
+  if (wide) return false;
+  const wrapped = rows.filter((row) => graphemeCount(row.text) > DESIGNED_LINE_MAX).length;
+  return rows.length * DESIGNED_ROW + wrapped * DESIGNED_SECOND_LINE <= DESIGNED_ROWS_HEIGHT;
+}
+
 /**
- * How tight the table has to be to hold `rowCount` rows.
+ * How tight the table has to be to hold these rows.
  *
  * A full room is eight players, every one of whom may write a lie at LIE_MAX_LENGTH, and
  * nothing caps the option list — so the table has to hold eight rows of 40-character text
- * inside 1080px that does not scroll. Six rows or fewer fit comfortably; past that the rows
- * trade padding and two points of type for the height, rather than running off the bottom.
- * Both settings stay at or above the 28px TV floor; e2e/layout holds this against the
- * worst-case fixtures in preview.ts.
+ * inside 1080px that does not scroll. Short lies get the design's own sizes. Longer ones take
+ * width from the truth card, and past six rows the rows trade padding and type for the height,
+ * rather than running off the bottom. Every setting stays at or above the 28px TV floor;
+ * e2e/layout holds this against the worst-case fixtures in preview.ts.
  */
-export function tableDensity(rowCount: number): TableDensity {
-  return rowCount > ROOMY_ROW_LIMIT ? TIGHT : ROOMY;
+export function tableDensity(rows: readonly TableRow[]): TableDensity {
+  if (fitsDesign(rows)) return DESIGNED;
+  return rows.length > ROOMY_ROW_LIMIT ? TIGHT : ROOMY;
+}
+
+/** The most letters the fooled column holds across one or two names beside their avatars. */
+const FOOLED_NAMES_MAX = 10;
+const FOOLED_NAMES_COUNT = 2;
+
+/** Whether a lie's victims can be named, or only drawn. */
+export function showsFooledNames(names: readonly string[]): boolean {
+  if (names.length > FOOLED_NAMES_COUNT) return false;
+  return names.reduce((total, name) => total + graphemeCount(name), 0) <= FOOLED_NAMES_MAX;
 }
 
 /**
@@ -133,4 +231,9 @@ export const FINDER_TAG_LIMIT = 4;
 /** Whether the truth card can afford an avatar tag per finder, or has to join their names. */
 export function showsFinderTags(finderCount: number): boolean {
   return finderCount <= FINDER_TAG_LIMIT;
+}
+
+/** A pair of finders is drawn large; more of them give each tag's height back to the card. */
+export function finderAvatarSize(finderCount: number): number {
+  return finderCount > 2 ? 40 : 68;
 }
