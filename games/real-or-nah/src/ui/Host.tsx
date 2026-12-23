@@ -127,7 +127,7 @@ function WritePhase({ view, room, deadline, timerStartedAt, clock }: PhaseProps)
           <Marker size={64} level={1}>{t.realOrNah.writeHeading}</Marker>
           <LinedCard
             tilt={-1}
-            tv
+            ruleGap={89}
             style={{
               marginTop: 12,
               paddingBlock: "62px",

@@ -79,23 +79,33 @@ export function StickyNote({
 export interface LinedCardProps {
   children: ReactNode;
   tilt?: number;
-  /** Rule it for the TV's type size. The caller then clears the wider margin itself. */
-  tv?: boolean;
+  /** Space between the blue rules, and from the edge to the red margin: 38 on phones, more on the TV. */
+  ruleGap?: number;
   style?: CSSProperties;
   className?: string;
 }
 
-/** Lined index card: a red margin line and blue rules, spaced for a phone or for the TV. */
+const PHONE_RULE_GAP = 38;
+
+/** Hands the rule spacing to `.opg-lined`, which paints the rules. The TV's margin line is thicker. */
+function ruleGapStyle(gap: number) {
+  return {
+    "--opg-rule-gap": `${gap}px`,
+    "--opg-rule-margin-width": gap > PHONE_RULE_GAP ? "4px" : "2px",
+  };
+}
+
+/** Lined index card: a red margin line, and blue rules at the same spacing. */
 export function LinedCard({
   children,
   tilt = 1,
-  tv = false,
+  ruleGap = PHONE_RULE_GAP,
   style,
   className,
 }: LinedCardProps) {
   return (
     <div
-      className={["opg-lined", tv ? "opg-lined-tv" : undefined, className].filter(Boolean).join(" ")}
+      className={["opg-lined", className].filter(Boolean).join(" ")}
       style={{
         position: "relative",
         border: "4px solid var(--opg-ink)",
@@ -103,7 +113,8 @@ export function LinedCard({
         // Logical, not physical: this gap exists to clear the margin rule `.opg-lined`
         // paints, and that rule follows the card's own text direction. A physical left
         // padding puts the gap on the opposite side from the rule in Hebrew.
-        paddingInlineStart: 56,
+        paddingInlineStart: ruleGap + 18,
+        ...ruleGapStyle(ruleGap),
         transform: `rotate(${tilt}deg)`,
         ...style,
       }}

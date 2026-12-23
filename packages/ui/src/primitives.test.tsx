@@ -85,11 +85,12 @@ describe("StickyNote", () => {
 });
 
 describe("LinedCard", () => {
-  it("is ruled for the TV only when asked", () => {
+  it("thickens the margin line only for the TV's wider rules", () => {
     const { container, rerender } = render(<LinedCard>Words</LinedCard>);
-    expect(container.querySelector(".opg-lined-tv")).toBeNull();
-    rerender(<LinedCard tv>Words</LinedCard>);
-    expect(container.querySelector(".opg-lined.opg-lined-tv")).not.toBeNull();
+    const width = () => firstChild(container).style.getPropertyValue("--opg-rule-margin-width");
+    expect(width()).toBe("2px");
+    rerender(<LinedCard ruleGap={89}>Words</LinedCard>);
+    expect(width()).toBe("4px");
   });
 
   it("adds the lined class and default tilt", () => {
@@ -102,6 +103,13 @@ describe("LinedCard", () => {
     // Hebrew they end up on opposite sides with the text running through the rule.
     expect(el.style.paddingInlineStart).toBe("56px");
     expect(el.style.paddingLeft).toBe("");
+  });
+
+  it("moves the gutter and the painted rules together when the rules are wider apart", () => {
+    const { container } = render(<LinedCard ruleGap={64}>lines</LinedCard>);
+    const el = firstChild(container);
+    expect(el.style.getPropertyValue("--opg-rule-gap")).toBe("64px");
+    expect(el.style.paddingInlineStart).toBe("82px");
   });
 
   it("merges an extra className", () => {

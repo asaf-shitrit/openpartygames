@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import { format, pickPluralByCount, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { ServerClock } from "../game-ui";
+import { Icon } from "../Icon";
 import { SR_ONLY } from "../sr-only";
 import type { ClientRectLike } from "./geometry";
 import { doodleInkNames, DOODLE_INKS } from "./inks";
@@ -191,15 +192,17 @@ function toolButtonStyle(inSlot: boolean, order: number, disabled: boolean): CSS
     border: "3px solid var(--opg-ink)",
     borderRadius: "var(--opg-radius-button)",
     opacity: disabled ? 0.45 : 1,
+    // In a slot, `.opg-pad-tool` sets the width: it depends on how tall the phone is.
     minHeight: TAP_TARGET,
-    flex: inSlot ? "0 0 auto" : 1,
-    minWidth: inSlot ? 64 : undefined,
-    padding: inSlot ? "0 6px" : undefined,
+    flex: inSlot ? undefined : 1,
     order: inSlot ? order : undefined,
     fontWeight: 700,
     fontSize: 16,
   };
 }
+
+const TOOL_CLASS = "opg-pad-tool";
+const TOOL_ICON_CLASS = "opg-pad-tool-icon";
 
 /** Ink palette, Undo and Clear. Order: palette first, then the two buttons, whatever the slot. */
 function DoodleControls({
@@ -228,20 +231,28 @@ function DoodleControls({
       <div style={inSlot ? { display: "contents" } : { display: "flex", gap: 12 }}>
         <button
           type="button"
+          className={TOOL_CLASS}
           onClick={onUndo}
           disabled={strokeCount === 0}
           style={toolButtonStyle(inSlot, 2, strokeCount === 0)}
         >
+          <span className={TOOL_ICON_CLASS}>
+            <Icon name="undo" size={20} />
+          </span>
           {t.kit.doodle.undo}
         </button>
         <button
           type="button"
+          className={TOOL_CLASS}
           onClick={onClear}
           onBlur={onCancelClear}
           disabled={strokeCount === 0}
           aria-label={confirmingClear ? t.kit.doodle.confirmClear : t.kit.doodle.clear}
           style={toolButtonStyle(inSlot, 3, strokeCount === 0)}
         >
+          <span className={TOOL_ICON_CLASS}>
+            <Icon name="trash" size={20} />
+          </span>
           {confirmingClear ? t.kit.doodle.tapAgainToClear : t.kit.doodle.clear}
         </button>
       </div>
