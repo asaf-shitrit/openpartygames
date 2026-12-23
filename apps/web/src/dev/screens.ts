@@ -283,6 +283,42 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
   { appId: "tv-privacy", label: "TV: privacy", surface: "host" },
   { appId: "privacy", label: "Phone: privacy", surface: "phone" },
   { appId: "tv-reconnecting", label: "TV: reconnecting overlay", surface: "host" },
+  { appId: "join-typed", label: "Phone: join, code and name typed", surface: "phone" },
+  {
+    appId: "avatar-picker-taken",
+    label: "Phone: avatar picker, two doodles taken",
+    surface: "phone",
+  },
+  {
+    appId: "lobby-no-tv",
+    label: "Phone: lobby, no shared screen and a TV game picked",
+    surface: "phone",
+  },
+  {
+    appId: "vip-controls-no-tv",
+    label: "Phone: VIP controls, no shared screen",
+    surface: "phone",
+  },
+  {
+    appId: "vip-controls-no-tv-blocked",
+    label: "Phone: VIP controls, no shared screen and a TV game picked",
+    surface: "phone",
+  },
+  {
+    appId: "tv-game-picker-no-content",
+    label: "TV: game picker, games with nothing in this language",
+    surface: "host",
+  },
+  {
+    appId: "tv-final-scores-long-winner",
+    label: "TV: final scores, the longest name wins (8 long names, shared awards)",
+    surface: "host",
+  },
+  {
+    appId: "tv-final-scores-early-end",
+    label: "TV: final scores, ended early (8 long names)",
+    surface: "host",
+  },
   ...LIVE_SCREENS,
 ];
 

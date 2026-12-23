@@ -11,11 +11,13 @@ import type { GameUi } from "@opg/ui";
 import {
   awardCopyFor,
   describableAwards,
+  GameIcon,
   gameIconFor,
   gameUiFor,
   LANDING_GAMES,
   preloadGameUi,
   registerGame,
+  takesWholeRow,
 } from "./games";
 import { finaleBeats } from "./screens/finale-timeline";
 import { makePlayerView } from "./screens/fixtures/room";
@@ -37,6 +39,31 @@ describe("gameIconFor", () => {
 
   it("falls back to cards for an unknown id", () => {
     expect(gameIconFor("some-future-game")).toBe("cards");
+  });
+});
+
+describe("GameIcon", () => {
+  it("draws the two pencil games in different colours", () => {
+    const sketch = render(<GameIcon id="sketch-phone" size={40} />).container.innerHTML;
+    const doodle = render(<GameIcon id="doodle-bluff" size={40} />).container.innerHTML;
+    expect(sketch).not.toBe(doodle);
+  });
+
+  it("falls back to the plain cards for an unknown game", () => {
+    const { container } = render(<GameIcon id="some-future-game" size={40} />);
+    expect(container.querySelector("svg")?.dataset.icon).toBe("cards");
+  });
+});
+
+function wideTiles(count: number): number[] {
+  return Array.from({ length: count }, (_, index) => index).filter((index) =>
+    takesWholeRow(index, count),
+  );
+}
+
+describe("takesWholeRow", () => {
+  it("is only the last of an odd list of three or more", () => {
+    expect([1, 2, 3, 4, 5].map(wideTiles)).toEqual([[], [], [2], [], [4]]);
   });
 });
 

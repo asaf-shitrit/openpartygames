@@ -234,13 +234,15 @@ function LiveStage({ view, game, clock }: { view: PlayerRoomView; game: ActiveGa
 }
 
 function WaitingRoster({ view, me, t }: { view: PlayerRoomView; me: PlayerSummary | null; t: Dictionary }) {
+  // Under "Who's playing": the people in the game, not you or anyone else waiting to join it.
+  const playing = view.players.filter((player) => !player.waitingForNextGame);
   return (
     <>
       <WaitingHeader name={meName(me, t)} avatar={meAvatar(me)} t={t} />
 
       <WaitingNote t={t} />
 
-      <PlayersSection players={view.players} you={view.you} t={t} />
+      <PlayersSection players={playing} you={view.you} t={t} />
     </>
   );
 }

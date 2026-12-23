@@ -56,12 +56,18 @@ describe("PhoneWaiting", () => {
     ).toBeTruthy();
   });
 
-  it("lists every player and marks you", () => {
+  it("lists the players in the game and marks you if you are one", () => {
     setup();
-    expect(screen.getByText("Who's playing (3)")).toBeTruthy();
+    expect(screen.getByText("Who's playing (2)")).toBeTruthy();
     expect(screen.getByText("Priya (you)")).toBeTruthy();
     expect(screen.getByText("Sam")).toBeTruthy();
-    expect(screen.getByText("Lee")).toBeTruthy();
+  });
+
+  it("leaves out everyone waiting for the next game", () => {
+    setup({ players: [{ ...ME, waitingForNextGame: true }, SAM, LEE] });
+    expect(screen.getByText("Who's playing (1)")).toBeTruthy();
+    expect(screen.queryByText("Priya (you)")).toBeNull();
+    expect(screen.queryByText("Lee")).toBeNull();
   });
 
   it("marks a dead phone away and leaves it out of the count", () => {
@@ -137,7 +143,7 @@ describe("PhoneWaiting", () => {
     expect(
       screen.getByText("משחק כבר מתנהל. תצטרפו כשהבא יתחיל."),
     ).toBeTruthy();
-    expect(screen.getByText("מי משחק (3)")).toBeTruthy();
+    expect(screen.getByText("מי משחק (2)")).toBeTruthy();
     expect(screen.getByText("Priya (אתם)")).toBeTruthy();
   });
 });

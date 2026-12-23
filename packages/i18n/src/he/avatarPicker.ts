@@ -24,5 +24,4 @@ export const avatarPicker: Dictionary["avatarPicker"] = {
     sun: "שמש",
   },
   fallbackPlayer: "שחקן",
-  fallbackYou: "אתם",
 };

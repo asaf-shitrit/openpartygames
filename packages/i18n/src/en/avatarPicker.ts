@@ -22,5 +22,4 @@ export const avatarPicker = {
     sun: "sun",
   },
   fallbackPlayer: "player",
-  fallbackYou: "You",
 };

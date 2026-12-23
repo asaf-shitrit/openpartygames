@@ -239,26 +239,34 @@ describe("TvGamePicker", () => {
     expect(screen.getByText("Charades packs")).toBeTruthy();
   });
 
-  it("keeps a fourth game in the same row instead of wrapping it off the card grid", () => {
-    // Four games is today's whole roster (imposter, real-or-nah, most-likely-to,
-    // doodle-bluff): the card grid must give each one a column in a single row rather
-    // than wrapping a card into a second row the stage has no room for underneath.
+  it("lays games out two to a row and gives the odd one out the whole last row", () => {
     const { container } = renderLocalized(
       <TvGamePicker
         view={makeHostView({
-          games: [IMPOSTER, DRAW, CHARADES, BLUFF],
+          games: [IMPOSTER, DRAW, CHARADES, BLUFF, makeGame({ id: "extra", name: "Extra" })],
           selectedGameId: "bluff",
         })}
       />,
     );
-    expect(screen.getByText("Imposter")).toBeTruthy();
-    expect(screen.getByText("Draw It")).toBeTruthy();
-    expect(screen.getByText("Charades")).toBeTruthy();
-    expect(screen.getByText("Doodle Bluff")).toBeTruthy();
-    const cardGrid = [...container.querySelectorAll<HTMLElement>("div")].find(
-      (el) => el.style.gridTemplateColumns.includes("repeat("),
+    const grid = [...container.querySelectorAll<HTMLElement>("div")].find((el) =>
+      el.style.gridTemplateColumns.startsWith("repeat(2"),
     );
-    expect(cardGrid?.style.gridTemplateColumns).toBe("repeat(4, minmax(0, 1fr))");
+    const spans = [...(grid?.children ?? [])].map((el) =>
+      el instanceof HTMLElement ? el.style.gridColumn : "",
+    );
+    expect(spans).toEqual(["", "", "", "", "1 / -1"]);
+  });
+
+  it("never cuts a description short, however many games there are", () => {
+    const blurb = "Draw the secret prompt, write a lie for everyone else's, and hunt for the truth.";
+    renderLocalized(
+      <TvGamePicker
+        view={makeHostView({
+          games: [IMPOSTER, DRAW, CHARADES, BLUFF, makeGame({ id: "extra", name: "Extra", blurb })],
+        })}
+      />,
+    );
+    expect(screen.getByText(blurb).style.overflow).toBe("");
   });
 
   it("pops and tapes the newly picked card when the pick changes live", () => {

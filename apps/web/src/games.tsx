@@ -34,6 +34,7 @@ import {
   ronPlayerViewSchema,
 } from "@opg/game-real-or-nah/views";
 import type { Award, AvatarId } from "@opg/protocol";
+import { Icon } from "@opg/ui";
 import type { GameUi, IconName, WatchProps } from "@opg/ui";
 import { lazy, Suspense, type ComponentProps, type ComponentType } from "react";
 import type { z, ZodType } from "zod";
@@ -47,6 +48,8 @@ export interface LandingGame {
   maxPlayers: number;
   minutes: number;
   icon: IconName;
+  /** The icon's colour, from the avatar palette: two games share the pencil and differ by it. */
+  iconFill: string;
   avatar: AvatarId;
 }
 
@@ -69,6 +72,7 @@ export const LANDING_GAMES: LandingGame[] = [
     maxPlayers: 8,
     minutes: 20,
     icon: "mask",
+    iconFill: "#CDB8FF",
     avatar: "drop",
   },
   {
@@ -80,6 +84,7 @@ export const LANDING_GAMES: LandingGame[] = [
     maxPlayers: 8,
     minutes: 12,
     icon: "cards",
+    iconFill: "#FFE45C",
     avatar: "toast",
   },
   {
@@ -90,6 +95,7 @@ export const LANDING_GAMES: LandingGame[] = [
     maxPlayers: 8,
     minutes: 7,
     icon: "point",
+    iconFill: "#FFBE7A",
     avatar: "cat",
   },
   {
@@ -100,6 +106,7 @@ export const LANDING_GAMES: LandingGame[] = [
     maxPlayers: 8,
     minutes: 15,
     icon: "pencil",
+    iconFill: "#A3CCFF",
     avatar: "ghost",
   },
   {
@@ -110,6 +117,7 @@ export const LANDING_GAMES: LandingGame[] = [
     maxPlayers: 8,
     minutes: 13,
     icon: "pencil",
+    iconFill: "#FFA8A8",
     avatar: "star",
   },
 ];
@@ -117,6 +125,17 @@ export const LANDING_GAMES: LandingGame[] = [
 /** A landing game's icon, or the generic cards icon when the id is unknown. */
 export function gameIconFor(id: string): IconName {
   return LANDING_GAMES.find((game) => game.id === id)?.icon ?? "cards";
+}
+
+/** In a two-column list of three or more games, an odd one out at the end takes the whole row. */
+export function takesWholeRow(index: number, count: number): boolean {
+  return count > 2 && count % 2 === 1 && index === count - 1;
+}
+
+/** A game's own icon, coloured in; an unknown game gets the plain cards. */
+export function GameIcon({ id, size }: { id: string; size: number }) {
+  const fill = LANDING_GAMES.find((game) => game.id === id)?.iconFill;
+  return <Icon name={gameIconFor(id)} size={size} color="var(--opg-ink)" fill={fill} />;
 }
 
 type AnyGameUi = GameUi<unknown, unknown, z.core.util.JSONType>;

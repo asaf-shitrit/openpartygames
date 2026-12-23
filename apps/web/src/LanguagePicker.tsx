@@ -63,12 +63,13 @@ function LanguageOption({ lang, name, selected, onSelect }: LanguageOptionProps)
         minHeight: 44,
         minWidth: 44,
         padding: "0 12px",
+        fontFamily: "inherit",
         fontSize: 16,
         fontWeight: selected ? 700 : 400,
         color: selected ? "var(--opg-ink)" : "var(--opg-ink-secondary)",
-        background: "transparent",
+        background: "var(--opg-card)",
         border: `${selected ? 3 : 1}px solid var(--opg-ink)`,
-        borderRadius: 10,
+        borderRadius: "var(--opg-radius-button)",
         cursor: "pointer",
       }}
     >
