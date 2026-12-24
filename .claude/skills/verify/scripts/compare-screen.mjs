@@ -29,7 +29,7 @@ function readOptions() {
     allowPositionals: true,
     options: {
       screen: { type: "string" },
-      size: { type: "string", default: "390x844" },
+      size: { type: "string" },
       locale: { type: "string" },
       out: { type: "string" },
     },
@@ -38,9 +38,13 @@ function readOptions() {
   if ((artboard === undefined) === (values.screen === undefined)) {
     fail("pass one artboard name, or --screen <game>/<index>");
   }
-  if (!/^\d+x\d+$/.test(values.size)) fail("--size looks like 390x844");
+  if (artboard !== undefined && values.size !== undefined) {
+    fail("an artboard sets its own size; use --size with --screen");
+  }
+  const size = values.size ?? "390x844";
+  if (!/^\d+x\d+$/.test(size)) fail("--size looks like 390x844");
   if (values.locale !== undefined && !["en", "he"].includes(values.locale)) fail("--locale is en or he");
-  return { ...values, artboard };
+  return { ...values, size, artboard };
 }
 
 function findArtboard(name) {

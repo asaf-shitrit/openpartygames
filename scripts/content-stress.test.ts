@@ -24,144 +24,25 @@
 // attendant" (17 characters, longest word "attendant" at 9) looked like the worst case next to
 // "thunderstorm" (12 characters, and its own longest word, since it has no space in it), so a
 // pack that already shipped "thunderstorm" was passing this guard by a metric fitTextSize never
-// actually uses. The other three games render their prompts as plain wrapped text at a fixed
+// actually uses. The other games render their prompts as plain wrapped text at a fixed
 // size, with no per-word sizer, so the whole value's length remains the fixture's job to cover
 // there — this file does not compare longest-word-across-games, only game by game.
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+//
+// Which games there are, what each one shows and how it is compared all live in pack-content.ts.
 import { describe, expect, it } from "vitest";
-import { STRESS_TEXT as doodleBluffStress } from "../games/doodle-bluff/src/ui/preview";
-import { STRESS_TEXT as imposterStress } from "../games/imposter/src/ui/preview";
-import { STRESS_TEXT as mostLikelyToStress } from "../games/most-likely-to/src/ui/preview";
-import { STRESS_TEXT as realOrNahStress } from "../games/real-or-nah/src/ui/preview";
-
-const rootDir = fileURLToPath(new URL("..", import.meta.url));
-
-/** The fields a pack item can carry, across every content kind. */
-interface PackItem {
-  crew?: string;
-  decoy?: string;
-  prompt?: string;
-  answer?: string;
-  alternates?: string[];
-  decoys?: string[];
-  houseTitles?: string[];
-}
-
-interface PackFile {
-  items?: PackItem[];
-}
-
-interface GameContent {
-  id: string;
-  stress: string;
-  /** The strings in one item that a player actually reads. Ids and sources are not shown. */
-  visibleTexts: (item: PackItem) => Array<string | undefined>;
-  /**
-   * "word": compare by the longest whitespace-separated word (what fitTextSize actually sizes
-   * from). "value": compare by the whole string (what a fixed-size wrapped field renders as a
-   * unit). See the file header for why imposter is the only "word" game today.
-   */
-  metric: "word" | "value";
-}
-
-/** The longest whitespace-separated run of characters in `text`, itself if there is no space. */
-function longestWord(text: string): string {
-  let longest = "";
-  for (const word of text.trim().split(/\s+/)) {
-    if (word.length > longest.length) longest = word;
-  }
-  return longest;
-}
-
-const GAMES: GameContent[] = [
-  {
-    id: "imposter",
-    stress: imposterStress,
-    metric: "word",
-    visibleTexts: (item) => [item.crew, item.decoy],
-  },
-  {
-    id: "real-or-nah",
-    stress: realOrNahStress,
-    metric: "value",
-    visibleTexts: (item) => [
-      item.prompt,
-      item.answer,
-      ...(item.alternates ?? []),
-      ...(item.decoys ?? []),
-    ],
-  },
-  {
-    id: "most-likely-to",
-    stress: mostLikelyToStress,
-    metric: "value",
-    visibleTexts: (item) => [item.prompt],
-  },
-  {
-    id: "doodle-bluff",
-    stress: doodleBluffStress,
-    metric: "value",
-    visibleTexts: (item) => [item.prompt, ...(item.houseTitles ?? [])],
-  },
-];
-
-interface LongestString {
-  /** The full pack value, for the error message. */
-  text: string;
-  /** What was actually measured: `text` itself, or its longest word, per the game's metric. */
-  measured: string;
-  file: string;
-}
-
-function readPack(file: string): PackFile {
-  // SAFETY: pnpm validate:packs gates every pack in this directory against the content schema,
-  // and runs ahead of the tests, so a pack on disk already matches this shape. Every field read
-  // from it here is optional, so a pack that somehow did not would read as empty, never crash.
-  const pack: PackFile = JSON.parse(fs.readFileSync(file, "utf8"));
-  return pack;
-}
-
-/** The text a game's metric actually measures: the whole value, or just its longest word. */
-function measuredText(text: string, game: GameContent): string {
-  return game.metric === "word" ? longestWord(text) : text;
-}
-
-function longestInPack(file: string, game: GameContent): LongestString | null {
-  let longest: LongestString | null = null;
-  for (const item of readPack(path.join(rootDir, "packs", game.id, file)).items ?? []) {
-    for (const text of game.visibleTexts(item)) {
-      if (text === undefined) continue;
-      const measured = measuredText(text, game);
-      if (longest !== null && measured.length <= longest.measured.length) continue;
-      longest = { text, measured, file };
-    }
-  }
-  return longest;
-}
-
-function longestForGame(game: GameContent): LongestString | null {
-  const dir = path.join(rootDir, "packs", game.id);
-  let longest: LongestString | null = null;
-  for (const file of fs.readdirSync(dir)) {
-    if (!file.endsWith(".json")) continue;
-    const found = longestInPack(file, game);
-    if (found === null) continue;
-    if (longest === null || found.measured.length > longest.measured.length) longest = found;
-  }
-  return longest;
-}
+import { GAME_CONTENT, measuredText, packTexts, type GameContent } from "./pack-content";
 
 /** Null when the fixture still covers the packs; otherwise what to do about it. */
 function complaintFor(game: GameContent): string | null {
-  const longest = longestForGame(game);
-  if (longest === null) return `no pack content found for ${game.id}`;
+  const [first, ...rest] = packTexts(game);
+  if (first === undefined) return `no pack content found for ${game.id}`;
+  let longest = first;
+  for (const each of rest) if (each.measured.length > longest.measured.length) longest = each;
   const stressMeasured = measuredText(game.stress, game);
   if (stressMeasured.length >= longest.measured.length) return null;
   const what = game.metric === "word" ? `its longest word, "${longest.measured}", is` : "it is";
   return (
-    `packs/${game.id}/${longest.file} ships "${longest.text}" — ${what} ` +
+    `packs/${game.folder}/${longest.file} ships "${longest.text}" — ${what} ` +
     `${longest.measured.length} characters — but the worst-case fixture only carries ` +
     `${stressMeasured.length} (from "${game.stress}"). Raise STRESS_TEXT in ` +
     `games/${game.id}/src/ui/preview.ts, then rerun pnpm e2e:layout.`
@@ -169,7 +50,7 @@ function complaintFor(game: GameContent): string | null {
 }
 
 describe("worst-case fixtures cover the packs", () => {
-  for (const game of GAMES) {
+  for (const game of GAME_CONTENT) {
     it(`${game.id}: STRESS_TEXT is at least as long as anything its packs ship`, () => {
       expect(complaintFor(game)).toBeNull();
     });

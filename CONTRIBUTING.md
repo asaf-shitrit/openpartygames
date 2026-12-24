@@ -29,6 +29,7 @@ A few rules are enforced by tests, so `pnpm test` fails when you break them:
 
 - Every key in the `en` dictionary has a `he` twin with the same `{placeholders}` (`packages/i18n/src/placeholder-parity.test.ts`). Player-visible copy comes from `packages/i18n`, never hardcoded.
 - Every `en` string is rendered by some gallery screen, so the layout suite measures it (`apps/web/src/i18n-render-coverage.test.tsx`). Give a new string a preview. `apps/web/src/dev/unrendered-copy.ts` may only shrink.
+- Every list of games holds the games the Worker serves (`scripts/game-registry.test.ts`). A new game fails it until it has screens, a landing entry, previews and copy, and until `scripts/pack-content.ts` says how its screens show its packs.
 - Every artboard in `design/canvas.json` names the preview that renders it, or `null` (`apps/web/src/dev/design-map.test.ts`). Renaming a preview label means updating its artboard.
 
 A new screen needs an accepted design in `design/` before it is built, and it has to work at phone sizes in English and in Hebrew (right to left). See [CLAUDE.md](CLAUDE.md) for the rest of the project's rules.
@@ -46,8 +47,35 @@ A game is one pure, deterministic rule module plus React UI.
 - Reactions are **opt-in** too: `canReact(state)` on the `GameDefinition`, true only on phases where nobody has anything to do but watch. Those are also the phases a mid-game joiner sees, so export a `Watch` component from `src/ui/` that draws the host view at phone size.
 - Phones are silent with no shared screen, so **every audio cue needs a visual equivalent** there, and a verdict needs a visible change large enough to read with no sound and no buzz — iOS Safari has no Vibration API, so an iPhone gets neither.
 
+### The safety suite
+
+Every game has to keep the same rules, and one suite checks them all by playing each game with its own bots through the real room engine. It runs at the smallest, a middle and the largest player count, and again with phones only for a game with `noTv`:
+
+- What a player sends, and what the game deals, reaches no other screen before its reveal, a late joiner's included.
+- A player who drops and comes back finds their seat, their screen and the phase's original deadline.
+- The game goes on without whoever leaves, the VIP included, and a kicked player leaves no score behind.
+- A room saved and restored before every move plays on exactly like one that never was.
+- Every phase ends by itself, and every game finishes, even with every phone gone.
+- Malformed, late, repeated and misplaced actions change nothing and never throw.
+- Points land only as a reveal begins, match what each phone shows, and add up to the final scores.
+- Every message and the saved room stay under their limits in the heaviest game the rules allow.
+
+To join, a new game provides one file, `games/<id>/src/fixtures/safety.ts`, exporting a `GameSafety` entry:
+
+- `game`, and `phases`: all of them. The suite fails if the bot cannot reach one.
+- `actions`: for each action, `"open"` or the phases that show it.
+- `dealt`: for each secret the game deals, how to change it in the state and who may know it.
+- `points`: the points a phone shows for the reveal on stage.
+- `heaviest`, only if players send more than a line of text: a bot that sends as much as the rules accept.
+- `waitsInFull`, only if a phase should run its whole time for a player who dropped.
+
+The views must carry `phase` and `totals`. Export the file as `./safety` in the game's `package.json` and add the entry to `SAFETY` in `apps/worker/src/game-safety.test.ts`; a game in `GAMES` without one fails there. `games/most-likely-to/` has the shortest entry. The suite only checks the secrets you list in `dealt`, so list every one.
+
+Run it with `cd apps/worker && pnpm exec vitest run src/game-safety.test.ts`, and one game with `-t "<id>, "`. A failure names the moment and the field.
+
 Required tests for a game:
 
+- An entry in the safety suite, above.
 - Unit tests for the rules: each phase transition, scoring and edge cases.
 - A bot playthrough at 3 players and at 8 players, including a disconnect and rejoin, using the SDK testing harness.
 - UI tests with `@testing-library/react` for the Host and Phone components.
