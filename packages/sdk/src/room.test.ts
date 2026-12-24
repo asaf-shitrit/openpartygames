@@ -2067,6 +2067,17 @@ describe("privacy", () => {
   });
 });
 
+describe("idleAt", () => {
+  it("counts from when the last screen left, and is null while one is here", () => {
+    const h = makeRoom();
+    const { playerId } = join(h.room, "Maya", 0);
+    expect(h.room.idleAt(1_000)).toBeNull();
+    h.room.setHostConnected(false, 100);
+    h.room.setConnected(playerId, false, 200);
+    expect(h.room.idleAt(1_000)).toBe(1_200);
+  });
+});
+
 describe("isIdleSince", () => {
   it("is idle only after a quiet empty lobby", () => {
     const h = makeRoom({ hostScreen: false });

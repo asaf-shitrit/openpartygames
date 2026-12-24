@@ -875,6 +875,10 @@ class RoomImpl implements RoomCore {
     return now - since >= idleMs;
   }
 
+  idleAt(idleMs: number): number | null {
+    return this.emptySince === null ? null : this.emptySince + idleMs;
+  }
+
   /**
    * A lobby can always be reclaimed. So can a room past its start window: the start will
    * never complete, and every command is gated on some other phase, so an abandoned one

@@ -21,6 +21,7 @@ import {
   type RoomEffect,
   type RoomSnapshot,
 } from "@opg/sdk";
+import { AlarmBooking, type AlarmStorage, type Wake } from "./alarm-booking";
 import { AwakeMeter, type AwakeTally } from "./awake-meter";
 import { newBudget, spend, type Budget } from "./message-budget";
 import { takeReaction, type ReactionTimes } from "./reaction-cooldown";
@@ -83,16 +84,13 @@ export interface SavedRoom extends RoomSnapshot {
 }
 
 /** The slice of Durable Object storage the hub uses. */
-export interface HubStorage {
+export interface HubStorage extends AlarmStorage {
   get(): Promise<SavedRoom | undefined>;
   put(snapshot: SavedRoom): Promise<void>;
   deleteAll(): Promise<void>;
   /** When a restored room stops waiting for phones; undefined when no wait is outstanding. */
   getGraceUntil(): Promise<number | undefined>;
   setGraceUntil(at: number | null): Promise<void>;
-  setAlarm(at: number): Promise<void>;
-  /** deleteAll() leaves an armed alarm in place, so a swept room clears it separately. */
-  deleteAlarm(): Promise<void>;
 }
 
 /** Where finished games are recorded. */
@@ -164,6 +162,7 @@ export class RoomHub {
    */
   private reconcileAt: number | null;
   private readonly meter: AwakeMeter;
+  private readonly alarmBooking: AlarmBooking;
 
   constructor(options: HubOptions, snapshot?: SavedRoom) {
     this.options = options;
@@ -179,6 +178,7 @@ export class RoomHub {
     this.budgets = new Map();
     this.reactionTimes = new Map();
     this.reconcileAt = null;
+    this.alarmBooking = new AlarmBooking(options.storage);
   }
 
   /** True when this room owns the code, so the adapter can 404 every other socket. */
@@ -371,6 +371,7 @@ export class RoomHub {
   }
 
   private async handleAlarm(): Promise<void> {
+    this.alarmBooking.rang();
     await this.resumeIfNeeded();
     const room = this.room;
     if (!room) return;
@@ -381,7 +382,8 @@ export class RoomHub {
 
     this.room = null;
     for (const socket of this.options.sockets.all()) socket.close(KICK, "idle");
-    await this.options.storage.deleteAlarm();
+    // deleteAll() leaves a booked alarm in place, so a swept room clears it separately.
+    await this.alarmBooking.cancel();
     await this.options.storage.deleteAll();
   }
 
@@ -663,16 +665,29 @@ export class RoomHub {
     }
   }
 
-  /** Wake for the next game deadline, and at the latest two hours from now to check for idle. */
   private async armAlarm(): Promise<void> {
     const room = this.room;
     if (!room) return;
     const now = this.options.now();
-    const deadline = room.nextDeadline();
-    const wakes = [deadline, this.reconcileAt, now + IDLE_MS].filter(
-      (at) => at !== null,
-    );
-    await this.options.storage.setAlarm(Math.min(...wakes));
+    await this.alarmBooking.book(this.nextWake(room, now), now);
+  }
+
+  /**
+   * The next thing the room has to do unprompted: a deadline, the end of a restart's wait, or
+   * the idle sweep of an empty room. With none of those it still wakes within two hours, to look
+   * again. An idle time already past belongs to a room that cannot be swept yet, such as one in
+   * the middle of a game; waking for that would ring in a loop.
+   */
+  private nextWake(room: RoomCore, now: number): Wake {
+    const idleAt = room.idleAt(IDLE_MS);
+    const known = [
+      room.nextDeadline(),
+      this.reconcileAt,
+      idleAt !== null && idleAt > now ? idleAt : null,
+    ].filter((at) => at !== null);
+    const latest = now + IDLE_MS;
+    const next = Math.min(latest, ...known);
+    return { at: next, orEarlier: next === latest };
   }
 }
 

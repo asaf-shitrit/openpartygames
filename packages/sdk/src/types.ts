@@ -313,6 +313,8 @@ export interface RoomCore {
    * move on its own: the room is in the lobby, or stuck in a start whose window has passed.
    */
   isIdleSince(now: number, idleMs: number): boolean;
+  /** Epoch ms at which the room will have been empty for `idleMs`; null while anyone is connected. */
+  idleAt(idleMs: number): number | null;
 }
 
 export interface CreateRoomOptions {
