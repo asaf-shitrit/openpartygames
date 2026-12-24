@@ -51,12 +51,15 @@ jobs:
     timeout-minutes: 20
     # Sharded, because this suite is over 6000 checks: every screen is also measured behind the
     # keyboard and behind the browser toolbar, in both locales. On four shards the slowest ran
-    # into the 20 minute limit just as its last check passed, so there are six. `deploy` needs `layout`, and a matrix job is only satisfied when
-    # every shard is, so nothing ships on a partial pass.
+    # into the 20 minute limit just as its last check passed; on six the slowest still took
+    # 14–16 minutes, close enough that a slow runner cancelled a shard and skipped the deploy.
+    # Eight shards keep the slowest around 11 minutes with room for new games to add checks.
+    # `deploy` needs `layout`, and a matrix job is only satisfied when every shard is, so
+    # nothing ships on a partial pass. The `1/8` below must match the matrix length.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v6
@@ -65,7 +68,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm e2e:layout --shard=${{ matrix.shard }}/6
+      - run: pnpm e2e:layout --shard=${{ matrix.shard }}/8
       - name: Upload traces from failed layout tests
         if: failure()
         uses: actions/upload-artifact@v7
