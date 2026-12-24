@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { REGISTERED_GAME_IDS } from "../games";
 import { APP_SCREEN_IDS } from "./app-screens";
 import { LIVE_SCREENS } from "./live-screens";
 import {
@@ -26,9 +27,7 @@ const appScreens = SCREENS.filter(isAppScreen);
 describe("SCREENS", () => {
   it("carries every game's previews, plus the app shell's own screens", () => {
     const games = new Set(SCREENS.map((screen) => screen.gameId));
-    expect(games).toEqual(
-      new Set(["doodle-bluff", "imposter", "most-likely-to", "real-or-nah", "sketch-phone", "app"]),
-    );
+    expect(games).toEqual(new Set([...REGISTERED_GAME_IDS, "app"]));
   });
 
   it("gives every screen a unique id", () => {

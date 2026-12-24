@@ -24,6 +24,7 @@ import {
   makeResultWithAwards,
   makeTiedResult,
 } from "../screens/fixtures/room";
+import { REGISTERED_GAMES } from "../screens/fixtures/games";
 import { PhoneAvatarPicker } from "../screens/PhoneAvatarPicker";
 import { PhoneJoin } from "../screens/PhoneJoin";
 import { PhoneKicked } from "../screens/PhoneKicked";
@@ -105,13 +106,12 @@ function stressPlayers(
   );
 }
 
-// `LandingGame` (games.tsx) carries no `noTv` field — it's the landing page's static blurb/icon
-// metadata, from before a room exists. Mirrors each game's own `GameDefinition.noTv` (see
-// games/<id>/src/index.ts) so fixtures built on `ALL_GAMES` with `sharedScreen: false` can
-// actually tell a blocked (TV-only) game apart from a safe one — without this, `makeGame`'s
-// `noTv: false` default made every game in every fixture look TV-only, so "no shared screen"
-// always showed every game blocked and never showed what picking a real no-TV game looks like.
-const NO_TV_GAME_IDS = new Set(["imposter", "most-likely-to", "doodle-bluff"]);
+// `LandingGame` (games.tsx) carries no `noTv` or quick length: it's the landing page's static
+// blurb/icon metadata, from before a room exists. These come from each game's own rules, so a
+// fixture with `sharedScreen: false` can tell a blocked (TV-only) game apart from a safe one.
+// Without them, `makeGame`'s `noTv: false` default made every game look TV-only, and "no shared
+// screen" never showed what picking a real no-TV game looks like.
+const RULES = new Map(REGISTERED_GAMES.map(({ definition }) => [definition.id, definition] as const));
 
 /** Every game the landing page shows, as the room-view shape the lobby/picker expect. */
 const ALL_GAMES: GameSummary[] = LANDING_GAMES.map((game) =>
@@ -122,9 +122,9 @@ const ALL_GAMES: GameSummary[] = LANDING_GAMES.map((game) =>
     minPlayers: game.minPlayers,
     maxPlayers: game.maxPlayers,
     minutes: game.minutes,
-    noTv: NO_TV_GAME_IDS.has(game.id),
-    // The one game whose rounds follow its players, so it has no quick version.
-    hasQuick: game.id !== "sketch-phone",
+    noTv: RULES.get(game.id)?.noTv === true,
+    // Sketch Phone's rounds follow its players, so it alone has no quick version.
+    hasQuick: RULES.get(game.id)?.quickMinutes !== undefined,
   }),
 );
 

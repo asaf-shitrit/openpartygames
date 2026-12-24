@@ -2,20 +2,13 @@
 // `stage`. For every registered game whose rules opt in, every phase needs a "Phone (no-TV)"
 // preview fixture, and that fixture's phone must render more with its stage than without it.
 import { LocaleProvider } from "@opg/i18n";
-import { doodleBluff } from "@opg/game-doodle-bluff";
-import { doodlePhaseSchema } from "@opg/game-doodle-bluff/views";
-import { imposter } from "@opg/game-imposter";
-import { imposterPhaseSchema } from "@opg/game-imposter/views";
-import { mostLikelyTo } from "@opg/game-most-likely-to";
-import { mltPhaseSchema } from "@opg/game-most-likely-to/views";
-import { realOrNah } from "@opg/game-real-or-nah";
-import { ronPhaseSchema } from "@opg/game-real-or-nah/views";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { SCREENS, timingOf, type PhoneCase } from "./dev/screens";
 import { gameUiFor, preloadGameUi } from "./games";
 import { LOADING_ATTRIBUTE } from "./loading";
+import { REGISTERED_GAMES } from "./screens/fixtures/games";
 
 afterEach(cleanup);
 
@@ -29,18 +22,20 @@ const PRELOAD_TIMEOUT_MS = 60_000;
 const LAZY_LOAD_TIMEOUT_MS = 20_000;
 vi.setConfig({ testTimeout: 2 * LAZY_LOAD_TIMEOUT_MS });
 beforeAll(async () => {
-  await Promise.all(GAMES.map(({ definition }) => preloadGameUi(definition.id)));
+  await Promise.all(REGISTERED_GAMES.map(({ definition }) => preloadGameUi(definition.id)));
 }, PRELOAD_TIMEOUT_MS);
 
 const NO_TV_LABEL = "Phone (no-TV)";
 
-/** Every registered game, with every phase its rules (and so its stage) can be in. */
-const GAMES = [
-  { definition: imposter, phases: imposterPhaseSchema.options },
-  { definition: realOrNah, phases: ronPhaseSchema.options },
-  { definition: mostLikelyTo, phases: mltPhaseSchema.options },
-  { definition: doodleBluff, phases: doodlePhaseSchema.options },
-];
+/**
+ * Phases whose phone already shows everything the stage does, with or without a TV, so a stage has
+ * nothing to add. The test below holds each to that: an entry whose phone starts to use its stage
+ * fails until it is taken out.
+ */
+const SAME_WITHOUT_STAGE = new Set([
+  // The winner, its votes and points, and the runners-up are on every phone.
+  "sketch-phone favourite",
+]);
 
 const stagePhaseSchema = z.object({ phase: z.string() });
 
@@ -87,8 +82,10 @@ async function phoneText(screen: PhoneCase, withStage: boolean): Promise<string>
   return text;
 }
 
-const noTvCases = GAMES.filter(({ definition }) => definition.noTv === true).flatMap(
-  ({ definition, phases }) => phases.map((phase) => ({ gameId: definition.id, phase })),
+const noTvGames = REGISTERED_GAMES.filter(({ definition }) => definition.noTv === true);
+
+const noTvCases = noTvGames.flatMap(({ definition, phases }) =>
+  phases.map((phase) => ({ gameId: definition.id, phase })),
 );
 
 describe("no-TV stage coverage", () => {
@@ -105,7 +102,7 @@ describe("no-TV stage coverage", () => {
   });
 
   it("gives every no-TV fixture a stage", () => {
-    const stageless = GAMES.filter(({ definition }) => definition.noTv === true)
+    const stageless = noTvGames
       .flatMap(({ definition }) => noTvFixturesOf(definition.id))
       .filter((fixture) => fixture.phase === null)
       .map((fixture) => fixture.screen.label);
@@ -118,6 +115,6 @@ describe("no-TV stage coverage", () => {
     const withoutStage = await phoneText(fixture.screen, false);
     const withStage = await phoneText(fixture.screen, true);
     expect(withStage.trim()).not.toBe("");
-    expect(withStage).not.toBe(withoutStage);
+    expect(withStage === withoutStage).toBe(SAME_WITHOUT_STAGE.has(`${gameId} ${phase}`));
   });
 });
