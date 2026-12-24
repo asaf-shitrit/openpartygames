@@ -227,6 +227,16 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     label: "Phone: waiting, worst case (8 long names)",
     surface: "phone",
   },
+  {
+    appId: "waiting-vip",
+    label: "Phone: waiting as the VIP, worst case (8 long names)",
+    surface: "phone",
+  },
+  {
+    appId: "waiting-vip-live",
+    label: "Phone: waiting as the VIP on a live reveal",
+    surface: "phone",
+  },
   { appId: "landing", label: "Phone: landing", surface: "phone" },
   { appId: "tv-landing", label: "TV: landing", surface: "host" },
   { appId: "tv-full-tonight", label: "TV: room limit reached tonight", surface: "host" },

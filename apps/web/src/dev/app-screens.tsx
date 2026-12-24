@@ -35,6 +35,7 @@ import { PhoneResults } from "../screens/PhoneResults";
 import { PhoneStarting } from "../screens/PhoneStarting";
 import { PhoneVipControls } from "../screens/PhoneVipControls";
 import { PhoneWaiting } from "../screens/PhoneWaiting";
+import { VipGameBar } from "../screens/VipGameBar";
 import { PhonePrivacy, Privacy } from "../screens/Privacy";
 import { RevealNextFrame } from "../screens/RevealNextFrame";
 import { PhoneCredits, TvCredits } from "../screens/TvCredits";
@@ -632,6 +633,41 @@ function WaitingWorstScreen() {
   return <PhoneWaiting view={view} clock={clockAt(SERVER_NOW)} />;
 }
 
+/** A mid-game joiner who inherited the VIP crown while everyone else is playing. */
+function WaitingVipScreen() {
+  const view = makePlayerView({
+    you: "stress-1",
+    vipId: "stress-1",
+    players: stressPlayers(
+      1,
+      (index) => index === 1,
+      (index) => index === 0 || index === 2,
+    ),
+    games: ALL_GAMES,
+    selectedGameId: "imposter",
+    phase: "in-game",
+    game: { id: "imposter", view: null, stage: null, canReact: false, deadline: null, timerStartedAt: null },
+  });
+  return (
+    <>
+      <PhoneWaiting view={view} clock={clockAt(SERVER_NOW)} />
+      <VipGameBar settledBy="imposter:in-game" onSkip={ignore} onEnd={ignore} />
+    </>
+  );
+}
+
+/** A waiting VIP watching a live reveal: reaction bar and VIP bar both below the stage. */
+function WaitingVipLiveScreen() {
+  const live = LIVE_SCREENS.find((spec) => spec.appId === "live-imposter");
+  if (!live) throw new Error("missing live-imposter screen");
+  return (
+    <>
+      <LiveScreen spec={live} />
+      <VipGameBar settledBy="imposter:live" onSkip={ignore} onEnd={ignore} />
+    </>
+  );
+}
+
 function LandingScreen() {
   return <PhoneLanding />;
 }
@@ -1031,6 +1067,8 @@ const APP_SCREEN_COMPONENTS = {
   "waiting-away": WaitingAwayScreen,
   waiting: WaitingScreen,
   "waiting-worst": WaitingWorstScreen,
+  "waiting-vip": WaitingVipScreen,
+  "waiting-vip-live": WaitingVipLiveScreen,
   landing: LandingScreen,
   "tv-landing": TvLandingScreen,
   "tv-full-tonight": TvFullTonightScreen,
