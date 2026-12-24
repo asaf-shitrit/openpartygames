@@ -63,6 +63,13 @@ export const kit = {
       "Use the arrow keys to move the pen. Press space or enter to put it down or lift it. Press escape to cancel a line you have not finished.",
     keyboardDrawing: "Drawing a line. Press space or enter to lift the pen.",
   },
+  /** Saving a drawing as a picture: what the thing a player taps says. */
+  keepsake: {
+    save: "Save",
+    saving: "Saving…",
+    done: "Done",
+    failed: "Didn't work. Try again",
+  },
   ink: {
     ink: "Ink",
     red: "Red",

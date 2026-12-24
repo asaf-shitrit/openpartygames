@@ -23,7 +23,8 @@ export const TITLE_MS = 35000;
 export const VOTE_MS = 30000;
 /** Fixed for every reveal, one storyboard, like Most Likely To's REVEAL_MS. */
 export const REVEAL_MS = 12000;
-export const GALLERY_MS = 20000;
+/** Long enough to find a drawing on a phone and save it. The VIP can skip ahead, as in any phase. */
+export const GALLERY_MS = 45000;
 /** The points beat: the reveal has said everything, so the VIP may move on. */
 export const REVEAL_LANDED_MS = 8600;
 /** Long enough for every drawing to ink in and be looked at before the VIP may close it. */
@@ -359,6 +360,12 @@ export const doodlePlayerViewSchema = z.object({
   reveal: doodleRevealSchema.nullable(),
   myPoints: z.number().nullable(),
   totals: z.record(z.string(), z.number()),
+  /**
+   * Every drawing, during `gallery`, for saving one as a picture. Null in every other phase and in
+   * a no-TV room, where the phone's `stage` already carries them. Absent in views from before it
+   * existed.
+   */
+  gallery: z.array(doodleGalleryEntrySchema).nullable().optional(),
 });
 
 export type DoodlePlayerView = z.infer<typeof doodlePlayerViewSchema>;

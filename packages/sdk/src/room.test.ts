@@ -859,6 +859,23 @@ describe("no-TV mode", () => {
     expect(h.room.hostView(0).phase).toBe("lobby");
   });
 
+  it.each([true, false])("tells a player view whether there is a shared screen: %s", (sharedScreen) => {
+    const seen: (boolean | undefined)[] = [];
+    const game: typeof tapGameNoTv = {
+      ...tapGameNoTv,
+      playerView: (state, playerId, ctx) => {
+        seen.push(ctx.sharedScreen);
+        return tapGameNoTv.playerView(state, playerId, ctx);
+      },
+    };
+    const h = makeRoom({ packs: [PACK_FAMILY], sharedScreen, game });
+    const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
+    h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    h.room.beginGame(CONTENT, 0);
+    h.room.playerView(at(players, 0).playerId, 0);
+    expect(seen).toEqual([sharedScreen]);
+  });
+
   it("starts a game that opted in", () => {
     const h = makeRoom({
       packs: [PACK_FAMILY],

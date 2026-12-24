@@ -1632,7 +1632,7 @@ class RoomImpl implements RoomCore {
     // `stage` is literally the host view in a no-TV room: a game can never put
     // something on it that is not already on the TV.
     return {
-      view: def.playerView(game.state, playerId, { now }),
+      view: def.playerView(game.state, playerId, { now, sharedScreen: this.sharedScreen }),
       stage: this.sharedScreen ? null : def.hostView(game.state, { now }),
     };
   }

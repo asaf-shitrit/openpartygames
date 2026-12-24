@@ -28,7 +28,7 @@ Doodle Bluff is the Drawful-shaped game the roadmap lists first in Phase 2 (`ROA
 - **Live drawing sync.** The TV does not mirror a stroke as it is drawn. That is Quick Sketch (`ROADMAP.md:55`), and the cost model below explains why it cannot be bolted on cheaply.
 - **Chained rounds.** No pass-along. That is Sketch Phone and needs the `chain` capability (`ROADMAP.md:27`, `ROADMAP.md:54`).
 - **Draw-your-own avatars**, which `intent/0001-platform-mvp.md:56` parks behind the Phase 2 canvas. The stroke model here is the prerequisite; the avatar picker change is a separate plan.
-- **Any persistence, export or download of a drawing.** See "The gallery, and drawings dying with the room".
+- **Any persistence or upload of a drawing.** See "The gallery, and drawings dying with the room". Saving one as a picture on a player's own phone came later (#218, "Keepsakes").
 - **Erase, fill, shapes, redo, pressure or variable line width.** One pen, six colours, undo, clear.
 
 ## Decisions already made with the maintainer
@@ -40,7 +40,7 @@ Treat every row as settled. The plan is built around them.
 | Ink | **A palette of about six marker colours**, not a single ink. Colour is decoration only: no rule, score, title or vote ever references a stroke's colour |
 | Drawings per player | **Two prompts each at 3–5 players, one each at 6–8 (#212), all drawn in one phase up front.** Every drawing made gets its round. Then drawings are shown one at a time: everyone except the artist titles, then the room votes, exactly as Real or Nah handles lies and voting |
 | Replay | **The drawing replays stroke by stroke** over a couple of seconds when it is shown, matching the staged reveals in `plan/0002-game-feel.md`. Stroke order and enough timing to replay must survive in the stored drawing |
-| Finale | **A gallery of every drawing at the finale**, then the drawings die with the room. Nothing stored server-side beyond the room, no accounts, no export |
+| Finale | **A gallery of every drawing at the finale**, then the drawings die with the room. Nothing stored server-side beyond the room, no accounts. A player can save a picture on their own phone (#218) |
 | Thin ballots | **Topped up with house titles from the content pack**, the same mechanism Real or Nah uses for decoys. The pack item carries house titles alongside the prompt. Playable at 3 players; the option minimum does not rise |
 | Artist scoring | **The artist is paid per player who found the real title.** A clear drawing wins; nothing rewards a deliberately obscure drawing |
 | No-TV mode | A phones-only mode is planned and lands **before** this game is built. This plan does not design it, only states how Doodle Bluff behaves there |
@@ -71,7 +71,7 @@ Where it differs:
 
 1. **`draw`** — one phase. Every player receives **two** secret prompts at 3–5 players, or **one** at 6–8, and draws them all. Ends early when every connected player has marked all of theirs done.
 2. **`title` / `vote` / `reveal`** — repeated once per *shown* drawing.
-3. **`gallery`** — every drawing made in the game, on the TV.
+3. **`gallery`** — every drawing made in the game, on the TV and on every phone, where a tap saves one (#218).
 
 ### How many drawings get shown, with the arithmetic
 
@@ -89,7 +89,7 @@ DRAW_SINGLE_MS =  80000  // one prompt, at 6-8 players
 TITLE_MS    =  35000
 VOTE_MS     =  30000
 REVEAL_MS   =  12000     // fixed, one storyboard, like MLT (games/most-likely-to/src/state.ts:10)
-GALLERY_MS  =  20000
+GALLERY_MS  =  45000     // time to find a drawing and save it (#218); the VIP can skip
 TITLED_MAX  =     10
 drawingsPerPlayer(n) = n <= 5 ? 2 : 1
 shownCount(n) = min(drawingsPerPlayer(n) * n, TITLED_MAX)
@@ -99,14 +99,14 @@ One shown drawing costs `35 + 30 + 12 = 77 s`.
 
 | Players | Drawn | Shown | Draw | Titling rounds | Gallery | Game |
 |---|---|---|---|---|---|---|
-| 3 | 6 | 6 | 130 s | 6 × 77 = 462 s | 20 s | **~10.2 min** |
-| 4 | 8 | 8 | 130 s | 8 × 77 = 616 s | 20 s | **~12.8 min** |
-| 5 | 10 | 10 | 130 s | 10 × 77 = 770 s | 20 s | **~15.3 min** |
-| 6 | 6 | 6 | 80 s | 6 × 77 = 462 s | 20 s | **~9.4 min** |
-| 7 | 7 | 7 | 80 s | 7 × 77 = 539 s | 20 s | **~10.7 min** |
-| 8 | 8 | 8 | 80 s | 8 × 77 = 616 s | 20 s | **~11.9 min** |
+| 3 | 6 | 6 | 130 s | 6 × 77 = 462 s | 45 s | **~10.6 min** |
+| 4 | 8 | 8 | 130 s | 8 × 77 = 616 s | 45 s | **~13.2 min** |
+| 5 | 10 | 10 | 130 s | 10 × 77 = 770 s | 45 s | **~15.8 min** |
+| 6 | 6 | 6 | 80 s | 6 × 77 = 462 s | 45 s | **~9.8 min** |
+| 7 | 7 | 7 | 80 s | 7 × 77 = 539 s | 45 s | **~11.1 min** |
+| 8 | 8 | 8 | 80 s | 8 × 77 = 616 s | 45 s | **~12.4 min** |
 
-Five players is the longest game at ~15.3 minutes; every other table runs 9 to 13. `minutes: 13` in the `GameDefinition`, which is what the picker shows (`packages/sdk/src/types.ts:129`), is within 20% of both the longest game and a full table (`games/doodle-bluff/src/minutes.test.ts`).
+Five players is the longest game at ~15.8 minutes; every other table runs 10 to 13. `minutes: 13` in the `GameDefinition`, which is what the picker shows (`packages/sdk/src/types.ts:129`), is within 20% of both the longest game and a full table (`games/doodle-bluff/src/minutes.test.ts`).
 
 **The order drawings are shown.** Round-robin over `ctx.rng.shuffle(playerIds)`: pass one takes each player's first drawing, pass two takes each second one that was dealt, stopping at `TITLED_MAX`. So **every player's work is shown at least once** before anyone's is shown twice, and the order is deterministic from the seed.
 
@@ -157,7 +157,7 @@ Following `intent/0001-platform-mvp.md:63` — phones mirror the essentials, rev
 | `title` | The drawing, replaying stroke by stroke over ~2.2 s then held finished, plus who has written | The drawing (finished immediately), the title box; the artist sees "Your drawing — sit tight" |
 | `vote` | The drawing and the ballot, plus who has voted | The drawing and tappable options; the artist picks a favourite from the fakes (below) |
 | `reveal` | The full storyboard: fakes, who they fooled, the truth, the artist, standings | Personal result card, held back behind the TV beat (`plan/0002-game-feel.md:44`) |
-| `gallery` | Every drawing in a grid, each with its artist and the title that won, inking in as a staggered cascade | "Look up" |
+| `gallery` | Every drawing in a grid, each with its artist and the title that won, inking in as a staggered cascade | The same drawings two to a row, the player's own first; tapping one saves it as a picture |
 
 ### Awards
 
@@ -314,7 +314,7 @@ The rule from `plan/0001-platform-mvp.md:20` is full views, no diffs: after ever
 
 **Measured** (`apps/worker/src/doodle-payload.test.ts`, 5 players, real view builders, the game frame `{ id, view, stage, deadline, timerStartedAt }`; the room chrome around it — player list, code, settings — is not counted): the title-phase host frame carrying one typical drawing is **3,175 B**, so the game view around the drawing is about 0.5 KB, well under the 2 KB assumed here. With one drawing at the caps it is 9,618 B. The per-round figures above therefore hold or come in lower.
 
-**The gallery is the one place all drawings are on the wire at once, and it is affordable precisely because it happens once.** The gallery is a TV moment, so the **host view carries all of them and the player views carry none** ("look up"). At the most a game deals, one broadcast of 10 × 2.7 KB + 2 KB = **~29 KB to a single socket**, or ~165 KB at the caps. In no-TV mode the same payload goes to each phone socket instead, still once. **Measured** (`apps/worker/src/doodle-payload.test.ts`): the gallery host frame is **29,286 B** typical and **93,716 B** at the caps; a no-TV player frame (own view plus `stage`) is **29,711 B** typical and **94,141 B** at the caps, so ~149 KB and ~471 KB across 5 phones. A full room's eight drawings are fewer than that per phone. The typical case matches the estimate; the cap case is well under it, for the same small-delta reason as the single-doodle measurement.
+**The gallery is the one place all drawings are on the wire at once, and it is affordable precisely because it happens once.** The host view carries all of them, and since #218 so does each player view in a room with a shared screen (measured below); a no-TV phone reads them from its `stage`, so it is never sent them twice. At the most a game deals, one broadcast of 10 × 2.7 KB + 2 KB = **~29 KB to a single socket**, or ~165 KB at the caps. In no-TV mode the same payload goes to each phone socket instead, still once. **Measured** (`apps/worker/src/doodle-payload.test.ts`): the gallery host frame is **29,286 B** typical and **93,716 B** at the caps; a no-TV player frame (own view plus `stage`) is **29,726 B** typical and **94,156 B** at the caps, so ~149 KB and ~471 KB across 5 phones. A full room's eight drawings are fewer than that per phone. The typical case matches the estimate; the cap case is well under it, for the same small-delta reason as the single-doodle measurement.
 
 This is also why **live stroke mirroring is out of scope**. Mirroring means one accepted change per stroke — roughly 15 per player per drawing, 150 per draw phase at 5 players drawing two each — each a full snapshot write plus a full broadcast to 9 sockets. `intent/0001-platform-mvp.md:128` requires WebSocket volume per round to stay bounded, and `plan/0001-platform-mvp.md:299` names it a billing risk. Quick Sketch needs a different transport, not this one.
 
@@ -473,9 +473,21 @@ The gallery is an in-game `gallery` phase before `isOver`, not part of the platf
 
 - Drawings live **only** in the Durable Object snapshot at key `"room"` (`apps/worker/src/room-hub.ts:24`, written at `apps/worker/src/room.ts:146`).
 - Nothing is written to D1. `match_stats` records game id, player count, duration and completion only (`plan/0001-platform-mvp.md:197`), and this plan adds no column.
-- There is no export, no download, no share link and no data URL. The sandbox aside, `intent/0001-platform-mvp.md:141` is explicit that player content is visible only inside the room and is never persisted; a drawing is player content.
+- There is no upload, no share link and no server-side copy. A player can save a drawing as a picture on their own phone ("Keepsakes" below); where it goes after that is up to them. `intent/0001-platform-mvp.md:141` is explicit that player content is visible only inside the room and is never persisted; a drawing is player content.
 - When the room goes idle — no connections and no running game for `IDLE_MS = 2 hours` (`apps/worker/src/room-hub.ts:26`) — the hub closes every socket and calls `storage.deleteAll()` (`apps/worker/src/room-hub.ts:216`–`:226`). The drawings go with it.
 - Between games in the same room, the game state is replaced at the next `setup`, so last game's drawings do not survive into the next one.
+
+## Keepsakes
+
+People screenshot the worst drawings to send to the group chat, so since #218 a phone saves one as a picture: tap it in the gallery (`design/PhoneDoodleBluffGallery.dc.html`) and get a PNG of the drawing, its real title, who drew it and the site's address (`design/KeepsakeDoodleBluff.dc.html`).
+
+- **It never leaves the phone unless the player sends it.** `packages/ui/src/doodle/keepsake.ts` paints the strokes the phone already holds on a canvas that is never on the page, then opens the share sheet, or downloads the file where there is none. No upload, no storage, no new route.
+- **Closing the share sheet is a choice, not a failure**: nothing is downloaded and the button goes back to "Save". A sheet the browser refused to open falls back to the download.
+- **Fonts load before anything is painted**, each with the text it sets, for at most 1.5 s: a canvas silently paints a fallback face, and a browser opens the sheet only within a few seconds of the tap.
+- **Names, titles and words run in their own direction**, taken from their first letter; the game's own words follow the reader's language.
+- **`GALLERY_MS` is 45 s**, up from 20 s, and the strip shows the clock. The VIP moves on early with the same "Skip this part" as every other phase.
+- **On the wire**, a player view carries the gallery only in a room with a shared screen (`ViewContext.sharedScreen`). Measured in `apps/worker/src/doodle-payload.test.ts`, eight players, one drawing each: a phone's gallery frame goes from 532 B to **23,612 B** typical and **75,156 B** with every drawing at its caps, so ~185 KB and ~597 KB more across eight phones. That is sent when the gallery opens, and again only if somebody connects, drops or is kicked while it is up.
+- **No game state changed**, so a room saved before this loads as it is; one already in its gallery keeps the deadline it had.
 
 ## Edge cases
 
@@ -517,7 +529,7 @@ What each phone shows:
 - **`title`** — nearly unchanged. The phone already carries the drawing full-size, because a player cannot write a title without seeing it. Two changes: the replay moves to the phone (same schedule, same `timerStartedAt` anchor, same finished-on-late-join rule), and the TV's "4 of 8 have written" banner moves into the existing `PhoneStrip` (`packages/ui/src/index.ts:141`).
 - **`vote`** — unchanged. Options are already on the phone.
 - **`reveal`** — **this is the real cost.** Today the reveal is a TV storyboard and the phone deliberately holds back a personal card behind it (`EyesOnTv`, `packages/ui/src/index.ts:53`; the follow model is `plan/0002-game-feel.md:44`). With no TV, the phone must run the *whole* storyboard: the drawing, each fake title with who it fooled, the truth, the artist, the standings. That is a second component, not a re-skin.
-- **`gallery`** — the grid moves to every phone. At ten drawings that is a ~149 KB broadcast across 5 sockets, once, typical (~471 KB at the caps), measured in `apps/worker/src/doodle-payload.test.ts` at 29,711 B and 94,141 B per phone frame. That is in line with the estimate or under it, so the swipeable one-at-a-time fallback this line held in reserve is not needed on size grounds.
+- **`gallery`** — the grid moves to every phone. At ten drawings that is a ~149 KB broadcast across 5 sockets, once, typical (~471 KB at the caps), measured in `apps/worker/src/doodle-payload.test.ts` at 29,726 B and 94,156 B per phone frame. That is in line with the estimate or under it, so the swipeable one-at-a-time fallback this line held in reserve is not needed on size grounds.
 
 Cost to opt in:
 
@@ -625,7 +637,7 @@ The maintainer settled ink, drawings per player, replay, the gallery, house titl
 
 **D4 — Whether the replay carries per-stroke timing or is paced synthetically.** **Decided: per-stroke `d` and `g`, as specified above.** Synthetic pacing off point counts would cost zero bytes and is a real option — at 2.2 s nobody is auditing the rhythm. The reason to store timing is that a hesitation before the punchline detail is the thing that makes a replay feel like watching a person rather than a plotter, and 18% of a 2.7 KB payload is a cheap price. If slice 1's measurements come in worse than estimated, dropping `g` alone recovers half of it with most of the character intact.
 
-**D5 — Whether the gallery is host-only or mirrored to phones in TV mode.** **Decided: host-only in TV mode**, phones showing "look up". It keeps the largest message in the game down to a single socket (measured 29,286 B, rather than ~150 KB mirrored to 5 phones as well; `apps/worker/src/doodle-payload.test.ts`) and it is the right staging — a gallery is something a room looks at together. No-TV mode necessarily mirrors it to phones. The counter-argument is that a player might want to see their own drawing up close, which a "show me mine" tap could serve without putting them all in every view.
+**D5 — Whether the gallery is host-only or mirrored to phones in TV mode.** **Revised by #218: mirrored, so a drawing can be saved from the phone that wants it** ("Keepsakes" below). The first decision was host-only in TV mode, phones showing "look up". It keeps the largest message in the game down to a single socket (measured 29,286 B, rather than ~150 KB mirrored to 5 phones as well; `apps/worker/src/doodle-payload.test.ts`) and it is the right staging — a gallery is something a room looks at together. No-TV mode necessarily mirrors it to phones. The counter-argument is that a player might want to see their own drawing up close, which a "show me mine" tap could serve without putting them all in every view.
 
 **D6 — Mirroring in-progress strokes to `sessionStorage`.** **Decided: yes, on stroke end.** A phone reload mid-draw currently loses everything, and with up to two drawings and a phase of 80 to 130 s there is more to lose than in any other game. At most ~33 KB, keyed per room and drawing, dead when the tab closes, every access wrapped because a private window throws. The cost is one more thing that can go stale; the `drawingId` key makes staleness harmless.
 

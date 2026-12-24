@@ -1,7 +1,8 @@
 // The favourite on a phone: the winning link on a yellow card, how everyone else did, and what
 // the player's own link earned.
+import type { ReactNode } from "react";
 import type { PlayerId, PlayerSummary } from "@opg/protocol";
-import { Card, Icon } from "@opg/ui";
+import { Button, Card, Icon, KeepsakeLabel, useKeepsake } from "@opg/ui";
 import type { ServerClock } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
@@ -10,6 +11,7 @@ import { POINTS_PER_VOTE } from "../state";
 import { linkLabel, nameOf } from "./common";
 import { runnersUp, votesLabel } from "./favourite";
 import type { Tally } from "./favourite";
+import { chainKeepsake } from "./keepsake";
 import { BOTTOM, COLUMN, drawingWidth } from "./phone-body";
 import type { BodyProps } from "./phone-body";
 import { NoteBar, SectionLabel } from "./phone-pieces";
@@ -110,18 +112,40 @@ function yourLineOf(t: Dictionary, mine: SketchLinkView | undefined, votes: numb
 }
 
 /** The winner and the runners-up, which are the same for everyone. */
-export function FavouriteBoard({ view, players, clock, you }: {
+export function FavouriteBoard({ view, players, clock, you, children }: {
   view: FavouriteView;
   players: PlayerSummary[];
   clock: ServerClock;
   you: PlayerId;
+  /** Right under the winner, where it is on screen without scrolling. */
+  children?: ReactNode;
 }) {
   const others = runnersUp(view.links ?? [], view.voteCounts ?? {}, view.favouriteId).slice(0, MOST_ROWS);
   return (
     <>
       <FavouriteCard view={view} players={players} clock={clock} />
+      {children}
       <EveryoneElse tallies={others} players={players} you={you} />
     </>
+  );
+}
+
+/** Saves the whole chain as one picture. Only here, where every link of it has been shown. */
+function SaveChainButton({ view, players }: { view: SketchPlayerView; players: PlayerSummary[] }) {
+  const { t, dir } = useLocale();
+  const saver = useKeepsake();
+  const links = view.links ?? [];
+  const chain = `chain-${view.chainNumber}`;
+  return (
+    <Button
+      fullWidth
+      variant="secondary"
+      onClick={() =>
+        saver.save(chain, chainKeepsake({ links, ownerId: view.ownerId, players, t, dir }), `sketch-phone-${chain}.png`)
+      }
+    >
+      <KeepsakeLabel status={saver.statusOf(chain)} idle={t.sketchPhone.saveChain} />
+    </Button>
   );
 }
 
@@ -131,7 +155,9 @@ export function FavouriteStage({ view, room, players, clock }: BodyProps) {
   const yourLine = yourLineOf(t, mine, view.myLinkVotes);
   return (
     <div style={COLUMN}>
-      <FavouriteBoard view={view} players={players} clock={clock} you={room.you} />
+      <FavouriteBoard view={view} players={players} clock={clock} you={room.you}>
+        <SaveChainButton view={view} players={players} />
+      </FavouriteBoard>
       {yourLine === null ? null : (
         <div style={BOTTOM}>
           <NoteBar icon={<Icon name="check" size={26} />}>{yourLine}</NoteBar>

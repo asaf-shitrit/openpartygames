@@ -283,6 +283,7 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
   { appId: "tv-privacy", label: "TV: privacy", surface: "host" },
   { appId: "privacy", label: "Phone: privacy", surface: "phone" },
   { appId: "tv-reconnecting", label: "TV: reconnecting overlay", surface: "host" },
+  { appId: "keepsake-states", label: "Phone: every state of a save button", surface: "phone" },
   {
     appId: "vip-controls-quick-relaxed",
     label: "Phone: VIP controls, quick and relaxed with a game that has no quick version",

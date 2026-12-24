@@ -608,7 +608,7 @@ export const doodleBluff: GameDefinition<
   onPlayerRemoved,
   onPlayersChanged,
   hostView: (state) => buildHostView(state),
-  playerView: (state, playerId) => buildPlayerView(state, playerId),
+  playerView: (state, playerId, ctx) => buildPlayerView(state, playerId, ctx.sharedScreen),
   isOver,
   scores,
   bot,

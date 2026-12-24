@@ -1,15 +1,23 @@
 // Full Doodle Bluff game: one TV page plus three phone pages, all real UI, plus a reload mid-draw
 // to prove the sessionStorage mirror (plan/0003-doodle-bluff.md, "The phone drawing pad", D6).
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import {
+  expectFinalScores,
   expectTvLobby,
   findVip,
   joinPhones,
   startGame,
   startRoom,
+  type Phone,
 } from "./harness";
 import { drawOneStroke, joinPhonesForReloadTest, playDoodleBluff } from "./doodle-bluff";
+import { expectPictureSaved, setShareSheet } from "./keepsake";
 import { assertLayout } from "./layout-check";
+
+/** The gallery's drawings on a phone, each a button that saves it. */
+function drawings(phone: Phone): Locator {
+  return phone.page.getByRole("button", { name: /'s drawing/ });
+}
 
 test("three phones play a full Doodle Bluff game on the TV", async ({
   page,
@@ -26,6 +34,32 @@ test("three phones play a full Doodle Bluff game on the TV", async ({
 
   const shownTags = page.getByText(/never shown|Found by/);
   await expect(shownTags).toHaveCount(6);
+
+  // Every phone has the same six drawings, each a button that saves it.
+  const [saver, closer] = phones;
+  if (saver === undefined || closer === undefined) throw new Error("missing phones");
+  await expect(drawings(saver)).toHaveCount(6);
+  await assertLayout(saver.page, "phone", "doodle-bluff gallery (phone)");
+
+  await setShareSheet(saver.page, "none");
+  await expectPictureSaved(saver.page, drawings(saver).first(), { name: /^doodle-bluff-1\.png$/, minHeight: 1200 });
+  await expect(drawings(saver).first()).toContainText("Done");
+
+  // Closing the share sheet is a choice: no file lands, and the drawing can be tapped again.
+  let downloads = 0;
+  closer.page.on("download", () => {
+    downloads += 1;
+  });
+  await setShareSheet(closer.page, "closed");
+  await drawings(closer).first().click();
+  await expect(closer.page.locator("body")).toHaveAttribute("data-shared", "yes");
+  await expect(drawings(closer).first()).toContainText("Save");
+  await expect(drawings(closer).first()).not.toContainText("Saving");
+  expect(downloads).toBe(0);
+
+  // The VIP moves on early with the control every phase has.
+  await vip.page.getByRole("button", { name: "Skip this part" }).click();
+  await expectFinalScores(page);
 
   await Promise.all(phones.map((phone) => phone.context.close()));
 });

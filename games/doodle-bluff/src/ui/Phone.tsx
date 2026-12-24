@@ -9,8 +9,8 @@ import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { DoodleAction, DoodleHostView, DoodlePhase, DoodlePlayerView } from "../state";
 import { ControlsLevelProvider } from "./common";
-import { HostGallery } from "./HostGallery";
 import { PhoneDraw } from "./PhoneDraw";
+import { PhoneGallery } from "./PhoneGallery";
 import { PhoneReveal } from "./PhoneReveal";
 import { DrawHeader, isStagedPhase, PhoneStage } from "./PhoneStage";
 import { PhoneTitle } from "./PhoneTitle";
@@ -44,9 +44,12 @@ function LookUp() {
   );
 }
 
-function GalleryPhase({ stage, clock, players }: { stage: DoodleHostView | null; clock: ServerClock; players: PlayerRoomView["players"] }) {
-  if (stage === null) return <LookUp />;
-  return <HostGallery entries={stage.gallery ?? []} players={players} clock={clock} />;
+/** A no-TV phone has the drawings on its stage, any other in its own view. A room still running
+ * the version before phones got them sends neither, and points at the TV. */
+function GalleryPhase({ view, room, stage, clock }: PhoneProps) {
+  const entries = stage?.gallery ?? view.gallery;
+  if (!entries) return <LookUp />;
+  return <PhoneGallery entries={entries} players={room.players} me={room.you} clock={clock} />;
 }
 
 function controlsFor(props: PhoneProps): ReactNode {
@@ -76,15 +79,14 @@ function renderPhase(props: PhoneProps): ReactNode {
   if (view.phase === "reveal") {
     return <PhoneReveal view={view} players={players} me={room.you} deadline={deadline} timerStartedAt={timerStartedAt} clock={clock} stage={stage} />;
   }
-  return <GalleryPhase stage={stage} clock={clock} players={players} />;
+  return <GalleryPhase {...props} />;
 }
 
-/** The phases where the clock is the player's own: drawing, writing a title, voting. Each ends
- * on a deadline that throws away whatever wasn't sent, and in a no-TV room this strip is the
- * only clock anybody in the room can see. The reveal and the gallery run themselves, so their
- * strip stays quiet. */
+/** The phases where the clock is the player's own: drawing, writing a title, voting, and the
+ * gallery, whose drawings are gone when it runs out. In a no-TV room this strip is the only clock
+ * anybody in the room can see. The reveal runs itself, so its strip stays quiet. */
 function timedPhase(phase: DoodlePhase): boolean {
-  return phase === "draw" || phase === "title" || phase === "vote";
+  return phase !== "reveal";
 }
 
 function Strip({ view, deadline, timerStartedAt, clock }: Omit<PhoneProps, "room" | "send" | "stage">) {

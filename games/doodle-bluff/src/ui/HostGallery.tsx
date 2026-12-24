@@ -9,10 +9,10 @@ import type { CSSProperties } from "react";
 import type { PlayerSummary } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
 import { Avatar, Card, DoodleView, FxIn, Icon, Marker } from "@opg/ui";
-import { format, pickPluralByCount, useLocale } from "@opg/i18n";
+import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import type { DoodleGalleryEntry } from "../state";
-import { avatarOf, drawingLabel, nameOf } from "./common";
+import { avatarOf, drawingLabel, nameOf, shownLabel } from "./common";
 import { lineWidthFor } from "./DrawingSheet";
 
 const CASCADE_STEP_MS = 70;
@@ -157,15 +157,14 @@ function ShownTag({ entry, t }: { entry: DoodleGalleryEntry; t: Dictionary }) {
     return (
       <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 28, fontWeight: 700, lineHeight: STATUS_LINE_HEIGHT, color: "var(--opg-ink-secondary)" }}>
         <Icon name="clock" size={26} />
-        {t.doodleBluff.neverShown}
+        {shownLabel(t, entry)}
       </div>
     );
   }
-  const count = entry.foundByCount ?? 0;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 28, fontWeight: 700, lineHeight: STATUS_LINE_HEIGHT, color: "var(--opg-ink-secondary)" }}>
       <Icon name="check" size={28} color="var(--opg-marker)" />
-      {format(pickPluralByCount(count, t.doodleBluff.foundByPlayers), { count })}
+      {shownLabel(t, entry)}
     </div>
   );
 }

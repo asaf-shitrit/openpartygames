@@ -29,6 +29,7 @@ const DRAW_SINGLE_DEADLINE = SERVER_NOW + 60000;
 const TITLE_DEADLINE = SERVER_NOW + 20000;
 const VOTE_DEADLINE = SERVER_NOW + 15000;
 const REVEAL_DEADLINE = SERVER_NOW + 1000;
+const GALLERY_DEADLINE = SERVER_NOW + 40000;
 /** 1.4s into the title phase: the drawing is still replaying. */
 const INKING_DEADLINE = SERVER_NOW + TITLE_MS - 1400;
 /** 6.6s into the reveal: every lie has landed and the truth has not. */
@@ -583,6 +584,15 @@ const fullRoomHostGallery: DoodleHostView = {
   })),
 };
 
+/** The gallery on a phone beside a TV: the drawings ride in the player's own view. */
+const phoneGallery: DoodlePlayerView = { ...phoneDraw, phase: "gallery", myPrompts: [], gallery: hostGallery.gallery };
+const stressPhoneGallery: DoodlePlayerView = {
+  ...stressPhoneDraw,
+  phase: "gallery",
+  myPrompts: [],
+  gallery: fullRoomHostGallery.gallery,
+};
+
 /** Seven players all found the real title: every name on the card, and every lie a dud. */
 const ALL_FOUND_REVEAL: DoodleReveal = {
   ...STRESS_REVEAL,
@@ -840,7 +850,7 @@ export const doodleBluffPreviews: DoodleBluffPreview[] = [
     label: "Phone (no-TV): gallery",
     surface: "phone",
     view: { ...phoneDraw, phase: "gallery" },
-    room: playerRoom({ ...phoneDraw, phase: "gallery" }, MAYA, { deadline: null, stage: hostGallery }),
+    room: playerRoom({ ...phoneDraw, phase: "gallery" }, MAYA, { deadline: GALLERY_DEADLINE, stage: hostGallery }),
     stage: hostGallery,
   },
   {
@@ -910,7 +920,7 @@ export const doodleBluffPreviews: DoodleBluffPreview[] = [
     surface: "phone",
     view: { ...stressPhoneVote, phase: "gallery" },
     room: playerRoom({ ...stressPhoneVote, phase: "gallery" }, STRESS_NON_ARTISTS[0] ?? MAYA, {
-      deadline: null,
+      deadline: GALLERY_DEADLINE,
       stage: stressHostGallery(),
       players: STRESS_PLAYERS,
     }),
@@ -970,11 +980,23 @@ export const doodleBluffPreviews: DoodleBluffPreview[] = [
     surface: "phone",
     view: { ...stressPhoneVote, phase: "gallery" },
     room: playerRoom({ ...stressPhoneVote, phase: "gallery" }, STRESS_NON_ARTISTS[0] ?? MAYA, {
-      deadline: null,
+      deadline: GALLERY_DEADLINE,
       stage: fullRoomHostGallery,
       players: STRESS_PLAYERS,
     }),
     stage: fullRoomHostGallery,
+  },
+  {
+    label: "Phone: gallery",
+    surface: "phone",
+    view: phoneGallery,
+    room: playerRoom(phoneGallery, DOV, { deadline: GALLERY_DEADLINE }),
+  },
+  {
+    label: "Phone: worst case, gallery (8 players, one drawing each)",
+    surface: "phone",
+    view: stressPhoneGallery,
+    room: playerRoom(stressPhoneGallery, STRESS_IDS[7] ?? MAYA, { deadline: GALLERY_DEADLINE, players: STRESS_PLAYERS }),
   },
   sixHost("Host: draw, one drawing each (6 players)", sixDraw, DRAW_SINGLE_DEADLINE),
   sixHost("Host: title, still inking (6 players)", sixTitle, INKING_DEADLINE),
@@ -1136,7 +1158,7 @@ export const doodleBluffMoments: PreviewMoment[] = [
     host: "Host: gallery",
     chip: "gallery",
     durationMs: GALLERY_MS,
-    phones: [],
+    phones: ["Phone: gallery"],
     noTvPhones: ["Phone (no-TV): gallery"],
   },
 ];
