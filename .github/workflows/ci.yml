@@ -44,9 +44,10 @@ jobs:
     # Ubuntu's package mirror, and on a slow day that alone took 17 of the job's 20 minutes.
     # The tag must match the @playwright/test version in package.json, here and in `e2e`: on a
     # mismatch every test fails with "Executable doesn't exist".
+    # User 1001 is the runner's own: as root, git refuses to work in a checkout it doesn't own.
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-resolute
-      options: --init --ipc=host
+      options: --user 1001 --init --ipc=host
     timeout-minutes: 20
     # Sharded, because this suite is over 6000 checks: every screen is also measured behind the
     # keyboard and behind the browser toolbar, in both locales. On four shards the slowest ran
@@ -82,7 +83,7 @@ jobs:
     # Same image as `layout`; see the note there before changing the tag.
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-resolute
-      options: --init --ipc=host
+      options: --user 1001 --init --ipc=host
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
