@@ -2,6 +2,7 @@
 // checks goes around the room: joins, rejoins, kicks and actions are the messages phones send,
 // and they pass the same parser. The clock is fake and moves only when the table moves it.
 import {
+  MAX_PLAYERS,
   parseClientMessage,
   type ClientMessage,
   type GameResultSummary,
@@ -13,14 +14,11 @@ import {
 } from "@opg/protocol";
 import { z } from "zod";
 import { createRng, restoreRng, type SeededRng } from "../rng";
-import { createRoom, restoreRoom } from "../room";
-import { blink, type Blink } from "../testing";
+import { restoreRoom } from "../room";
+import { blink, openBotSession, type Blink } from "../testing";
 import type { Caller, GameContent, HandleResult, RoomCommand, RoomCore } from "../types";
 import type { AnyGameSafety, SafeView, WireAction } from "./contract";
 
-const HOST_TOKEN = "host-secret";
-const PACK_ID = "pack-safety";
-const START = 1_700_000_000_000;
 /** How long a bot takes over one action. */
 const THINK_MS = 250;
 
@@ -59,7 +57,6 @@ export interface SavedTable {
   safety: AnyGameSafety;
   data: string;
   clock: number;
-  tokenSeq: number;
   bots: number;
   roster: PlayerId[];
   lateId: PlayerId | null;
@@ -83,62 +80,33 @@ export class Table {
   roster: PlayerId[];
   /** Someone who joined after the start, when the room had a seat left. */
   readonly lateId: PlayerId | null;
-  private readonly nextToken: { seq: number };
+  private newTokens = 0;
   private readonly bots: SeededRng;
   private readonly tokens: Map<PlayerId, string>;
 
-  /** `live` is a room that has never been saved, with the counter its tokens come from. */
-  private constructor(saved: SavedTable, live?: { room: RoomCore; nextToken: { seq: number } }) {
+  /** `live` is a room that has never been saved. Without one, the saved room is restored. */
+  private constructor(saved: SavedTable, live?: RoomCore) {
     this.safety = saved.safety;
     this.now = saved.clock;
-    this.nextToken = live?.nextToken ?? { seq: saved.tokenSeq };
     this.bots = restoreRng(saved.bots);
     this.roster = [...saved.roster];
     this.lateId = saved.lateId;
     this.tokens = new Map(saved.tokens);
-    this.room = live?.room ?? this.restored(saved.data);
+    this.room = live ?? this.restored(saved.data);
   }
 
   /**
    * A room with its game dealt, and a late joiner watching when there is a seat for one. It is the
    * room itself, never saved, so nothing in it has been through JSON yet.
    */
-  static open(options: TableOptions): Table {
-    const { safety, content, players, sharedScreen } = options;
-    const nextToken = { seq: 0 };
-    const room = createRoom({
-      code: "BCDF",
-      hostToken: HOST_TOKEN,
-      games: [safety.game],
-      seed: options.seed,
-      now: START,
-      newToken: () => `tok-${nextToken.seq++}`,
-      sharedScreen,
-    });
-    if (sharedScreen) room.handle({ kind: "host" }, { t: "host-hello", hostToken: HOST_TOKEN }, START);
-    const { contentKind: kind } = safety.game;
-    const pack = { id: PACK_ID, name: "Safety pack", kind, rating: "family", language: "en" } as const;
-    room.setPackCatalog([{ ...pack, itemCount: content.items.length }], START);
-
-    const tokens = new Map<PlayerId, string>();
-    const join = (index: number): PlayerId => {
-      // Twelve characters, the longest a name may be, in letters that take three bytes each.
-      const joined = room.handle({ kind: "anonymous" }, { t: "join", name: `${"漢".repeat(11)}${index}` }, START);
-      const seat = seatOf(joined.reply);
-      tokens.set(seat.playerId, seat.token);
-      return seat.playerId;
-    };
-    const roster = Array.from({ length: players }, (_, index) => join(index));
-    const vip: Caller = { kind: "player", playerId: roster[0] ?? "" };
-    room.handle(vip, { t: "pick-game", gameId: safety.game.id }, START);
-    room.handle(vip, { t: "set-room-options", ...options.options }, START);
-    const started = room.handle(vip, { t: "start-game" }, START);
-    room.beginGame(content, START);
-    if (room.hostView(START).phase !== "in-game") throw new Error(`the game did not start: ${JSON.stringify(started.reply)}`);
-    const lateId = players < 8 ? join(players) : null;
+  static open({ safety, ...options }: TableOptions): Table {
+    const { room, playerIds: roster, tokens } = openBotSession({ ...options, game: safety.game });
+    const late = options.players < MAX_PLAYERS ? room.handle({ kind: "anonymous" }, { t: "join", name: "Late" }, 0) : null;
+    const seat = late === null ? null : seatOf(late.reply);
+    if (seat !== null) tokens.set(seat.playerId, seat.token);
     const bots = createRng((options.seed ^ 0x9e3779b9) >>> 0).state();
-    const saved = { safety, data: room.snapshot().data, clock: START, tokenSeq: nextToken.seq, bots, roster, lateId, tokens };
-    return new Table(saved, { room, nextToken });
+    const saved = { safety, data: room.snapshot().data, clock: 0, bots, roster, lateId: seat?.playerId ?? null, tokens };
+    return new Table(saved, room);
   }
 
   static load(saved: SavedTable): Table {
@@ -150,7 +118,6 @@ export class Table {
       safety: this.safety,
       data: this.room.snapshot().data,
       clock: this.clock,
-      tokenSeq: this.nextToken.seq,
       bots: this.bots.state(),
       roster: [...this.roster],
       lateId: this.lateId,
@@ -175,7 +142,7 @@ export class Table {
   }
 
   private restored(data: string): RoomCore {
-    return restoreRoom({ version: 1, data }, [this.safety.game], () => `tok-${this.nextToken.seq++}`);
+    return restoreRoom({ version: 1, data }, [this.safety.game], () => `new-tok-${this.newTokens++}`);
   }
 
   // ---------- What the room says ----------

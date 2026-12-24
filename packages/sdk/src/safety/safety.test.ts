@@ -110,7 +110,7 @@ describe("Table", () => {
   it("says what the room answered when the game cannot start", () => {
     const content: WordPairContent = { kind: "word-pairs", items: [{ crew: "tea", decoy: "coffee" }] };
     const open = () => Table.open({ safety: pickSafety(), content, players: 2, seed: 1, sharedScreen: true });
-    expect(open).toThrow("the game did not start");
+    expect(open).toThrow("start-game did not request content");
   });
 });
 

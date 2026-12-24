@@ -104,7 +104,8 @@ function liveScores(
   }
 }
 
-interface BotSession {
+/** A room with its game started and a bot in every seat, all at time 0. */
+export interface BotSession {
   room: RoomCore;
   sharedScreen: boolean;
   playerIds: PlayerId[];
@@ -122,7 +123,7 @@ function validatePlaythrough(options: PlaythroughOptions): void {
 }
 
 /** Creates the room, joins the bots, picks the game and starts it with the supplied content. */
-function openBotSession(options: PlaythroughOptions): BotSession {
+export function openBotSession(options: PlaythroughOptions): BotSession {
   let tokenSeq = 0;
   const newToken = (): string => `tok-${tokenSeq++}`;
   const sharedScreen = options.sharedScreen ?? true;
