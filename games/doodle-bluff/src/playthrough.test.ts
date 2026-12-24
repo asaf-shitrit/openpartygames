@@ -2,7 +2,7 @@
 // through the real Room engine with every drawing of the game in it, at both deals.
 import { describe, expect, it } from "vitest";
 import type { Caller, DrawingPromptContent, PackMeta } from "@opg/sdk";
-import { createMemoryContentSource, runBotPlaythrough } from "@opg/sdk/testing";
+import { createMemoryContentSource, runBotPlaythrough, startIdOf } from "@opg/sdk/testing";
 import { createRoom, restoreRoom } from "@opg/sdk";
 import type { ServerMessage } from "@opg/protocol";
 import { doodleBluff, drawingIdOf } from "./index";
@@ -103,8 +103,7 @@ describe("snapshot round-trip with every drawing in it", () => {
     const vip: Caller = { kind: "player", playerId: playerIds[0] ?? "" };
     room.handle(vip, { t: "pick-game", gameId: doodleBluff.id }, clock);
     const startRes = room.handle(vip, { t: "start-game" }, clock);
-    expect(startRes.effects.some((e) => e.type === "load-content")).toBe(true);
-    room.beginGame(PACK, clock);
+    room.beginGame(PACK, clock, startIdOf(startRes.effects));
 
     // Every drawing each player was dealt: a single chunk, then doodle-done.
     for (const playerId of playerIds) {

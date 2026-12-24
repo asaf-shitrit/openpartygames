@@ -565,7 +565,7 @@ export class RoomHub {
     } catch (error) {
       if (effect.type === "load-content" && this.room) {
         console.error("load-content failed, aborting the start", error);
-        await this.apply(this.room.abortStart(this.options.now()));
+        await this.apply(this.room.abortStart(this.options.now(), effect.startId));
         return;
       }
       console.error(`room effect ${effect.type} failed`, error);
@@ -582,7 +582,9 @@ export class RoomHub {
           effect.kind,
           effect.packIds,
         );
-        await this.apply(room.beginGame(content, this.options.now()));
+        await this.apply(
+          room.beginGame(content, this.options.now(), effect.startId),
+        );
         return;
       }
       case "disconnect-player": {

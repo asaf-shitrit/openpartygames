@@ -86,6 +86,8 @@ function errorCopy(t: Dictionary) {
     "name-taken": t.common.errorNameTaken,
     "name-invalid": format(t.common.errorNameInvalid, { max: NAME_MAX_LENGTH }),
     "not-enough-players": t.common.errorNotEnoughPlayers,
+    "too-many-players": t.common.errorTooManyPlayers,
+    "not-enough-prompts": t.common.errorNotEnoughPrompts,
     "players-away": t.status.errorPlayersAway,
     "start-failed": t.status.errorStartFailed,
     "invalid-action": t.common.errorInvalidAction,

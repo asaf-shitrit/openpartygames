@@ -45,8 +45,8 @@ export interface StoredRoom {
   phase: string;
   players: StoredPlayer[];
   hostConnected?: boolean;
-  /** The running game's engine state, when a game is on. */
-  game?: { state: { phase: string } } | null;
+  /** The running game's engine state, when a game is on. `words` is Imposter's. */
+  game?: { state: { phase: string; words?: WordPair[] } } | null;
   emptySince?: number | null;
 }
 
@@ -216,6 +216,12 @@ export class FakeStorage implements HubStorage {
   }
 }
 
+/** One content load a test is holding open, to be finished in whatever order it likes. */
+export interface HeldLoad {
+  arrive(wordPairs: WordPair[]): void;
+  fail(): void;
+}
+
 /** In-memory content: one family word-pairs pack, switchable to fail. */
 export class FakeContent implements ContentSource {
   packs: PackMeta[] = [WORD_PACK];
@@ -231,6 +237,9 @@ export class FakeContent implements ContentSource {
    * as "starting". Tests use it to photograph that snapshot, the one a deploy would restore.
    */
   onLoad: (() => void) | null = null;
+  /** While true, every load waits in `held` until the test finishes it. */
+  holding = false;
+  readonly held: HeldLoad[] = [];
 
   async listPacks(): Promise<PackMeta[]> {
     if (this.catalogFails) throw new Error("catalog unavailable");
@@ -241,7 +250,17 @@ export class FakeContent implements ContentSource {
     this.loadCalls += 1;
     this.onLoad?.();
     if (this.contentFails) throw new Error("content unavailable");
-    return mergeContent(kind, [{ kind: "word-pairs", items: this.wordPairs }]);
+    const items = this.holding ? await this.hold() : this.wordPairs;
+    return mergeContent(kind, [{ kind: "word-pairs", items }]);
+  }
+
+  private hold(): Promise<WordPair[]> {
+    return new Promise((resolve, reject) => {
+      this.held.push({
+        arrive: resolve,
+        fail: () => reject(new Error("content unavailable")),
+      });
+    });
   }
 }
 

@@ -183,6 +183,12 @@ export interface GameDefinition<State, Action, HostView, PlayerView, C extends G
    */
   itemsNeeded?(playerCount: number, options?: RoomOptions): number;
   /**
+   * True when `setup` cannot run on fewer than `itemsNeeded` items. RoomCore then refuses the
+   * start with "not-enough-prompts". Without it a thin selection of packs is handed over as it
+   * is, and `setup` must make a shorter game of it: a state that is already over is never right.
+   */
+  requiresAllItems?: boolean;
+  /**
    * The `contentItemId` of every item `setup` dealt into this state, so the room's next games
    * can avoid them. RoomCore reads it once, right after `setup`. A game without it repeats freely.
    */
@@ -247,8 +253,11 @@ export type Caller = { kind: "host" } | { kind: "player"; playerId: PlayerId } |
 export type RoomCommand = Exclude<ClientMessage, { t: "react" }>;
 
 export type RoomEffect =
-  /** Adapter must load content, then call room.beginGame(content, now). */
-  | { type: "load-content"; kind: ContentKind; packIds: string[] }
+  /**
+   * Adapter must load content, then call room.beginGame(content, now, startId), or
+   * room.abortStart(now, startId) when the load fails.
+   */
+  | { type: "load-content"; kind: ContentKind; packIds: string[]; startId: number }
   /** Adapter must close every socket attached to this player. */
   | { type: "disconnect-player"; playerId: PlayerId }
   /**
@@ -285,10 +294,14 @@ export interface RoomCore {
   canReact(playerId: PlayerId): boolean;
   /** Whether this caller's screen draws the shared stage, and so shows everyone's reactions. */
   drawsStage(caller: Caller): boolean;
-  /** Continue a "load-content" effect. */
-  beginGame(content: GameContent, now: number): HandleResult;
-  /** Content failed to load: return to lobby. */
-  abortStart(now: number): HandleResult;
+  /**
+   * Continue a "load-content" effect, named by its `startId`. A load can outlive its start (the
+   * room gave up on it, and the VIP may have started another), so one for any start but the
+   * pending one does nothing.
+   */
+  beginGame(content: GameContent, now: number, startId: number): HandleResult;
+  /** Content failed to load: return to lobby. Ignores an old start's failure, as `beginGame` does. */
+  abortStart(now: number, startId: number): HandleResult;
   /**
    * Called once on a restored room. A "load-content" effect lives only in the adapter's
    * memory, so a restart between the snapshot and the content arriving leaves the room

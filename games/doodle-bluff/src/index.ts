@@ -598,6 +598,7 @@ export const doodleBluff: GameDefinition<
   quickMinutes,
   contentKind: "drawing-prompts",
   itemsNeeded,
+  requiresAllItems: true,
   usedContentIds: (state) => Object.values(state.drawings).map((drawing) => drawing.promptId),
   setup,
   actionSchema: doodleActionSchema,
