@@ -234,8 +234,9 @@ export class RoomHub {
     const packs = await this.loadPacks();
     const result = room.setPackCatalog(packs, this.options.now());
     // The snapshot comes first: once it is saved this code holds a room, and only the wake
-    // booked after it may fail without undoing the create.
-    await this.store(result);
+    // booked after it may fail without undoing the create. A new room is always saved, even when
+    // an empty catalog "changed" nothing in it: storage has never heard of this room.
+    await this.save(room);
     this.notify(result);
     await this.armFirstAlarm(code);
     await this.runEffects(result.effects);
