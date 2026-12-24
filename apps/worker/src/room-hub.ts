@@ -43,6 +43,11 @@ export const IDLE_MS = 2 * 60 * 60 * 1000;
  * the vote, and "everyone connected has voted" closes after the first phone is back.
  */
 export const RECONNECT_GRACE_MS = 20_000;
+/**
+ * The least time between two tries at a pack catalog that could not be read, so a database that
+ * is down is not asked again by every phone that joins.
+ */
+export const CATALOG_RETRY_MS = 5_000;
 /** Close code sent to kicked, idle and crowded-out sockets. */
 const KICK = 1000;
 
@@ -87,6 +92,8 @@ export interface HubSockets {
 export interface SavedRoom extends RoomSnapshot {
   /** Missing before a room's first game, and in rooms saved before games were metered. */
   awake?: AwakeTally;
+  /** Set while the pack catalog has never been read. Missing once it has, even if it was empty. */
+  catalogUnread?: true;
 }
 
 /** The slice of Durable Object storage the hub uses. */
@@ -169,6 +176,10 @@ export class RoomHub {
   private reconcileAt: number | null;
   private readonly meter: AwakeMeter;
   private readonly alarmBooking: AlarmBooking;
+  /** The room has no packs because reading them failed. Saved with it, to outlast an eviction. */
+  private catalogUnread: boolean;
+  /** When a retry last began. Not saved: a new process may try at once. */
+  private catalogTriedAt: number | null;
 
   constructor(options: HubOptions, snapshot?: SavedRoom) {
     this.options = options;
@@ -185,6 +196,8 @@ export class RoomHub {
     this.reactionTimes = new Map();
     this.reconcileAt = null;
     this.alarmBooking = new AlarmBooking(options.storage);
+    this.catalogUnread = snapshot?.catalogUnread === true;
+    this.catalogTriedAt = null;
   }
 
   /** True when this room owns the code, so the adapter can 404 every other socket. */
@@ -243,7 +256,9 @@ export class RoomHub {
     await this.options.storage.setGraceUntil(null);
 
     const packs = await this.loadPacks();
-    const result = room.setPackCatalog(packs, this.options.now());
+    this.catalogUnread = packs === null;
+    this.catalogTriedAt = null;
+    const result = room.setPackCatalog(packs ?? [], this.options.now());
     // The snapshot comes first: once it is saved this code holds a room, and only the wake
     // booked after it may fail without undoing the create. A new room is always saved, even when
     // an empty catalog "changed" nothing in it: storage has never heard of this room.
@@ -346,6 +361,29 @@ export class RoomHub {
       if (reply.t === "welcome") this.seat(socket, callerForWelcome(reply));
     }
     await this.apply(result, socket);
+    // Only after the answer, so a slow database never holds up a join.
+    if (wantsPacks(parsed, result)) await this.retryCatalog(room);
+  }
+
+  /**
+   * Reads the pack catalog again if it has never been read. Such a room has no packs, so it is
+   * always in the lobby and holds no choice of packs to disturb. The first answer settles it:
+   * a slower one arriving after that is dropped, since the VIP may have chosen by then.
+   */
+  private async retryCatalog(room: RoomCore): Promise<void> {
+    const now = this.options.now();
+    if (!this.catalogUnread || !this.mayRetryCatalog(now)) return;
+    this.catalogTriedAt = now;
+    const packs = await this.loadPacks();
+    if (packs === null || !this.catalogUnread || this.room !== room) return;
+    this.catalogUnread = false;
+    // Always a change worth saving: an empty catalog that was read is not read again.
+    const result = room.setPackCatalog(packs, this.options.now());
+    await this.apply({ ...result, changed: true });
+  }
+
+  private mayRetryCatalog(now: number): boolean {
+    return this.catalogTriedAt === null || now - this.catalogTriedAt >= CATALOG_RETRY_MS;
   }
 
   /** Gives a socket its seat, closing the seat's oldest sockets when it has too many. */
@@ -511,13 +549,14 @@ export class RoomHub {
     return { players, host };
   }
 
-  private async loadPacks(): Promise<PackMeta[]> {
+  /** The pack catalog, or null when it could not be read. */
+  private async loadPacks(): Promise<PackMeta[] | null> {
     try {
       return await this.options.content.listPacks();
     } catch (error) {
-      // A room with no packs still plays: the VIP just sees an empty picker.
+      // The room opens without packs, and asks again: see retryCatalog.
       console.error("failed to load the pack catalog", error);
-      return [];
+      return null;
     }
   }
 
@@ -668,6 +707,7 @@ export class RoomHub {
     return this.options.storage.put({
       ...room.snapshot(),
       awake: this.meter.saved(),
+      ...(this.catalogUnread && { catalogUnread: true }),
     });
   }
 
@@ -728,6 +768,12 @@ function mergeResults(results: HandleResult[]): HandleResult {
 
 function hasWelcome(reply: ServerMessage[]): boolean {
   return reply.some((message) => message.t === "welcome");
+}
+
+/** Someone took their seat, or the VIP picked a game: a good moment to have packs to show. */
+function wantsPacks(message: RoomCommand, result: HandleResult): boolean {
+  if (message.t === "pick-game") return result.reply.length === 0;
+  return hasWelcome(result.reply);
 }
 
 function callerForWelcome(

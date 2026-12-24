@@ -238,6 +238,7 @@ export class FakeContent implements ContentSource {
     { crew: "otter", decoy: "seal" },
   ];
   loadCalls = 0;
+  catalogReads = 0;
   catalogFails = false;
   contentFails = false;
   /**
@@ -247,6 +248,7 @@ export class FakeContent implements ContentSource {
   onLoad: (() => void) | null = null;
 
   async listPacks(): Promise<PackMeta[]> {
+    this.catalogReads += 1;
     if (this.catalogFails) throw new Error("catalog unavailable");
     return this.packs;
   }
