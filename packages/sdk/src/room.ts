@@ -854,6 +854,11 @@ class RoomImpl implements RoomCore {
     return this.players.map((p) => p.id);
   }
 
+  playingIds(): PlayerId[] {
+    if (this.phase !== "in-game") return [];
+    return this.players.filter((p) => p.connected && this.dealtIn(p.id)).map((p) => p.id);
+  }
+
   snapshot(): RoomSnapshot {
     const state: InternalState = {
       code: this.code,

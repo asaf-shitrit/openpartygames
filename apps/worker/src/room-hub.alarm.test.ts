@@ -3,6 +3,7 @@
 // storage write, so it is booked only when its time moves. These hold both halves of that: no
 // write that changes nothing, and never a room left with no alarm or a late one.
 import { describe, expect, it, vi } from "vitest";
+import { imposterPlayerViewSchema } from "@opg/game-imposter/views";
 import { VIP_GRACE_MS } from "@opg/sdk";
 import {
   accept,
@@ -60,6 +61,15 @@ async function everyoneLeaves(lobby: Lobby): Promise<void> {
   await disconnect(lobby, lobby.ada);
 }
 
+/** Skips ahead to the vote. Unlike a clue turn, it is over before a silent phone could matter. */
+async function skipToVote(lobby: Lobby): Promise<void> {
+  const game = lobby.ada.lastPlayerView()?.game;
+  if (!game) throw new Error("no game is on");
+  if (imposterPlayerViewSchema.parse(game.view).phase === "vote") return;
+  await send(lobby.hub, lobby.ada, { t: "skip-phase" });
+  await skipToVote(lobby);
+}
+
 function deadlineIn(socket: FakeSocket): number | null | undefined {
   return socket.lastPlayerView()?.game?.deadline;
 }
@@ -78,6 +88,7 @@ describe("RoomHub alarm writes", () => {
   it("books nothing for a message inside a phase, and books again when the phase moves", async () => {
     const lobby = await makeLobby();
     await send(lobby.hub, lobby.ada, { t: "start-game" });
+    await skipToVote(lobby);
     expect(lobby.storage.alarmAt).toBe(deadlineIn(lobby.ada));
     const booked = lobby.storage.alarms.length;
 

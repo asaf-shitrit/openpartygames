@@ -11,6 +11,7 @@ import {
 } from "@opg/protocol";
 import {
   createRoom,
+  LEFT_PLAYER_GRACE_MS,
   restoreRoom,
   type AnyGame,
   type Caller,
@@ -26,6 +27,7 @@ import { AlarmBooking, type AlarmStorage, type Wake } from "./alarm-booking";
 import { AwakeMeter, type AwakeTally } from "./awake-meter";
 import { newBudget, spend, type Budget } from "./message-budget";
 import { takeReaction, type ReactionTimes } from "./reaction-cooldown";
+import { isSilent, nextCheck, SILENT, someoneWaits } from "./silence";
 import { CROWDED, MAX_SOCKETS_PER_ROOM, MAX_SOCKETS_PER_SEAT } from "./socket-limits";
 import type { MatchStats } from "./stats";
 
@@ -48,7 +50,7 @@ export const RECONNECT_GRACE_MS = 20_000;
  * is down is not asked again by every phone that joins.
  */
 export const CATALOG_RETRY_MS = 5_000;
-/** Close code sent to kicked, idle and crowded-out sockets. */
+/** Close code sent to kicked, idle, crowded-out and silent sockets. */
 const KICK = 1000;
 
 export const ANONYMOUS_CALLER: Caller = { kind: "anonymous" };
@@ -78,6 +80,10 @@ export interface HubSocket {
   setCaller(caller: Caller): void;
   /** Epoch ms the socket was accepted. It outlives hibernation, as `caller` does. */
   openedAt(): number;
+  /** Epoch ms its client last pinged or sent a frame, or else opened it. Outlives hibernation. */
+  heardAt(): number;
+  /** Notes a frame from its client. Pings need no note: the runtime times those itself. */
+  heard(at: number): void;
   /** Whether `close` was called here. A client that never answers it can still send frames. */
   wasClosed(): boolean;
 }
@@ -330,6 +336,7 @@ export class RoomHub {
     raw: string | ArrayBuffer,
   ): Promise<void> {
     if (socket.wasClosed()) return;
+    socket.heard(this.options.now());
     const affordable = this.affords(socket, this.options.now());
     const parsed = affordable ? parseClientMessage(raw) : null;
     if (parsed?.t === "react") {
@@ -420,12 +427,7 @@ export class RoomHub {
     if (caller.kind === "anonymous") return;
     if (this.otherSockets(caller, socket).length > 0) return;
 
-    const now = this.options.now();
-    const result =
-      caller.kind === "host"
-        ? room.setHostConnected(false, now)
-        : room.setConnected(caller.playerId, false, now);
-    await this.apply(result);
+    await this.apply(leave(room, caller, this.options.now()));
   }
 
   private async handleAlarm(): Promise<void> {
@@ -435,7 +437,9 @@ export class RoomHub {
     if (!room) return;
     const now = this.options.now();
     const reconciled = await this.reconcileWhenDue(room, now);
-    await this.apply(mergeResults([reconciled, room.tick(now)]));
+    // Before the tick: a phase that starts now should already know who is not there.
+    const dropped = this.dropSilent(room, now);
+    await this.apply(mergeResults([reconciled, dropped, room.tick(now)]));
     if (!room.isIdleSince(now, IDLE_MS)) return;
 
     this.room = null;
@@ -523,6 +527,40 @@ export class RoomHub {
       .map((id) => room.setConnected(id, live.players.has(id), now));
     results.push(room.setHostConnected(live.host, now));
     return mergeResults(results);
+  }
+
+  /**
+   * Counts seats that have gone silent as gone, during a game that has someone left to wait for
+   * them. The TV holds nobody up, but the phones should know when it is not there. Their sockets
+   * are closed, so a client that is still alive hears of it and comes back like any other.
+   */
+  private dropSilent(room: RoomCore, now: number): HandleResult {
+    const heard = this.heardSeats();
+    if (!someoneWaits(this.heardPlaying(room, heard), now)) return mergeResults([]);
+    const gone = this.openSockets().filter((socket) => {
+      const at = heard.get(seatOf(socket.caller()));
+      return at !== undefined && isSilent(at, now);
+    });
+    for (const socket of gone) socket.close(KICK, SILENT);
+    return mergeResults(gone.map((socket) => leave(room, socket.caller(), now)));
+  }
+
+  /** When each seat with an open socket was last heard, through whichever of them is newest. */
+  private heardSeats(): Map<string | null, number> {
+    const heard = new Map<string | null, number>();
+    for (const socket of this.openSockets()) {
+      const seat = seatOf(socket.caller());
+      if (seat !== null) heard.set(seat, Math.max(heard.get(seat) ?? 0, socket.heardAt()));
+    }
+    return heard;
+  }
+
+  /** The same for the players in the running game alone; empty when there is none. */
+  private heardPlaying(room: RoomCore, heard = this.heardSeats()): number[] {
+    return room
+      .playingIds()
+      .map((id) => heard.get(playerSeat(id)))
+      .filter((at) => at !== undefined);
   }
 
   /**
@@ -733,10 +771,10 @@ export class RoomHub {
   }
 
   /**
-   * The next thing the room has to do unprompted: a deadline, the end of a restart's wait, or
-   * the idle sweep of an empty room. With none of those it still wakes within two hours, to look
-   * again. An idle time already past belongs to a room that cannot be swept yet, such as one in
-   * the middle of a game; waking for that would ring in a loop.
+   * The next thing the room has to do unprompted: a deadline, the end of a restart's wait, the
+   * idle sweep of an empty room, or a look for silent phones. With none of those it still wakes
+   * within two hours, to look again. An idle time already past belongs to a room that cannot be
+   * swept yet, such as one in the middle of a game; waking for that would ring in a loop.
    */
   private nextWake(room: RoomCore, now: number): Wake {
     const idleAt = room.idleAt(IDLE_MS);
@@ -747,6 +785,11 @@ export class RoomHub {
     ].filter((at) => at !== null);
     const latest = now + IDLE_MS;
     const next = Math.min(latest, ...known);
+    // Every ring looks for silent phones, so a look of its own is only worth a wake when nothing
+    // rings soon after: a drop cannot end a phase sooner than its grace. Pings keep putting it
+    // off, and an alarm that rings before it does no harm, so that is not worth a write.
+    const check = nextCheck(this.heardPlaying(room), now);
+    if (check !== null && check + LEFT_PLAYER_GRACE_MS < next) return { at: check, orEarlier: true };
     return { at: next, orEarlier: next === latest };
   }
 }
@@ -794,6 +837,12 @@ function playerSeat(playerId: string): string {
 function seatOf(caller: Caller): string | null {
   if (caller.kind === "player") return playerSeat(caller.playerId);
   return caller.kind === "host" ? HOST_SEAT : null;
+}
+
+/** Marks the seat a caller speaks for as gone. */
+function leave(room: RoomCore, caller: Caller, now: number): HandleResult {
+  if (caller.kind === "player") return room.setConnected(caller.playerId, false, now);
+  return caller.kind === "host" ? room.setHostConnected(false, now) : mergeResults([]);
 }
 
 /** What this caller sees now, or null when they have no seat in the room. */

@@ -543,6 +543,19 @@ describe("VIP", () => {
     expect(h.room.playerIds()).toEqual([maya?.playerId, nia?.playerId]);
   });
 
+  it("names the connected players a running game may be waiting for", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY] });
+    const ids = idsOf(joinMany(h.room, ["Maya", "Leo", "Nia"], 0));
+    expect(h.room.playingIds()).toEqual([]);
+
+    startTap(h, ids);
+    join(h.room, "Late", 0);
+    expect(h.room.playingIds()).toEqual(ids);
+
+    h.room.setConnected(at(ids, 1), false, 0);
+    expect(h.room.playingIds()).toEqual([at(ids, 0), at(ids, 2)]);
+  });
+
   it("hands the VIP to the earliest connected player only after 60s", () => {
     const h = makeRoom();
     const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);

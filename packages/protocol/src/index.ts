@@ -60,6 +60,13 @@ export type ReactionId = (typeof REACTIONS)[number];
 /** One reaction per player in this long. The server enforces it; the phone's buttons mirror it. */
 export const REACTION_COOLDOWN_MS = 1500;
 
+/**
+ * How often an open client sends the text frame "ping". The runtime answers it without waking the
+ * room, and the room takes a client that has stopped for a lost one (`silence.ts` in the Worker),
+ * so pinging less often than this gets healthy players dropped.
+ */
+export const PING_EVERY_MS = 25_000;
+
 // Consonants only (no vowels, no Y) so codes can't spell words.
 export const ROOM_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ";
 export const ROOM_CODE_LENGTH = 4;
