@@ -346,6 +346,20 @@ describe("useRoomSocket", () => {
     }
   });
 
+  it("waits the longest retry when its socket made way for a newer one", () => {
+    renderHook(() => useRoomSocket({ code: "BKTZ", role: "player" }));
+    act(() => lastSocket().open());
+    act(() => lastSocket().serverClose("crowded"));
+    act(() => {
+      vi.advanceTimersByTime(4_999);
+    });
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
   it("only sends messages once the socket is open", () => {
     const { result } = renderHook(() =>
       useRoomSocket({ code: "BKTZ", role: "player" }),

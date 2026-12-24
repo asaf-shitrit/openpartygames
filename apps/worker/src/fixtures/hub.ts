@@ -71,7 +71,18 @@ export class FakeSocket implements HubSocket {
   closed: { code: number; reason: string } | null = null;
   private current: Caller = { kind: "anonymous" };
 
-  constructor(private readonly registry?: FakeSockets) {}
+  constructor(
+    private readonly registry?: FakeSockets,
+    private readonly opened = 0,
+  ) {}
+
+  openedAt(): number {
+    return this.opened;
+  }
+
+  wasClosed(): boolean {
+    return this.closed !== null;
+  }
 
   send(message: ServerMessage): void {
     this.sent.push(message);
@@ -79,8 +90,8 @@ export class FakeSocket implements HubSocket {
 
   close(code: number, reason: string): void {
     this.closed = { code, reason };
-    // The runtime drops a closed socket from getWebSockets(); the fake does the same.
-    this.registry?.remove(this);
+    // The runtime drops a closed socket from getWebSockets() once the client has answered.
+    if (this.registry?.clientsAnswerClose) this.registry.remove(this);
   }
 
   caller(): Caller {
@@ -149,6 +160,8 @@ export function connectedIn(
 
 export class FakeSockets implements HubSockets {
   readonly held: HubSocket[] = [];
+  /** False for clients that ignore a close, whose sockets the runtime goes on listing. */
+  clientsAnswerClose = true;
 
   all(): HubSocket[] {
     return [...this.held];
@@ -346,7 +359,7 @@ function reviveHub(
 
 /** Accepts a new socket the way the Durable Object adapter does. */
 export function accept(harness: HubHarness): FakeSocket {
-  const socket = new FakeSocket(harness.sockets);
+  const socket = new FakeSocket(harness.sockets, harness.clock.now());
   harness.hub.accept(socket);
   return socket;
 }
