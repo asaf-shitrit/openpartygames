@@ -45,12 +45,15 @@ export function pullInDeadline<S extends GraceState>(state: S, now: number): S {
  * Undoes a {@link pullInDeadline} when a player who had not acted is connected again: the
  * deadline goes back to the original one. The original is never later than it was, so the
  * returning player gets at most what was left of the phase. If the original has already
- * passed, the grace deadline stays so the player still gets the rest of the grace. Returns
- * the same state object when there is nothing to restore.
+ * passed, the grace deadline stays so the player still gets the rest of the grace. Once the
+ * grace itself has run out the phase is over, even if the alarm that closes it is still on its
+ * way, so a return that late restores nothing. Returns the same state object when there is
+ * nothing to restore.
  */
 export function restoreDeadline<S extends GraceState>(state: S, now: number): S {
   const mark = state.graceRestore;
   if (mark === undefined || state.deadline !== mark.from) return state;
+  if (mark.from <= now) return state;
   if (mark.to !== null && mark.to <= now) return state;
   return { ...state, deadline: mark.to, graceRestore: undefined };
 }

@@ -12,7 +12,7 @@ import type {
 import type { z } from "zod";
 import { mergeContent } from "./content";
 import { createRng } from "./rng";
-import { createRoom } from "./room";
+import { createRoom, restoreRoom } from "./room";
 import type {
   AnyGame,
   Caller,
@@ -244,8 +244,10 @@ class BotPlaythrough {
     this.botRng = createRng((options.seed ^ 0x9e3779b9) >>> 0);
   }
 
-  run(): void {
+  /** `beforeStep` sees the clock as each step begins. */
+  run(beforeStep: (clock: number) => void = () => {}): void {
     while (this.steps < this.maxSteps && !this.finished && !this.stopped) {
+      beforeStep(this.clock);
       this.step();
     }
   }
@@ -504,6 +506,56 @@ export function phaseLengths<State extends { phase: string }, Action extends z.c
   const { finished } = runBotPlaythrough({ ...options, game: recording, maxSteps: 6000 });
   if (!finished) throw new Error(`${game.id} did not finish, so its last phases were never reached`);
   return phases;
+}
+
+// ---------- Dropping and coming back ----------
+
+/** How long a blinking phone is gone, and how long it then stays before it blinks again. */
+const BLINK_MS = 1_000;
+const BLINKS = 2;
+
+/** Drops a player and brings them back by token. Returns the deadline while they were gone, and after. */
+function blink(room: RoomCore, playerId: PlayerId, token: string, at: number) {
+  room.setConnected(playerId, false, at);
+  const gone = room.hostView(at).game?.deadline;
+  const backAt = at + BLINK_MS;
+  room.handle({ kind: "anonymous" }, { t: "join", name: "Rejoin", token }, backAt);
+  return { gone, back: room.hostView(backAt).game?.deadline };
+}
+
+/**
+ * Every phase of a bot playthrough whose timer shortens when one phone drops, in the order they
+ * first come up. Before each step every player in turn drops and rejoins by token, twice, in a
+ * copy of the room, so the playthrough itself is undisturbed. Throws when a player's return does
+ * not leave the phase the deadline it had before they dropped.
+ */
+export function phasesGivenBack(options: PlaythroughOptions): string[] {
+  const phases = new Set<string>();
+  const session = openBotSession(options);
+
+  const blinkEveryone = (clock: number): void => {
+    const snapshot = session.room.snapshot();
+    // The snapshot's data is the engine's JSON state; every game names its phase in its own state.
+    const { game } = JSON.parse(snapshot.data);
+    for (const [playerId, token] of session.tokens) {
+      const copy = restoreRoom(snapshot, [options.game], () => "unused");
+      for (let i = 0; i < BLINKS; i++) {
+        const { gone, back } = blink(copy, playerId, token, clock + i * 2 * BLINK_MS);
+        if (gone !== game.deadline) phases.add(game.state.phase);
+        if (back === game.deadline) continue;
+        throw new Error(
+          `${options.game.id} ${game.state.phase}: due at ${game.deadline}, ${gone} once ${playerId} dropped at ${clock}, ${back} after they came back`,
+        );
+      }
+    }
+  };
+
+  const playthrough = new BotPlaythrough({ ...options, maxSteps: 6000 }, session);
+  playthrough.run(blinkEveryone);
+  if (!playthrough.result().finished) {
+    throw new Error(`${options.game.id} did not finish, so its last phases were never reached`);
+  }
+  return [...phases];
 }
 
 // ---------- Advertised length ----------
