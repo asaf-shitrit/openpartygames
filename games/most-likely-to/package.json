@@ -8,7 +8,8 @@
     "./ui": "./src/ui/index.tsx",
     "./views": "./src/state.ts",
     "./award-copy": "./src/ui/award-copy.ts",
-    "./preview": "./src/ui/preview.ts"
+    "./preview": "./src/ui/preview.ts",
+    "./safety": "./src/fixtures/safety.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

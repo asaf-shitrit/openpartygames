@@ -1,0 +1,215 @@
+// A game small enough to read in one go, with a secret, a vote, a reveal and a grace clock, for the
+// safety suite's own tests. It keeps every rule as it stands, and breaks one when asked to.
+import { z } from "zod";
+import type { PlayerId } from "@opg/protocol";
+import { pullInDeadline, restoreDeadline, type GraceRestore } from "../grace";
+import { fullestStrokes, type GameSafety } from "../safety";
+import type { GameContext, GameDefinition, Rng, WordPairContent } from "../types";
+
+const ROUNDS = 2;
+const PICK_MS = 30_000;
+const REVEAL_MS = 6_000;
+const POINTS = 100;
+
+/** Each is one mistake a real game could make. */
+export type Flaw =
+  | "shows live picks"
+  | "marks the answer"
+  | "keeps a returning player's lost time"
+  | "waits in full for a missing player"
+  | "cuts the reveal short"
+  | "stops its clock on a kick"
+  | "keeps a kicked player's score"
+  | "ends when a player drops"
+  | "keeps a Set in its state"
+  | "has a reveal without a clock"
+  | "has a phase no one reaches"
+  | "takes a pick of nothing"
+  | "throws on a pick of nothing"
+  | "takes a second pick"
+  | "takes a pick in the reveal"
+  | "pays as players pick"
+  | "pays more than it shows"
+  | "never pays"
+  | "sends too much"
+  | "saves too much"
+  | "has a bot that sends too much";
+
+type PickPhase = "pick" | "reveal" | "encore";
+
+interface PickState {
+  phase: PickPhase;
+  round: number;
+  words: { right: string; options: string[] }[];
+  picks: Record<PlayerId, string>;
+  paid: Record<PlayerId, number>;
+  scores: Record<PlayerId, number>;
+  over: boolean;
+  deadline: number | null;
+  graceRestore?: GraceRestore | undefined;
+  /** Only the flaw puts one here: JSON turns it into an empty object. */
+  seen?: Set<string>;
+  ballast?: string;
+}
+
+interface PickView {
+  phase: PickPhase;
+  totals: Record<PlayerId, number>;
+  options: string[];
+  pickedIds: PlayerId[];
+  picks: Record<PlayerId, string> | null;
+  answer: string | null;
+  extra: string;
+}
+
+interface PickPlayerView extends PickView {
+  myPick: string | null;
+  myPoints: number | null;
+}
+
+type PickAction = { type: "pick"; choice: string } | { type: "scribble"; ink: string };
+type PickGame = GameDefinition<PickState, PickAction, PickView, PickPlayerView, WordPairContent>;
+export type PickSafety = GameSafety<PickState, PickAction, PickView, PickPlayerView, WordPairContent>;
+
+function wordOf(state: PickState): { right: string; options: string[] } {
+  return state.words[state.round] ?? { right: "", options: [] };
+}
+
+function without<T>(record: Record<PlayerId, T>, playerId: PlayerId): Record<PlayerId, T> {
+  return Object.fromEntries(Object.entries(record).filter(([id]) => id !== playerId));
+}
+
+/** The pick game, with one mistake in it when `flaw` names one. */
+function pickGame(flaw?: Flaw): PickGame {
+  const has = (name: Flaw): boolean => flaw === name;
+
+  function startReveal(state: PickState, ctx: GameContext): PickState {
+    const { right } = wordOf(state);
+    const worth = has("never pays") || has("pays as players pick") ? 0 : POINTS;
+    const paid = Object.fromEntries(Object.keys(state.scores).map((id) => [id, state.picks[id] === right ? worth : 0]));
+    const tip = has("pays more than it shows") ? 1 : 0;
+    const scores = Object.fromEntries(Object.entries(state.scores).map(([id, score]) => [id, score + (paid[id] ?? 0) + tip]));
+    const deadline = has("has a reveal without a clock") ? null : ctx.now + REVEAL_MS;
+    return { ...state, phase: "reveal", paid, scores, deadline, graceRestore: undefined };
+  }
+
+  function revealWhenDone(state: PickState, ctx: GameContext): PickState {
+    if (state.phase !== "pick") return state;
+    if (Object.keys(state.scores).every((id) => state.picks[id] !== undefined)) return startReveal(state, ctx);
+    if (!ctx.connectedIds.every((id) => state.scores[id] === undefined || state.picks[id] !== undefined)) {
+      return has("keeps a returning player's lost time") ? state : restoreDeadline(state, ctx.now);
+    }
+    return has("waits in full for a missing player") ? state : pullInDeadline(state, ctx.now);
+  }
+
+  /** Whether this pick may count now. The real rules in one place, less whatever the flaw takes out. */
+  function accepts(state: PickState, playerId: PlayerId, choice: string): boolean {
+    const { options } = wordOf(state);
+    if (has("throws on a pick of nothing") && !options.includes(choice)) throw new Error("no such option");
+    if (state.scores[playerId] === undefined) return false;
+    if (!options.includes(choice) && !has("takes a pick of nothing")) return false;
+    if (state.phase !== "pick") return has("takes a pick in the reveal");
+    return state.picks[playerId] === undefined || has("takes a second pick");
+  }
+
+  function hostView(state: PickState): PickView {
+    const open = state.phase === "pick";
+    return {
+      phase: state.phase,
+      totals: state.scores,
+      options: wordOf(state).options,
+      pickedIds: Object.keys(state.picks),
+      picks: open && !has("shows live picks") ? null : state.picks,
+      answer: open && !has("marks the answer") ? null : wordOf(state).right,
+      extra: has("sends too much") ? "é".repeat(200_000) : String(state.seen?.size ?? ""),
+    };
+  }
+
+  return {
+    id: "pick",
+    name: "Pick Test",
+    blurb: "A fixture game for the safety suite.",
+    minPlayers: 3,
+    maxPlayers: 5,
+    minutes: 1,
+    contentKind: "word-pairs",
+    noTv: true,
+    setup(ctx) {
+      const words = ctx.rng
+        .shuffle(ctx.content.items)
+        .slice(0, ROUNDS)
+        .map(({ crew, decoy }) => ({ right: crew, options: ctx.rng.shuffle([crew, decoy]) }));
+      const scores = Object.fromEntries(ctx.players.map(({ id }) => [id, 0]));
+      const state: PickState = { phase: "pick", round: 0, words, picks: {}, paid: {}, scores, over: false, deadline: ctx.now + PICK_MS };
+      if (has("keeps a Set in its state")) state.seen = new Set(["one"]);
+      if (has("saves too much")) state.ballast = "漢".repeat(700_000);
+      return state;
+    },
+    actionSchema: z.union([
+      z.object({ type: z.literal("pick"), choice: z.string().max(100) }),
+      z.object({ type: z.literal("scribble"), ink: z.string().max(4000) }),
+    ]),
+    onAction(state, playerId, action, ctx) {
+      if (action.type !== "pick" || !accepts(state, playerId, action.choice)) return state;
+      const early = has("pays as players pick") ? POINTS : 0;
+      const scores = { ...state.scores, [playerId]: (state.scores[playerId] ?? 0) + early };
+      return revealWhenDone({ ...state, scores, picks: { ...state.picks, [playerId]: action.choice } }, ctx);
+    },
+    nextDeadline: (state) => state.deadline,
+    onDeadline(state, ctx) {
+      if (state.phase === "pick") return startReveal(state, ctx);
+      const round = state.round + 1;
+      if (round >= ROUNDS) return { ...state, over: true, deadline: null };
+      return { ...state, phase: "pick", round, picks: {}, paid: {}, deadline: ctx.now + PICK_MS };
+    },
+    onPlayerRemoved(state, playerId, ctx) {
+      const scores = has("keeps a kicked player's score") ? state.scores : without(state.scores, playerId);
+      const next = revealWhenDone({ ...state, scores, picks: without(state.picks, playerId), paid: without(state.paid, playerId) }, ctx);
+      return has("stops its clock on a kick") ? { ...next, deadline: null } : next;
+    },
+    onPlayersChanged(state, ctx) {
+      const missing = Object.keys(state.scores).some((id) => !ctx.connectedIds.includes(id));
+      if (missing && has("ends when a player drops")) return { ...state, deadline: null };
+      if (state.phase === "reveal" && has("cuts the reveal short")) {
+        return missing && state.deadline !== null
+          ? { ...state, deadline: state.deadline - 1000, graceRestore: { from: state.deadline - 1000, to: state.deadline } }
+          : restoreDeadline(state, ctx.now);
+      }
+      return revealWhenDone(state, ctx);
+    },
+    hostView,
+    playerView: (state, playerId) => ({
+      ...hostView(state),
+      myPick: state.picks[playerId] ?? null,
+      myPoints: state.phase === "reveal" ? (state.paid[playerId] ?? 0) : null,
+    }),
+    isOver: (state) => state.over,
+    scores: (state) => state.scores,
+    bot: (view, rng) =>
+      view.phase === "pick" && view.myPick === null ? { type: "pick", choice: rng.pick(view.options) } : null,
+    canReact: (state) => state.phase === "reveal",
+  };
+}
+
+/** The pick game's entry in the safety suite. */
+export function pickSafety(flaw?: Flaw): PickSafety {
+  const game = pickGame(flaw);
+  const entry: PickSafety = {
+    game,
+    phases: flaw === "has a phase no one reaches" ? ["pick", "reveal", "encore"] : ["pick", "reveal"],
+    actions: { pick: { shownIn: ["reveal"] }, scribble: "open" },
+    dealt: {
+      "the right answer": {
+        change: (state) =>
+          state.phase === "pick"
+            ? { ...state, words: state.words.map((word) => ({ ...word, right: word.options.find((option) => option !== word.right) ?? "" })) }
+            : null,
+      },
+    },
+    points: (view) => view.myPoints,
+  };
+  if (flaw !== "has a bot that sends too much") return entry;
+  // Four thousand characters are the most the schema takes, and more than one frame carries.
+  const ink = JSON.stringify(fullestStrokes(0)).padEnd(4000, "x").slice(0, 4000);
+  return { ...entry, heaviest: (view: PickPlayerView, rng: Rng) => (game.bot(view, rng) === null ? null : { type: "scribble", ink }) };
+}

@@ -422,6 +422,19 @@ describe("phasesGivenBack", () => {
     );
   });
 
+  it("throws when a return after the shortened timer ran out opens the phase again", () => {
+    const reopening: typeof graceTap = {
+      ...graceTap,
+      onPlayersChanged: (state, ctx) =>
+        ctx.connectedIds.length < 3
+          ? pullInDeadline(state, ctx.now)
+          : { ...state, deadline: state.graceRestore?.to ?? state.deadline, graceRestore: undefined },
+    };
+    expect(() => phasesGivenBack({ ...base, game: reopening })).toThrow(
+      /round-1: over at 8000 without \S+, and open until 10000 once they came back then/,
+    );
+  });
+
   it("throws when the game never finishes", () => {
     const stuck: typeof graceTap = { ...graceTap, bot: () => null, nextDeadline: () => null };
     expect(() => phasesGivenBack({ ...base, game: stuck })).toThrow("did not finish");

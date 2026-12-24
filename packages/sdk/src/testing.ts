@@ -514,20 +514,39 @@ export function phaseLengths<State extends { phase: string }, Action extends z.c
 const BLINK_MS = 1_000;
 const BLINKS = 2;
 
-/** Drops a player and brings them back by token. Returns the deadline while they were gone, and after. */
-function blink(room: RoomCore, playerId: PlayerId, token: string, at: number) {
+/** What a phone that dropped and came back by token found. */
+export interface Blink {
+  /** The phase's deadline while they were gone, and after they came back. */
+  gone: number | null;
+  back: number | null;
+  /** The seat the room gave them. */
+  seat: PlayerId | null;
+}
+
+function deadlineAt(room: RoomCore, at: number): number | null {
+  return room.hostView(at).game?.deadline ?? null;
+}
+
+/** Drops a player and brings them back by token `awayFor` ms later. */
+export function blink(
+  room: RoomCore,
+  { playerId, token }: { playerId: PlayerId; token: string },
+  at: number,
+  awayFor: number = BLINK_MS,
+): Blink {
   room.setConnected(playerId, false, at);
-  const gone = room.hostView(at).game?.deadline;
-  const backAt = at + BLINK_MS;
-  room.handle({ kind: "anonymous" }, { t: "join", name: "Rejoin", token }, backAt);
-  return { gone, back: room.hostView(backAt).game?.deadline };
+  const gone = deadlineAt(room, at);
+  const backAt = at + awayFor;
+  const { reply } = room.handle({ kind: "anonymous" }, { t: "join", name: "Rejoin", token }, backAt);
+  return { gone, back: deadlineAt(room, backAt), seat: findWelcome(reply)?.playerId ?? null };
 }
 
 /**
  * Every phase of a bot playthrough whose timer shortens when one phone drops, in the order they
  * first come up. Before each step every player in turn drops and rejoins by token, twice, in a
  * copy of the room, so the playthrough itself is undisturbed. Throws when a player's return does
- * not leave the phase the deadline it had before they dropped.
+ * not leave the phase the deadline it had before they dropped, or when one who returns after the
+ * shortened timer ran out, but before the alarm closed the phase, opens that phase again.
  */
 export function phasesGivenBack(options: PlaythroughOptions): string[] {
   const phases = new Set<string>();
@@ -535,18 +554,28 @@ export function phasesGivenBack(options: PlaythroughOptions): string[] {
 
   const blinkEveryone = (clock: number): void => {
     const snapshot = session.room.snapshot();
+    const copy = (): RoomCore => restoreRoom(snapshot, [options.game], () => "unused");
     // The snapshot's data is the engine's JSON state; every game names its phase in its own state.
     const { game } = JSON.parse(snapshot.data);
     for (const [playerId, token] of session.tokens) {
-      const copy = restoreRoom(snapshot, [options.game], () => "unused");
+      const seat = { playerId, token };
+      const room = copy();
+      let cutTo: number | null = null;
       for (let i = 0; i < BLINKS; i++) {
-        const { gone, back } = blink(copy, playerId, token, clock + i * 2 * BLINK_MS);
-        if (gone !== game.deadline) phases.add(game.state.phase);
+        const { gone, back } = blink(room, seat, clock + i * 2 * BLINK_MS);
+        cutTo ??= gone;
         if (back === game.deadline) continue;
         throw new Error(
           `${options.game.id} ${game.state.phase}: due at ${game.deadline}, ${gone} once ${playerId} dropped at ${clock}, ${back} after they came back`,
         );
       }
+      if (cutTo === null || cutTo === game.deadline) continue;
+      phases.add(game.state.phase);
+      const { back } = blink(copy(), seat, clock, cutTo - clock);
+      if (back === cutTo) continue;
+      throw new Error(
+        `${options.game.id} ${game.state.phase}: over at ${cutTo} without ${playerId}, and open until ${back} once they came back then`,
+      );
     }
   };
 
