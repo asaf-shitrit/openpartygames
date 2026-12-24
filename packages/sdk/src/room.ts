@@ -754,15 +754,28 @@ class RoomImpl implements RoomCore {
     const out = newOut();
     const p = this.getPlayer(playerId);
     if (!p) return result(out);
-    if (p.connected !== connected) {
-      p.connected = connected;
-      p.disconnectedAt = connected ? null : now;
-      out.changed = true;
-      this.ensureVip(now, out);
-      this.notifyPlayersChanged(now, out);
-    }
+    this.markConnected(p, connected, now, out);
     this.syncEmpty(now, out);
     return result(out);
+  }
+
+  /**
+   * The one place a seat goes on or offline, so the running game hears of every drop and every
+   * return. A seat already in that state changes nothing: a second tab or a replaced socket is
+   * not a return, and must not move a timer.
+   */
+  private markConnected(
+    seat: PlayerRecord,
+    connected: boolean,
+    now: number,
+    out: Out,
+  ): void {
+    if (seat.connected === connected) return;
+    seat.connected = connected;
+    seat.disconnectedAt = connected ? null : now;
+    out.changed = true;
+    this.ensureVip(now, out);
+    this.notifyPlayersChanged(now, out);
   }
 
   /** Gives the running game a chance to react to a connection flip, e.g. skip an absent speaker. */
@@ -934,12 +947,7 @@ class RoomImpl implements RoomCore {
   private tryRejoin(token: string, now: number, out: Out): boolean {
     const existing = this.players.find((p) => p.token === token);
     if (!existing) return false;
-    if (!existing.connected) {
-      existing.connected = true;
-      existing.disconnectedAt = null;
-      out.changed = true;
-      this.ensureVip(now, out);
-    }
+    this.markConnected(existing, true, now, out);
     out.reply.push({
       t: "welcome",
       role: "player",
@@ -1001,16 +1009,13 @@ class RoomImpl implements RoomCore {
       return;
     }
     seat.token = this.newToken();
-    seat.connected = true;
-    seat.disconnectedAt = null;
+    this.markConnected(seat, true, now, out);
     out.reply.push({
       t: "welcome",
       role: "player",
       playerId: seat.id,
       token: seat.token,
     });
-    out.changed = true;
-    this.ensureVip(now, out);
     this.syncEmpty(now, out);
   }
 
