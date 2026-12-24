@@ -225,7 +225,7 @@ Routes (`src/index.ts`):
   2. `room.handle`. When a `welcome` goes to a player, update that socket's attachment.
   3. Apply the result: persist, send the replies, broadcast views to every socket, run the effects, re-arm the alarm.
 - `load-content`: read `pack_items` from D1 → `beginGame`. On any error → `abortStart`.
-- `game-finished` → insert into `match_stats`.
+- `game-finished` → insert into `match_stats`, with the awake estimate from `src/awake-meter.ts`. The running count is saved inside the room snapshot, so it adds no write per message.
 - `webSocketClose`/`webSocketError` → `setConnected(false)` when no other socket belongs to that player (or host).
 - `alarm()` → `tick`. When `isIdleSince(now, 2h)`, delete storage. Otherwise re-arm for the earlier of the next deadline and the idle check.
 - On `init`, load the pack catalog from D1 (`packs` table) into `setPackCatalog`.
@@ -235,6 +235,10 @@ Routes (`src/index.ts`):
 - `pack_items(pack_id, idx, data JSON TEXT, PK(pack_id, idx))`
 - `daily_rooms(day TEXT PK, count INTEGER)`
 - `match_stats(id INTEGER PK AUTOINCREMENT, game_id, player_count, duration_ms, completed INTEGER, finished_at INTEGER)`
+
+`migrations/0002_awake_estimate.sql` adds to `match_stats`:
+- `awake_estimate_ms INTEGER NULL`: how long the game kept its Durable Object busy. Null when there is no whole count.
+- `awake_partial INTEGER NULL`: 1 when a restart broke the count, 0 when it is whole, null for games recorded before the column.
 
 ## UI kit (packages/ui)
 

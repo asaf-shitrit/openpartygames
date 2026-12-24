@@ -20,6 +20,7 @@ import {
   type HubSocket,
   type HubSockets,
   type HubStorage,
+  type SavedRoom,
 } from "../room-hub";
 import type { MatchStats } from "../stats";
 
@@ -163,7 +164,7 @@ export class FakeSockets implements HubSockets {
 }
 
 export class FakeStorage implements HubStorage {
-  stored: RoomSnapshot | undefined;
+  stored: SavedRoom | undefined;
   graceUntil: number | undefined;
   readonly alarms: number[] = [];
   /** The alarm still armed: like the platform, deleteAll() leaves it alone. */
@@ -174,15 +175,15 @@ export class FakeStorage implements HubStorage {
   /** Counted, not just kept: a write per frame is the cost a flood is trying to run up. */
   writes = 0;
 
-  constructor(stored?: RoomSnapshot) {
+  constructor(stored?: SavedRoom) {
     this.stored = stored;
   }
 
-  async get(): Promise<RoomSnapshot | undefined> {
+  async get(): Promise<SavedRoom | undefined> {
     return this.stored;
   }
 
-  async put(snapshot: RoomSnapshot): Promise<void> {
+  async put(snapshot: SavedRoom): Promise<void> {
     this.stored = snapshot;
     this.writes += 1;
   }
@@ -280,7 +281,7 @@ export interface HubHarness {
 }
 
 /** A hub wired to in-memory fakes, exactly like the Durable Object adapter wires Cloudflare. */
-export function makeHub(snapshot?: RoomSnapshot): HubHarness {
+export function makeHub(snapshot?: SavedRoom): HubHarness {
   const clock = new FakeClock(1_700_000_000_000);
   const storage = new FakeStorage(snapshot);
   const sockets = new FakeSockets();
@@ -308,7 +309,15 @@ export function makeHub(snapshot?: RoomSnapshot): HubHarness {
  * old one's memory and none of its sockets, as after a deploy, a crash or an eviction.
  */
 export function restartHub(previous: HubHarness): HubHarness {
-  const sockets = new FakeSockets();
+  return reviveHub(previous, new FakeSockets());
+}
+
+/** The same room woken from hibernation: its memory is gone, its sockets are still open. */
+export function wakeHub(previous: HubHarness): HubHarness {
+  return reviveHub(previous, previous.sockets);
+}
+
+function reviveHub(previous: HubHarness, sockets: FakeSockets): HubHarness {
   let tokens = 1000;
   const hub = new RoomHub(
     {

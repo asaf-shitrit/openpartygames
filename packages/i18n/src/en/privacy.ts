@@ -9,7 +9,7 @@ export const privacy = {
     "We don't set cookies and we don't use advertising trackers. Page counts come from cookieless Cloudflare Web Analytics.",
   statsTitle: "Anonymous game stats",
   statsBody:
-    "We count games started and finished, how many players joined, and how long a game ran. No names, no personal information.",
+    "We count games started and finished, how many players joined, how long a game ran, and roughly how much server time it used. No names, no personal information.",
   roomTextTitle: "Your name and answers stay in the room",
   roomTextBody:
     "Only your room sees player text and drawings, and we never save them. Players can keep a picture, made on their own phone.",

@@ -10,12 +10,14 @@ import {
   joinPlayer,
   makeHub,
   restartHub,
+  wakeHub,
   send,
   storedRoom,
   welcomedPlayerId,
   welcomedToken,
   type HubHarness,
 } from "./fixtures/hub";
+import { EVENT_COST_MS } from "./awake-meter";
 import { BURST, REFILL_PER_SECOND } from "./message-budget";
 import { IDLE_MS, RECONNECT_GRACE_MS, type OpenedSocket } from "./room-hub";
 import { WORD_CHECK_MS } from "@opg/game-imposter/views";
@@ -352,6 +354,8 @@ describe("RoomHub effects", () => {
         durationMs: 90_000,
         completed: false,
         finishedAt: lobby.clock.now(),
+        awakeEstimateMs: 2 * EVENT_COST_MS,
+        awakePartial: false,
       },
     ]);
   });
@@ -792,6 +796,125 @@ async function flood(lobby: Lobby, count: number): Promise<void> {
     Promise.resolve(),
   );
 }
+
+/** What the last finished game recorded about its awake time. */
+function awakeRecord(harness: HubHarness) {
+  const stats = harness.stats.recorded.at(-1);
+  return { ms: stats?.awakeEstimateMs, partial: stats?.awakePartial };
+}
+
+describe("RoomHub awake estimate", () => {
+  const LOAD_MS = 200;
+
+  /** A game whose content took LOAD_MS to load: one event and LOAD_MS on the count so far. */
+  async function makeGame(): Promise<Lobby> {
+    const lobby = await makeLobby();
+    lobby.content.onLoad = () => lobby.clock.advance(LOAD_MS);
+    await send(lobby.hub, lobby.ada, { t: "start-game" });
+    return lobby;
+  }
+
+  it("counts handling time and events, not the wait between them", async () => {
+    const lobby = await makeGame();
+    lobby.clock.advance(600_000);
+    lobby.hub.info();
+    lobby.clock.advance(600_000);
+
+    await send(lobby.hub, lobby.ada, { t: "end-game" });
+
+    expect(awakeRecord(lobby)).toEqual({
+      ms: LOAD_MS + 3 * EVENT_COST_MS,
+      partial: false,
+    });
+  });
+
+  it("starts each game from nothing", async () => {
+    const lobby = await makeGame();
+    await send(lobby.hub, lobby.ada, { t: "end-game" });
+    lobby.content.onLoad = null;
+
+    await send(lobby.hub, lobby.ada, { t: "start-game" });
+    await send(lobby.hub, lobby.ada, { t: "end-game" });
+
+    expect(awakeRecord(lobby)).toEqual({ ms: 2 * EVENT_COST_MS, partial: false });
+  });
+
+  it("carries the count through hibernation", async () => {
+    const lobby = await makeGame();
+    lobby.clock.advance(60_000);
+    const woken = wakeHub(lobby);
+
+    await send(woken.hub, lobby.ada, { t: "end-game" });
+
+    expect(awakeRecord(woken)).toEqual({
+      ms: LOAD_MS + 2 * EVENT_COST_MS,
+      partial: false,
+    });
+  });
+
+  it("records no number after a restart, even when nothing changed before the next sleep", async () => {
+    const lobby = await makeGame();
+    const restarted = restartHub(lobby);
+    const phone = accept(restarted);
+    const token = welcomedToken(lobby.ada) ?? "";
+    await send(restarted.hub, phone, { t: "join", name: "Ada", token });
+    const woken = wakeHub(restarted);
+
+    await send(woken.hub, phone, { t: "end-game" });
+
+    expect(awakeRecord(woken)).toEqual({ ms: null, partial: true });
+  });
+
+  it("records no number for a start that a restart interrupted", async () => {
+    const lobby = await makeLobby();
+    const restored = makeHub(await snapshotMidStart(lobby));
+    const phone = accept(restored);
+    const token = welcomedToken(lobby.ada) ?? "";
+    await send(restored.hub, phone, { t: "join", name: "Ada", token });
+
+    await send(restored.hub, phone, { t: "end-game" });
+
+    expect(awakeRecord(restored)).toEqual({ ms: null, partial: true });
+  });
+
+  it("records no number for a game saved before games were metered", async () => {
+    const lobby = await makeGame();
+    const stored = lobby.storage.stored;
+    if (!stored) throw new Error("the game was never saved");
+    lobby.storage.stored = { version: stored.version, data: stored.data };
+    const woken = wakeHub(lobby);
+
+    await send(woken.hub, lobby.ada, { t: "end-game" });
+
+    expect(awakeRecord(woken)).toEqual({ ms: null, partial: true });
+  });
+
+  it("keeps playing when a restart cannot save that the count is partial", async () => {
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const lobby = await makeGame();
+    const restarted = restartHub(lobby);
+    vi.spyOn(restarted.storage, "put").mockRejectedValueOnce(new Error("disk"));
+
+    await restarted.hub.alarm();
+
+    expect(error).toHaveBeenCalled();
+    expect(gamePhase(restarted)).toBe(gamePhase(lobby));
+    error.mockRestore();
+  });
+
+  it("writes nothing for an event that changes nothing", async () => {
+    const lobby = await makeGame();
+    const before = lobby.storage.writes;
+
+    await lobby.hub.message(lobby.ada, "not json");
+    lobby.hub.info();
+    await lobby.hub.alarm();
+
+    expect(lobby.storage.writes).toBe(before);
+  });
+});
 
 describe("RoomHub message budget", () => {
   it("lets ordinary play through untouched", async () => {
