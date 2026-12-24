@@ -105,16 +105,15 @@ function stressPlayers(
   );
 }
 
-// `LandingGame` (games.tsx) carries no `noTv` field — it's the landing page's static blurb/icon
-// metadata, from before a room exists. Mirrors each game's own `GameDefinition.noTv` (see
-// games/<id>/src/index.ts) so fixtures built on `ALL_GAMES` with `sharedScreen: false` can
-// actually tell a blocked (TV-only) game apart from a safe one — without this, `makeGame`'s
-// `noTv: false` default made every game in every fixture look TV-only, so "no shared screen"
-// always showed every game blocked and never showed what picking a real no-TV game looks like.
-const NO_TV_GAME_IDS = new Set(["imposter", "most-likely-to", "doodle-bluff"]);
+// `LandingGame` (games.tsx) carries no `noTv`: it's the landing page's static blurb/icon metadata,
+// from before a room exists. Without it, `makeGame`'s `noTv: false` default made every game in every
+// fixture look TV-only, so "no shared screen" always showed every game blocked. Written out rather
+// than read from the games' rules, because every page the layout suite opens would load those rules
+// too. `screens.test.ts` fails when `ALL_GAMES` and the rules disagree.
+const NO_TV_GAME_IDS = new Set(["imposter", "most-likely-to", "sketch-phone", "doodle-bluff"]);
 
 /** Every game the landing page shows, as the room-view shape the lobby/picker expect. */
-const ALL_GAMES: GameSummary[] = LANDING_GAMES.map((game) =>
+export const ALL_GAMES: GameSummary[] = LANDING_GAMES.map((game) =>
   makeGame({
     id: game.id,
     name: game.name,

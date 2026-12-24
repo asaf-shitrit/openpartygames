@@ -29,6 +29,7 @@ A few rules are enforced by tests, so `pnpm test` fails when you break them:
 
 - Every key in the `en` dictionary has a `he` twin with the same `{placeholders}` (`packages/i18n/src/placeholder-parity.test.ts`). Player-visible copy comes from `packages/i18n`, never hardcoded.
 - Every `en` string is rendered by some gallery screen, so the layout suite measures it (`apps/web/src/i18n-render-coverage.test.tsx`). Give a new string a preview. `apps/web/src/dev/unrendered-copy.ts` may only shrink.
+- Every list of games holds the games the Worker serves (`scripts/game-registry.test.ts`). A new game fails it until it has screens, a landing entry, previews and copy, and until `scripts/pack-content.ts` says how its screens show its packs.
 - Every artboard in `design/canvas.json` names the preview that renders it, or `null` (`apps/web/src/dev/design-map.test.ts`). Renaming a preview label means updating its artboard.
 
 A new screen needs an accepted design in `design/` before it is built, and it has to work at phone sizes in English and in Hebrew (right to left). See [CLAUDE.md](CLAUDE.md) for the rest of the project's rules.
