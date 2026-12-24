@@ -386,7 +386,8 @@ export class RoomHub {
   }
 
   /**
-   * Picks up a start that a restart interrupted, on whatever wakes this instance first.
+   * Picks up a start that a restart interrupted, or leaves a game that a deploy removed, on
+   * whatever wakes this instance first.
    * The flag flips before the await so two concurrent entry points cannot both re-issue
    * the load, and a room that was not starting simply produces nothing to apply.
    */
@@ -401,7 +402,11 @@ export class RoomHub {
     await this.savePartialCount(room);
     const result = room.resumeStart(now);
     if (!result.changed && result.effects.length === 0) return;
-    this.meter.startInterrupted();
+    // Only a start that goes on was interrupted. Any other result leaves the room in the lobby,
+    // where the next game's count begins whole.
+    if (result.effects.some((effect) => effect.type === "load-content")) {
+      this.meter.startInterrupted();
+    }
     await this.apply(result);
   }
 

@@ -5,6 +5,7 @@ import type {
   ServerMessage,
 } from "@opg/protocol";
 import type {
+  AnyGame,
   Caller,
   ContentKind,
   ContentSource,
@@ -306,10 +307,14 @@ export function makeHub(snapshot?: SavedRoom): HubHarness {
 
 /**
  * The same room in a fresh process: a new hub over the same storage and clock, with none of the
- * old one's memory and none of its sockets, as after a deploy, a crash or an eviction.
+ * old one's memory and none of its sockets, as after a deploy, a crash or an eviction. A deploy
+ * can also change which games the build has.
  */
-export function restartHub(previous: HubHarness): HubHarness {
-  return reviveHub(previous, new FakeSockets());
+export function restartHub(
+  previous: HubHarness,
+  games: AnyGame[] = GAMES,
+): HubHarness {
+  return reviveHub(previous, new FakeSockets(), games);
 }
 
 /** The same room woken from hibernation: its memory is gone, its sockets are still open. */
@@ -317,11 +322,15 @@ export function wakeHub(previous: HubHarness): HubHarness {
   return reviveHub(previous, previous.sockets);
 }
 
-function reviveHub(previous: HubHarness, sockets: FakeSockets): HubHarness {
+function reviveHub(
+  previous: HubHarness,
+  sockets: FakeSockets,
+  games: AnyGame[] = GAMES,
+): HubHarness {
   let tokens = 1000;
   const hub = new RoomHub(
     {
-      games: GAMES,
+      games,
       content: previous.content,
       storage: previous.storage,
       sockets,

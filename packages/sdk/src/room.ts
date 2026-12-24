@@ -130,6 +130,7 @@ interface StoredResult {
   completed?: boolean;
   finishedAt?: number;
   awards?: Award[];
+  gameRemoved?: true;
 }
 
 /** Fields older snapshots never wrote, defaulted once so the view type always holds. */
@@ -153,6 +154,7 @@ export function resultSummary(stored: StoredResult): GameResultSummary {
     completed: stored.completed ?? base.winnerIds.length > 0,
     finishedAt: stored.finishedAt ?? 0,
     awards: stored.awards ?? [],
+    ...(stored.gameRemoved && { gameRemoved: stored.gameRemoved }),
   };
 }
 
@@ -639,6 +641,7 @@ class RoomImpl implements RoomCore {
 
   resumeStart(now: number): HandleResult {
     const out = newOut();
+    this.leaveRemovedGame(now, out);
     const pending = this.startingPending();
     if (!pending) return result(out);
     const def = this.gameDef(pending.gameId);
@@ -1457,9 +1460,6 @@ class RoomImpl implements RoomCore {
       finishedAt: now,
       awards,
     };
-    this.phase = "lobby";
-    this.lobbyScreen = "results";
-    for (const p of this.players) p.waitingForNextGame = false;
     out.effects.push({
       type: "game-finished",
       gameId: game.gameId,
@@ -1467,9 +1467,38 @@ class RoomImpl implements RoomCore {
       durationMs: now - game.startedAt,
       completed,
     });
+    this.showResults(out);
+  }
+
+  /** Back to the lobby, on the results of the game that just stopped. */
+  private showResults(out: Out): void {
+    this.phase = "lobby";
+    this.lobbyScreen = "results";
+    for (const p of this.players) p.waitingForNextGame = false;
     this.game = null;
     this.pending = null;
     out.changed = true;
+  }
+
+  /**
+   * Leaves a running game this build does not have, because a deploy removed or renamed it.
+   * Nothing is left that could draw it, time it or end it, so the room would sit in it forever.
+   * The result says what happened rather than a one-off notice, since a deploy drops every
+   * socket and nobody is there to hear one. No "game-finished": when it really stopped is unknown.
+   */
+  private leaveRemovedGame(now: number, out: Out): void {
+    const game = this.game;
+    if (this.phase !== "in-game" || !game || this.gameDef(game.gameId)) return;
+    this.lastResult = {
+      gameId: game.gameId,
+      completed: false,
+      finishedAt: now,
+      gameRemoved: true,
+    };
+    if (!this.selectedGame()) {
+      this.selectedGameId = defaultGameId(this.games, this.sharedScreen);
+    }
+    this.showResults(out);
   }
 
   private collectScores(game: GameRuntime, def: AnyGame | undefined) {

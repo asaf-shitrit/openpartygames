@@ -294,6 +294,9 @@ export interface RoomCore {
    * memory, so a restart between the snapshot and the content arriving leaves the room
    * saved as "starting" with nothing in flight. This re-issues the effect, or gives up
    * and returns to the lobby when the start window has already passed.
+   *
+   * It also returns a room to the lobby when the game it is playing is not in `games` any more,
+   * with a `lastResult` marked `gameRemoved`.
    */
   resumeStart(now: number): HandleResult;
   /** Process any deadlines at or before now. */

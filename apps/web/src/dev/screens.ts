@@ -336,6 +336,21 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     label: "TV: final scores, ended early (8 long names)",
     surface: "host",
   },
+  {
+    appId: "results-game-removed",
+    label: "Phone: results, the game was taken down (waiting on a long-named VIP)",
+    surface: "phone",
+  },
+  {
+    appId: "results-game-removed-vip",
+    label: "Phone: results as the VIP, the game was taken down",
+    surface: "phone",
+  },
+  {
+    appId: "tv-final-scores-game-removed",
+    label: "TV: final scores, the game was taken down",
+    surface: "host",
+  },
   ...LIVE_SCREENS,
 ];
 
