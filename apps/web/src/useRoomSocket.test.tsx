@@ -1,5 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_ROOM_OPTIONS } from "@opg/protocol";
 import type { RoomView } from "@opg/protocol";
 import { connectRoom, roomExistsOnServer, useRoomSocket } from "./useRoomSocket";
 import type { ConnectionEvents } from "./useRoomSocket";
@@ -77,6 +78,7 @@ function testView(): RoomView {
     sharedScreen: true,
     hostConnected: true,
     contentLanguage: "en",
+    options: DEFAULT_ROOM_OPTIONS,
     phase: "lobby",
     lobbyScreen: "join",
     players: [],

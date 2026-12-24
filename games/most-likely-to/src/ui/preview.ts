@@ -6,6 +6,7 @@ import type {
   PlayerRoomView,
   PlayerSummary,
 } from "@opg/protocol";
+import { DEFAULT_ROOM_OPTIONS } from "@opg/protocol";
 import type { PreviewMoment, PreviewStep } from "@opg/ui";
 import { isReactPhase, REVEAL_MS } from "../state";
 import type {
@@ -227,6 +228,7 @@ function commonRoom(view: MltHostView | MltPlayerView, timing: RoomTiming) {
     game: { id: "most-likely-to", canReact: isReactPhase(view.phase), view, deadline, timerStartedAt, stage },
     serverNow: SERVER_NOW,
     contentLanguage: "en" as const,
+    options: DEFAULT_ROOM_OPTIONS,
   };
 }
 

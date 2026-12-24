@@ -95,6 +95,9 @@ The replay does the same for its presenter. While they are disconnected or gone 
 so each link moves on after the grace instead of `PRESENT_MS`; a presenter who comes back gets the
 rest of that link's time.
 
+A *relaxed* room (#219) gets 1.5 times as long to write, draw, describe and vote. *Quick* changes
+nothing here: the rounds follow the players, so there is no half to cut, and the lobby says so.
+
 ## State and the wire
 
 State is plain JSON. Every link stores its chain, step, kind, author, and its content: `text` for

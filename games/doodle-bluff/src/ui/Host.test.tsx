@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { HostRoomView, PlayerSummary } from "@opg/protocol";
+import { DEFAULT_ROOM_OPTIONS } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
 import { LocaleProvider } from "@opg/i18n";
 import type { DoodleHostView } from "../state";
@@ -37,6 +38,7 @@ function room(): HostRoomView {
     sharedScreen: true,
     hostConnected: true,
     contentLanguage: "en",
+    options: DEFAULT_ROOM_OPTIONS,
   };
 }
 

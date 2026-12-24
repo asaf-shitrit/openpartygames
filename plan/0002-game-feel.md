@@ -22,7 +22,7 @@ The intent doc already promised "bouncy motion", reveals, music and sound effect
 | Sound | CC0 sample files (Kenney) plus Web Audio synth (ticks, heartbeat, drumroll). **TV only; phones make no sound** |
 | Dependencies | None new. CSS, the Web Animations API, and a hand-rolled canvas confetti in the doodle style |
 | Scope | Presentation plus end-of-game awards and mid-game callouts. No other rule changes |
-| Pacing | Reveals get longer; VIP Skip still works. Imposter reveal 7s → 12s; Real or Nah reveals one lie at a time, capped at 30s |
+| Pacing | Reveals get longer; VIP Skip still works, and once the main beat has landed the VIP gets a friendly "Next" (#219, plan 0001). Imposter reveal 7s → 12s; Real or Nah reveals one lie at a time, capped at 30s |
 | Tone | Cartoon game show: quiet between moments, loud at peaks |
 | Phone extras | Haptic buzzes (always with a visual pulse), personal celebrations and a results/crown screen, a role card flip at word-check |
 | Music | Lobby loop plus stingers (start, slam, crown), and a tension bed during votes and last chance |

@@ -109,7 +109,7 @@ function PhoneScreenContext({
 }
 
 /** The viewport, less the bars pinned above and below the column. */
-const SCREEN_HEIGHT = "calc(100dvh - var(--opg-banner-h, 0px) - var(--opg-reactions-h, 0px))";
+const SCREEN_HEIGHT = "calc(100dvh - var(--opg-banner-h, 0px) - var(--opg-reactions-h, 0px) - var(--opg-next-bar-h, 0px))";
 
 /** Max-width 480px phone column on the paper grid. */
 export function PhoneScreen({ children, style, fit = false, roomCode, finalRoundsLeft }: PhoneScreenProps) {
@@ -122,7 +122,7 @@ export function PhoneScreen({ children, style, fit = false, roomCode, finalRound
           // here; the screen starts below it and gives that much of its own height up, so a
           // `fit` screen's flexible middle absorbs the banner instead of the page growing past
           // the viewport and pushing the bottom action below the fold.
-          // The reaction bar (reactions.tsx) does the same at the bottom.
+          // The reaction bar (reactions.tsx) and the VIP's "Next" bar do the same at the bottom.
           minHeight: SCREEN_HEIGHT,
           height: fit ? SCREEN_HEIGHT : undefined,
           // A clamped screen works by having a flexible middle that gives up space. At 200% text

@@ -163,7 +163,7 @@ describe("doodleActionSchema: truncate", () => {
 
 describe("setup", () => {
   it("drawingsPerPlayer: two each up to five players, one each from six", () => {
-    expect([3, 4, 5, 6, 7, 8].map(drawingsPerPlayer)).toEqual([2, 2, 2, 1, 1, 1]);
+    expect([3, 4, 5, 6, 7, 8].map((n) => drawingsPerPlayer(n))).toEqual([2, 2, 2, 1, 1, 1]);
   });
 
   it.each([

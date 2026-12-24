@@ -41,15 +41,14 @@ jobs:
   layout:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Sharded, because this suite grew from 572 checks to over 1500: every screen is now also
-    # measured behind the keyboard and behind the browser toolbar, in both locales. Run whole it
-    # takes about fifteen minutes, which is too slow to sit on every push; four shards bring it
-    # back to roughly four. `deploy` needs `layout`, and a matrix job is only satisfied when
+    # Sharded, because this suite is over 6000 checks: every screen is also measured behind the
+    # keyboard and behind the browser toolbar, in both locales. On four shards the slowest ran
+    # into the 20 minute limit just as its last check passed, so there are six. `deploy` needs `layout`, and a matrix job is only satisfied when
     # every shard is, so nothing ships on a partial pass.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v6
@@ -59,7 +58,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm e2e:layout --shard=${{ matrix.shard }}/4
+      - run: pnpm e2e:layout --shard=${{ matrix.shard }}/6
       - name: Upload traces from failed layout tests
         if: failure()
         uses: actions/upload-artifact@v7

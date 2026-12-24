@@ -183,6 +183,11 @@
   outline-offset: 3px;
 }
 
+/* Around a game while the VIP's "Next" bar is pinned under it: the room the bar takes. */
+.opg-next-frame {
+  --opg-next-bar-h: 84px;
+}
+
 button.opg-reset {
   font: inherit;
   color: inherit;

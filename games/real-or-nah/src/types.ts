@@ -5,6 +5,7 @@ import type { PlayerId } from "@opg/protocol";
 
 // Timing constants (the UI imports these).
 export const FACTS_PER_GAME = 6;
+export const QUICK_FACTS_PER_GAME = 4;
 export const WRITE_MS = 60000;
 export const VOTE_MS = 30000;
 
@@ -14,6 +15,7 @@ export const MIN_OPTIONS = 4;
 export const RON_MIN_PLAYERS = 3;
 export const RON_MAX_PLAYERS = 8;
 export const RON_MINUTES = 12;
+export const RON_QUICK_MINUTES = 8;
 
 export const POINTS_TRUTH = 1000;
 export const POINTS_PER_FOOL = 500;

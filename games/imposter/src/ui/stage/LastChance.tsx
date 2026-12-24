@@ -5,7 +5,7 @@
 import type { CSSProperties } from "react";
 import type { PlayerSummary } from "@opg/protocol";
 import type { ServerClock } from "@opg/ui";
-import { anchorAt, Card, LetterTiles, Marker, Suspense, Timer } from "@opg/ui";
+import { anchorAt, Card, LetterTiles, Marker, phaseLengthMs, Suspense, Timer } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import { lettersLabel } from "../letters-label";
 import { LAST_CHANCE_MS, POINTS_LAST_CHANCE_STEAL, type ImposterHostView } from "../../state";
@@ -74,7 +74,7 @@ export function StageLastChance({
       <div style={RING_WRAP}>
         <Suspense
           startedAt={startedAt}
-          durationMs={LAST_CHANCE_MS}
+          durationMs={phaseLengthMs(timerStartedAt, deadline, LAST_CHANCE_MS)}
           clock={clock}
           size={168}
           variant="drain"

@@ -7,7 +7,7 @@ import { reached } from "@opg/ui";
 import { format, joinNamesAnd } from "@opg/i18n";
 import { placeFor } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
-import type { RevealSegment } from "../reveal-plan";
+import { TRUTH_FINDERS_AT, type RevealSegment } from "../reveal-plan";
 import { POINTS_TRUTH, type RonReveal } from "../types";
 
 /** A card lands this long after the TV beat it follows. */
@@ -56,7 +56,7 @@ function truthBeats(segment: RevealSegment): Beat[] {
     },
     {
       id: "truth-finders",
-      atMs: Math.round(segment.atMs + 0.45 * d),
+      atMs: Math.round(segment.atMs + TRUTH_FINDERS_AT * d),
       cue: "pop",
     },
   ];

@@ -5,6 +5,7 @@ import type { GraceRestore } from "@opg/sdk";
 
 // Timing constants (the UI imports these).
 export const WORDS_PER_GAME = 6;
+export const QUICK_WORDS_PER_GAME = 4;
 export const WORD_CHECK_MS = 8000;
 /**
  * Not a clue timer — the table sets the pace and no countdown is ever shown. This is the
@@ -33,6 +34,18 @@ export const RESULT_CAUGHT_MS = 14000;
 export const RESULT_ESCAPED_MS = 9000;
 export const RESULT_CANCELLED_MS = 6000;
 
+/** The unmask beat: the room knows who the imposter was, so the VIP may move on. */
+export const REVEAL_LANDED_MS = 9000;
+/** When a result has counted its points up, on the caught and the escaped storyboards. */
+export const RESULT_CAUGHT_LANDED_MS = 7000;
+export const RESULT_ESCAPED_LANDED_MS = 2500;
+
+/** When the result's main beat has landed; `caught` picks the storyboard as in `resultDurationMs`. */
+export function resultLandedMs(caught: boolean | null): number {
+  if (caught === true) return RESULT_CAUGHT_LANDED_MS;
+  return caught === false ? RESULT_ESCAPED_LANDED_MS : 0;
+}
+
 /**
  * Result phase length. `caught` picks the caught/escaped duration; `null`
  * (a cancelled word, imposter kicked mid-word) picks the shortest one.
@@ -48,6 +61,7 @@ export const TYPING_MIN_INTERVAL_MS = 150;
 export const IMPOSTER_MIN_PLAYERS = 3;
 export const IMPOSTER_MAX_PLAYERS = 8;
 export const IMPOSTER_MINUTES = 20;
+export const IMPOSTER_QUICK_MINUTES = 15;
 export const MAX_GUESS_LENGTH = 40;
 
 /** The imposter was never caught. */

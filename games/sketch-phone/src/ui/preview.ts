@@ -2,6 +2,7 @@
 // fixed server clock. Every view is built by the real view builders from a real `setup()` state,
 // so a preview can never show something the game itself could not.
 import type { AvatarId, HostRoomView, PlayerId, PlayerRoomView, PlayerSummary } from "@opg/protocol";
+import { DEFAULT_ROOM_OPTIONS } from "@opg/protocol";
 import type { DrawingPromptContent, GameContext } from "@opg/sdk";
 import { createRng, type Doodle } from "@opg/sdk";
 import { buildHostView, buildPlayerView } from "../views";
@@ -264,6 +265,7 @@ function commonRoom(view: SketchHostView | SketchPlayerView, timing: RoomTiming)
     game: { id: "sketch-phone", canReact: isReactPhase(view.phase), view, deadline, timerStartedAt, stage },
     serverNow: SERVER_NOW,
     contentLanguage: "en",
+    options: DEFAULT_ROOM_OPTIONS,
   };
 }
 

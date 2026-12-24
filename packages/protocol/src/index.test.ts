@@ -25,6 +25,9 @@ describe("parseClientMessage", () => {
       { t: "kick", playerId: "p1" },
       { t: "start-game" },
       { t: "skip-phase" },
+      { t: "skip-phase", phaseStartedAt: 1_700_000_000_000 },
+      { t: "set-room-options", length: "quick" },
+      { t: "set-room-options", length: "standard", pace: "relaxed" },
       { t: "end-game" },
       { t: "game-action", action: { type: "vote", target: "p2" } },
     ];
@@ -63,6 +66,12 @@ describe("parseClientMessage", () => {
 
     expect(frame.length).toBeLessThanOrEqual(MAX_MESSAGE_LENGTH);
     expect(parseClientMessage(frame)).toBeNull();
+  });
+});
+
+describe("set-room-options", () => {
+  it.each([{ length: "short" }, { pace: "slow" }, { length: 4 }, { pace: null }])("rejects %o", (patch) => {
+    expect(parseClientMessage(JSON.stringify({ t: "set-room-options", ...patch }))).toBeNull();
   });
 });
 

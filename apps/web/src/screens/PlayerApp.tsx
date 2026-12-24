@@ -31,6 +31,7 @@ import { PhoneResults } from "./PhoneResults";
 import { PhoneStarting } from "./PhoneStarting";
 import { PhoneVipControls } from "./PhoneVipControls";
 import { PhoneWaiting } from "./PhoneWaiting";
+import { RevealNextFrame } from "./RevealNextFrame";
 import { StageReactions } from "./StageReactions";
 import { withLocalizedGames } from "./localize-games";
 
@@ -253,6 +254,7 @@ function VipControls({ view, socket, error }: {
       onSetSharedScreen={(sharedScreen) =>
         socket.send({ t: "set-shared-screen", sharedScreen })
       }
+      onSetOptions={(changed) => socket.send({ t: "set-room-options", ...changed })}
       onKick={(playerIdToKick) =>
         socket.send({ t: "kick", playerId: playerIdToKick })
       }
@@ -381,6 +383,11 @@ function vipBar(
   );
 }
 
+/** When this phone may move the reveal on: only the VIP's, and only in a phase that has a "Next". */
+function nextAtFor(me: PlayerSummary | null, game: ActiveGameView): number | null {
+  return me?.isVip ? (game.nextAt ?? null) : null;
+}
+
 /** The reaction buttons, on every phone in the room while the game says it is time for them. */
 function Reactions({ view, socket }: { view: PlayerRoomView; socket: RoomSocket }) {
   if (view.game?.canReact !== true) return null;
@@ -404,17 +411,25 @@ function RunningGame({ view, game, me, socket, clock }: RunningGameProps) {
   if (!Ui) return <PhoneWaiting view={view} clock={clock} />;
   return (
     <>
-      <Ui.Phone
-        view={game.view}
-        room={view}
-        deadline={game.deadline}
-        timerStartedAt={game.timerStartedAt}
+      <RevealNextFrame
+        nextAt={nextAtFor(me, game)}
         clock={clock}
-        send={(action: z.core.util.JSONType) =>
-          socket.send({ t: "game-action", action })
-        }
-        stage={game.stage}
-      />
+        settledBy={settledKeyOf(view, socket.lastError?.code ?? null)}
+        // Naming the phase is what makes a late or doubled tap harmless; see the protocol.
+        onNext={() => socket.send({ t: "skip-phase", phaseStartedAt: game.timerStartedAt ?? undefined })}
+      >
+        <Ui.Phone
+          view={game.view}
+          room={view}
+          deadline={game.deadline}
+          timerStartedAt={game.timerStartedAt}
+          clock={clock}
+          send={(action: z.core.util.JSONType) =>
+            socket.send({ t: "game-action", action })
+          }
+          stage={game.stage}
+        />
+      </RevealNextFrame>
       <Reactions view={view} socket={socket} />
       {vipBar(me, socket, view)}
     </>

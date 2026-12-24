@@ -1,6 +1,14 @@
 import { z, type ZodType } from "zod";
 // Real or Nah: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { answersMatch, normalizeAnswer, pullInDeadline, restoreDeadline, roundMultiplier } from "@opg/sdk";
+import {
+  answersMatch,
+  inputMs,
+  isQuick,
+  normalizeAnswer,
+  pullInDeadline,
+  restoreDeadline,
+  roundMultiplier,
+} from "@opg/sdk";
 import type {
   Fact,
   FactContent,
@@ -8,7 +16,7 @@ import type {
   GameDefinition,
   Rng,
 } from "@opg/sdk";
-import type { PlayerId } from "@opg/protocol";
+import type { PlayerId, RoomOptions } from "@opg/protocol";
 import {
   FACTS_PER_GAME,
   LIE_MAX_LENGTH,
@@ -16,9 +24,11 @@ import {
   POINTS_PER_AUTO_FOOL,
   POINTS_PER_FOOL,
   POINTS_TRUTH,
+  QUICK_FACTS_PER_GAME,
   RON_MAX_PLAYERS,
   RON_MIN_PLAYERS,
   RON_MINUTES,
+  RON_QUICK_MINUTES,
   VOTE_MS,
   WRITE_MS,
   isReactPhase,
@@ -35,7 +45,7 @@ import {
   type RonState,
   planLiesOf,
 } from "./types";
-import { revealDurationMs } from "./reveal-plan";
+import { revealDurationMs, revealLandedMs } from "./reveal-plan";
 import { realOrNahAwards } from "./awards";
 
 export type {
@@ -61,6 +71,7 @@ export {
   POINTS_PER_AUTO_FOOL,
   POINTS_PER_FOOL,
   POINTS_TRUTH,
+  QUICK_FACTS_PER_GAME,
   RON_MAX_PLAYERS,
   RON_MIN_PLAYERS,
   RON_MINUTES,
@@ -72,6 +83,7 @@ export {
 } from "./types";
 export {
   revealDurationMs,
+  revealLandedMs,
   revealPlan,
   RON_REVEAL,
   type RevealSegment,
@@ -116,11 +128,15 @@ function unusedDecoys(fact: Fact | undefined, taken: readonly string[]): string[
 
 // ---------- Setup ----------
 
+function factsFor(options: RoomOptions | undefined): number {
+  return isQuick(options) ? QUICK_FACTS_PER_GAME : FACTS_PER_GAME;
+}
+
 export function setup(ctx: Ctx): RonState {
   const playerIds = ctx.players.map((p) => p.id);
   const facts = ctx.rng
     .shuffle(ctx.content.items)
-    .slice(0, Math.min(FACTS_PER_GAME, ctx.content.items.length));
+    .slice(0, Math.min(factsFor(ctx.options), ctx.content.items.length));
   const startScores: Record<PlayerId, number> = {};
   for (const id of playerIds) startScores[id] = 0;
   const empty = facts.length === 0;
@@ -137,7 +153,7 @@ export function setup(ctx: Ctx): RonState {
     pointsThisFact: {},
     scores: startScores,
     finished: empty,
-    deadline: empty ? null : ctx.now + WRITE_MS,
+    deadline: empty ? null : ctx.now + inputMs(WRITE_MS, ctx),
   };
 }
 
@@ -260,7 +276,7 @@ function startVote(state: RonState, ctx: Ctx): RonState {
     ...state,
     phase: "vote",
     options: buildOptions(state, ctx),
-    deadline: ctx.now + VOTE_MS,
+    deadline: ctx.now + inputMs(VOTE_MS, ctx),
   };
 }
 
@@ -357,7 +373,7 @@ function startNextFact(state: RonState, ctx: Ctx): RonState {
     votes: {},
     reveal: null,
     pointsThisFact: {},
-    deadline: ctx.now + WRITE_MS,
+    deadline: ctx.now + inputMs(WRITE_MS, ctx),
     history,
   };
 }
@@ -543,6 +559,12 @@ export function onAction(
 
 export function nextDeadline(state: RonState): number | null {
   return state.deadline;
+}
+
+/** Where the truth's finders land in the reveal on stage; null outside a reveal. */
+function nextAfterMs(state: RonState): number | null {
+  if (state.phase !== "reveal" || state.reveal === null) return null;
+  return revealLandedMs({ lies: planLiesOf(state.reveal) });
 }
 
 export function onDeadline(state: RonState, ctx: Ctx): RonState {
@@ -761,13 +783,15 @@ export const realOrNah: GameDefinition<
   minPlayers: RON_MIN_PLAYERS,
   maxPlayers: RON_MAX_PLAYERS,
   minutes: RON_MINUTES,
+  quickMinutes: () => RON_QUICK_MINUTES,
   contentKind: "facts",
-  itemsNeeded: () => FACTS_PER_GAME,
+  itemsNeeded: (_playerCount, options) => factsFor(options),
   usedContentIds: (state) => state.facts.map((fact) => fact.id),
   setup,
   actionSchema: ronActionSchema,
   onAction,
   nextDeadline,
+  nextAfterMs,
   onDeadline,
   onPlayerRemoved,
   onPlayersChanged,

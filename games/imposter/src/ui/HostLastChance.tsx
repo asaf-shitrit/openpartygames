@@ -10,6 +10,7 @@ import {
   Icon,
   LetterTiles,
   Marker,
+  phaseLengthMs,
   Tape,
   Timer,
   useCue,
@@ -162,7 +163,7 @@ export function HostLastChance({
   const { t } = useLocale();
   const imposter = nameOf(t, players, view.imposterId);
   const guessLength = view.guessLength ?? 0;
-  const seconds = Math.round(LAST_CHANCE_MS / 1000);
+  const seconds = Math.round(phaseLengthMs(timerStartedAt, deadline, LAST_CHANCE_MS) / 1000);
   useGuessLengthSound(guessLength);
   useMusic("tension");
   return (

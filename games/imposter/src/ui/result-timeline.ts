@@ -10,6 +10,8 @@ import {
   POINTS_LAST_CHANCE_STEAL,
   POINTS_PER_CORRECT_VOTE,
   POINTS_PER_WORD,
+  RESULT_CAUGHT_LANDED_MS,
+  RESULT_ESCAPED_LANDED_MS,
 } from "../state";
 
 export const RESULT_TIMING = {
@@ -21,14 +23,14 @@ export const RESULT_TIMING = {
     verdictMs: 3500,
     wordMs: 4500,
     pointsMs: 5500,
-    countMs: 7000,
+    countMs: RESULT_CAUGHT_LANDED_MS,
     reorderMs: 8500,
     settleMs: 10000,
   },
   escaped: {
     wordMs: 0,
     pointsMs: 1000,
-    countMs: 2500,
+    countMs: RESULT_ESCAPED_LANDED_MS,
     reorderMs: 4000,
     settleMs: 5500,
   },

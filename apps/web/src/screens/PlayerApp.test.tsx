@@ -611,6 +611,36 @@ describe("PlayerApp", () => {
     expect(socket.sent).toContain(JSON.stringify({ t: "end-game" }));
   });
 
+  describe("Next on a reveal", () => {
+    /** A Real or Nah phone in a reveal whose beat landed long ago, for the VIP or for anyone else. */
+    function receiveReveal(isVip: boolean) {
+      sessionStorage.setItem("opg:avatarPicked:BKTZ:p1", "1");
+      render(
+        <LocaleProvider>
+          <PlayerApp code="BKTZ" />
+        </LocaleProvider>,
+      );
+      const socket = joinPlayer();
+      const room = realOrNahPreviews.find((p) => p.surface === "phone")?.room;
+      if (room?.role !== "player" || room.game === null) throw new Error("missing phone preview");
+      const game = { ...room.game, timerStartedAt: 5000, nextAt: 6000 };
+      const players = room.players.map((p) => Object.assign({}, p, { isVip: isVip && p.id === room.you }));
+      act(() => socket.receive({ t: "state", view: { ...room, game, players } }));
+      return socket;
+    }
+
+    it("moves on the reveal the VIP is looking at, and names it", async () => {
+      const socket = receiveReveal(true);
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+      expect(socket.sent).toContain(JSON.stringify({ t: "skip-phase", phaseStartedAt: 5000 }));
+    });
+
+    it("is not on anyone else's phone", () => {
+      receiveReveal(false);
+      expect(screen.queryByRole("button", { name: "Next", hidden: true })).toBeNull();
+    });
+  });
+
   describe("reactions", () => {
     /** This phone in a room whose running game is `game`, playing it or waiting for the next. */
     function openGame(patch: Partial<ActiveGameView>, waitingForNextGame = false, sharedScreen = true) {
@@ -688,6 +718,19 @@ describe("PlayerApp", () => {
       }),
     );
     expect(screen.getByText("You're in, Priya!")).toBeTruthy();
+  });
+
+  it("sends the VIP's length and pace", async () => {
+    sessionStorage.setItem("opg:avatarPicked:BKTZ:p1", "1");
+    render(
+      <LocaleProvider>
+        <PlayerApp code="BKTZ" />
+      </LocaleProvider>,
+    );
+    const socket = joinPlayer();
+    act(() => socket.receive({ t: "state", view: makePlayerView({ vipId: "p1", you: "p1" }) }));
+    await userEvent.click(screen.getByRole("button", { name: "Quick" }));
+    expect(socket.sent).toContain(JSON.stringify({ t: "set-room-options", length: "quick" }));
   });
 
   it("waits when a game is running without a payload yet", () => {
