@@ -67,7 +67,7 @@ export const doodleBluff: Dictionary["doodleBluff"] = {
   titleErrorDuplicate: "מישהו כבר כתב את זה. נסו משהו אחר.",
   titleErrorInvalid: "כתבו בין 1 ל-40 תווים.",
   yourDrawingSitTight: "הציור שלכם — רק תחכו",
-  sitTightDetail: "הכותרות לציור נכתבות עכשיו. התשובה כבר ידועה לך.",
+  sitTightDetail: "הכותרות לציור נכתבות עכשיו. התשובה כבר ידועה.",
   waitingForMore: {
     one: "מחכים לעוד אחד",
     two: "מחכים לעוד שניים",
