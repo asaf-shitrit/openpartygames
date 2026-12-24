@@ -53,7 +53,7 @@ In build order. Sketch Phone reuses the `canvas` capability Doodle Bluff introdu
 | Game | How it plays | Inspired by | Needs |
 |---|---|---|---|
 | **Sketch Phone** | Write a phrase, the next player draws it, the next describes the drawing, and so on. The full chain replays on the host screen. | Telestrations, Gartic Phone | `canvas` `chain` `text` |
-| **Quick Sketch** | One player draws on their phone, mirrored live to the host screen, while everyone races to type the answer. | Pictionary, skribbl.io | `canvas` (live) `text` |
+| **Quick Sketch** | One player draws on their phone, mirrored live to the host screen (or to every phone, with no shared screen), while everyone races to type the answer. Designed, not built: [plan/0006](plan/0006-quick-sketch.md) waits on four choices. | Pictionary, skribbl.io | `canvas` (live) `text` `packs` `no-tv` |
 
 ## Phase 3 and later: candidates
 

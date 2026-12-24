@@ -33,6 +33,10 @@
       "name": "Sketch Phone (proposed)"
     },
     {
+      "id": "quick-sketch",
+      "name": "Quick Sketch (proposed)"
+    },
+    {
       "id": "style-options",
       "name": "Style options (not picked)"
     }
@@ -320,7 +324,7 @@
       "title": "Phone \u00b7 Imposter \u00b7 Clue turns, two laps",
       "page": "imposter",
       "x": 2040,
-      "y": 3680,
+      "y": 3760,
       "w": 390,
       "h": 844,
       "screen": { "game": "imposter", "label": "Phone: Priya watching Dov's clue, lap 1 of 2" }
@@ -330,7 +334,7 @@
       "title": "Phone \u00b7 Imposter \u00b7 Clue turns, two laps (Hebrew)",
       "page": "imposter",
       "x": 2530,
-      "y": 3680,
+      "y": 3760,
       "w": 390,
       "h": 844,
       "screen": { "game": "imposter", "label": "Phone: Priya watching Dov's clue, lap 1 of 2" }
@@ -340,7 +344,7 @@
       "title": "Phone \u00b7 Imposter \u00b7 Table talk, VIP",
       "page": "imposter",
       "x": 4080,
-      "y": 3680,
+      "y": 3760,
       "w": 390,
       "h": 844,
       "screen": { "game": "imposter", "label": "Phone: Maya discuss, VIP" }
@@ -350,7 +354,7 @@
       "title": "Phone \u00b7 Imposter \u00b7 Table talk",
       "page": "imposter",
       "x": 4570,
-      "y": 3680,
+      "y": 3760,
       "w": 390,
       "h": 844,
       "screen": { "game": "imposter", "label": "Phone: Dov discuss" }
@@ -360,7 +364,7 @@
       "title": "Phone \u00b7 Imposter \u00b7 Table talk, VIP (Hebrew)",
       "page": "imposter",
       "x": 5060,
-      "y": 3680,
+      "y": 3760,
       "w": 390,
       "h": 844,
       "screen": { "game": "imposter", "label": "Phone: Maya discuss, VIP" }
@@ -656,7 +660,7 @@
       "title": "Phone \u00b7 Waiting for next game",
       "page": "end-system",
       "x": 0,
-      "y": 1280,
+      "y": 1340,
       "w": 390,
       "h": 844,
       "screen": {
@@ -669,7 +673,7 @@
       "title": "Phone \u00b7 Reconnecting",
       "page": "end-system",
       "x": 490,
-      "y": 1280,
+      "y": 1340,
       "w": 390,
       "h": 844,
       "screen": {
@@ -695,7 +699,7 @@
       "title": "Phone \u00b7 Waiting, live stage and reactions",
       "page": "end-system",
       "x": 980,
-      "y": 1280,
+      "y": 1340,
       "w": 390,
       "h": 844,
       "screen": {
@@ -708,7 +712,7 @@
       "title": "Phone \u00b7 Waiting, live stage and reactions \u00b7 Hebrew",
       "page": "end-system",
       "x": 1470,
-      "y": 1280,
+      "y": 1340,
       "w": 390,
       "h": 844,
       "screen": {
@@ -721,7 +725,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Reactions on a reveal",
       "page": "end-system",
       "x": 1960,
-      "y": 1280,
+      "y": 1340,
       "w": 390,
       "h": 844,
       "screen": {
@@ -874,7 +878,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Word check",
       "page": "no-tv",
       "x": 0,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -887,7 +891,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Clue turns",
       "page": "no-tv",
       "x": 450,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -900,7 +904,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Vote",
       "page": "no-tv",
       "x": 900,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -913,7 +917,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Reveal",
       "page": "no-tv",
       "x": 1350,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -926,7 +930,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Last chance",
       "page": "no-tv",
       "x": 1800,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -939,7 +943,7 @@
       "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Round result",
       "page": "no-tv",
       "x": 2250,
-      "y": 2130,
+      "y": 2350,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1099,7 +1103,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist picks a favourite",
       "page": "doodle-bluff",
       "x": 0,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1112,7 +1116,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist picks a favourite (Hebrew)",
       "page": "doodle-bluff",
       "x": 490,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1125,7 +1129,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist's favourite locked in",
       "page": "doodle-bluff",
       "x": 980,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1138,7 +1142,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Artist's favourite locked in (Hebrew)",
       "page": "doodle-bluff",
       "x": 1470,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1151,7 +1155,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist picks a favourite",
       "page": "doodle-bluff",
       "x": 1960,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1164,7 +1168,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist picks a favourite (Hebrew)",
       "page": "doodle-bluff",
       "x": 2450,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1177,7 +1181,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist's favourite locked in",
       "page": "doodle-bluff",
       "x": 2940,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1190,7 +1194,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, artist's favourite locked in (Hebrew)",
       "page": "doodle-bluff",
       "x": 3430,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1203,7 +1207,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Result, your title is the Artist's Pick",
       "page": "doodle-bluff",
       "x": 3920,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1216,7 +1220,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Result, your title is the Artist's Pick (Hebrew)",
       "page": "doodle-bluff",
       "x": 4410,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1229,7 +1233,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, reveal with the Artist's Pick",
       "page": "doodle-bluff",
       "x": 4900,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1242,7 +1246,7 @@
       "title": "Phone \u00b7 Doodle Bluff \u00b7 No TV, reveal with the Artist's Pick (Hebrew)",
       "page": "doodle-bluff",
       "x": 5390,
-      "y": 2700,
+      "y": 2860,
       "w": 390,
       "h": 844,
       "screen": {
@@ -1255,7 +1259,7 @@
       "title": "TV \u00b7 Doodle Bluff \u00b7 Reveal with the Artist's Pick",
       "page": "doodle-bluff",
       "x": 6120,
-      "y": 2700,
+      "y": 2860,
       "w": 1920,
       "h": 1080,
       "screen": {
@@ -1268,7 +1272,7 @@
       "title": "TV \u00b7 Doodle Bluff \u00b7 Reveal with the Artist's Pick (Hebrew)",
       "page": "doodle-bluff",
       "x": 8160,
-      "y": 2700,
+      "y": 2860,
       "w": 1920,
       "h": 1080,
       "screen": {
@@ -1293,7 +1297,7 @@
       "file": "PhoneDoodleBluffGallery.dc.html",
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Gallery, tap to save",
       "page": "doodle-bluff",
-      "x": 1470,
+      "x": 1960,
       "y": 0,
       "w": 390,
       "h": 844,
@@ -1303,7 +1307,7 @@
       "file": "PhoneDoodleBluffGalleryHe.dc.html",
       "title": "Phone \u00b7 Doodle Bluff \u00b7 Gallery (Hebrew)",
       "page": "doodle-bluff",
-      "x": 1960,
+      "x": 2450,
       "y": 0,
       "w": 390,
       "h": 844,
@@ -1313,7 +1317,7 @@
       "file": "KeepsakeDoodleBluff.dc.html",
       "title": "Saved picture \u00b7 Doodle Bluff \u00b7 A drawing",
       "page": "doodle-bluff",
-      "x": 10200,
+      "x": 12240,
       "y": 1500,
       "w": 1080,
       "h": 1442,
@@ -1323,7 +1327,7 @@
       "file": "KeepsakeDoodleBluffHe.dc.html",
       "title": "Saved picture \u00b7 Doodle Bluff \u00b7 A drawing (Hebrew)",
       "page": "doodle-bluff",
-      "x": 11400,
+      "x": 13440,
       "y": 1500,
       "w": 1080,
       "h": 1442,
@@ -1658,6 +1662,546 @@
       "w": 430,
       "h": 932,
       "screen": { "game": "sketch-phone", "label": "Phone (no-TV): Priya presenting" }
+    },
+    {
+      "file": "TVQuickSketchReady.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 Who draws next",
+      "page": "quick-sketch",
+      "x": 0,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchReadyFull.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 Who draws next, eight players",
+      "page": "quick-sketch",
+      "x": 2040,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchDraw.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 Live drawing and guesses",
+      "page": "quick-sketch",
+      "x": 4080,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchDrawFull.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 Live drawing, eight players",
+      "page": "quick-sketch",
+      "x": 6120,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchReveal.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 The answer and who got it",
+      "page": "quick-sketch",
+      "x": 8160,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchRevealFull.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 The answer, eight players",
+      "page": "quick-sketch",
+      "x": 10200,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchRevealNobody.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 Nobody got it",
+      "page": "quick-sketch",
+      "x": 12240,
+      "y": 0,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchReadyDrawer.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 Your turn to draw",
+      "page": "quick-sketch",
+      "x": 0,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchReady.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 Get ready to guess",
+      "page": "quick-sketch",
+      "x": 490,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchDraw.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 Drawing",
+      "page": "quick-sketch",
+      "x": 980,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchGuess.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 Guessing",
+      "page": "quick-sketch",
+      "x": 1470,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchClose.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 A close guess",
+      "page": "quick-sketch",
+      "x": 1960,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchGotIt.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 You got it",
+      "page": "quick-sketch",
+      "x": 2450,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchRevealDrawer.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 The answer, for the drawer",
+      "page": "quick-sketch",
+      "x": 2940,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchReveal.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 The answer, for a guesser",
+      "page": "quick-sketch",
+      "x": 3430,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchReadyDrawer.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Your turn to draw",
+      "page": "quick-sketch",
+      "x": 0,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchReady.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Get ready to guess",
+      "page": "quick-sketch",
+      "x": 490,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchDraw.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Drawing",
+      "page": "quick-sketch",
+      "x": 980,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchGuess.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Guessing, keyboard closed",
+      "page": "quick-sketch",
+      "x": 1470,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchGuessTyping.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Guessing, keyboard open",
+      "page": "quick-sketch",
+      "x": 1960,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchClose.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 A close guess",
+      "page": "quick-sketch",
+      "x": 2450,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchGotIt.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 You got it",
+      "page": "quick-sketch",
+      "x": 2940,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchRevealDrawer.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 The answer, for the drawer",
+      "page": "quick-sketch",
+      "x": 3430,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchReveal.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 The answer, for a guesser",
+      "page": "quick-sketch",
+      "x": 3920,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchDraw360.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Drawing, eight players, 360 wide",
+      "page": "quick-sketch",
+      "x": 0,
+      "y": 5360,
+      "w": 360,
+      "h": 780,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchGuessTyping360.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Guessing, keyboard open, 360 wide",
+      "page": "quick-sketch",
+      "x": 460,
+      "y": 5360,
+      "w": 360,
+      "h": 780,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchDraw430.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Drawing, eight players, 430 wide",
+      "page": "quick-sketch",
+      "x": 920,
+      "y": 5360,
+      "w": 430,
+      "h": 932,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchReadyHe.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 Who draws next (Hebrew)",
+      "page": "quick-sketch",
+      "x": 0,
+      "y": 1240,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchReadyFullHe.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 Who draws next, eight players (Hebrew)",
+      "page": "quick-sketch",
+      "x": 2040,
+      "y": 1240,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchDrawHe.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 Live drawing and guesses (Hebrew)",
+      "page": "quick-sketch",
+      "x": 4080,
+      "y": 1240,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchDrawFullHe.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 Live drawing, eight players (Hebrew)",
+      "page": "quick-sketch",
+      "x": 6120,
+      "y": 1240,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchRevealHe.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 The answer and who got it (Hebrew)",
+      "page": "quick-sketch",
+      "x": 8160,
+      "y": 1240,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchRevealFullHe.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 The answer, eight players (Hebrew)",
+      "page": "quick-sketch",
+      "x": 10200,
+      "y": 1240,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "TVQuickSketchRevealNobodyHe.dc.html",
+      "title": "TV \u00b7 Quick Sketch \u00b7 Nobody got it (Hebrew)",
+      "page": "quick-sketch",
+      "x": 12240,
+      "y": 1240,
+      "w": 1920,
+      "h": 1080,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchReadyDrawerHe.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 Your turn to draw (Hebrew)",
+      "page": "quick-sketch",
+      "x": 4900,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchReadyHe.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 Get ready to guess (Hebrew)",
+      "page": "quick-sketch",
+      "x": 5390,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchDrawHe.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 Drawing (Hebrew)",
+      "page": "quick-sketch",
+      "x": 5880,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchGuessHe.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 Guessing (Hebrew)",
+      "page": "quick-sketch",
+      "x": 6370,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchCloseHe.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 A close guess (Hebrew)",
+      "page": "quick-sketch",
+      "x": 6860,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchGotItHe.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 You got it (Hebrew)",
+      "page": "quick-sketch",
+      "x": 7350,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchRevealDrawerHe.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 The answer, for the drawer (Hebrew)",
+      "page": "quick-sketch",
+      "x": 7840,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneQuickSketchRevealHe.dc.html",
+      "title": "Phone \u00b7 Quick Sketch \u00b7 The answer, for a guesser (Hebrew)",
+      "page": "quick-sketch",
+      "x": 8330,
+      "y": 2760,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchReadyDrawerHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Your turn to draw (Hebrew)",
+      "page": "quick-sketch",
+      "x": 4900,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchReadyHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Get ready to guess (Hebrew)",
+      "page": "quick-sketch",
+      "x": 5390,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchDrawHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Drawing (Hebrew)",
+      "page": "quick-sketch",
+      "x": 5880,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchGuessHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Guessing, keyboard closed (Hebrew)",
+      "page": "quick-sketch",
+      "x": 6370,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchGuessTypingHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Guessing, keyboard open (Hebrew)",
+      "page": "quick-sketch",
+      "x": 6860,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchCloseHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 A close guess (Hebrew)",
+      "page": "quick-sketch",
+      "x": 7350,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchGotItHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 You got it (Hebrew)",
+      "page": "quick-sketch",
+      "x": 7840,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchRevealDrawerHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 The answer, for the drawer (Hebrew)",
+      "page": "quick-sketch",
+      "x": 8330,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchRevealHe.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 The answer, for a guesser (Hebrew)",
+      "page": "quick-sketch",
+      "x": 8820,
+      "y": 4060,
+      "w": 390,
+      "h": 844,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchDraw360He.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Drawing, eight players, 360 wide (Hebrew)",
+      "page": "quick-sketch",
+      "x": 4900,
+      "y": 5360,
+      "w": 360,
+      "h": 780,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchGuessTyping360He.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Guessing, keyboard open, 360 wide (Hebrew)",
+      "page": "quick-sketch",
+      "x": 5360,
+      "y": 5360,
+      "w": 360,
+      "h": 780,
+      "screen": null
+    },
+    {
+      "file": "PhoneNoTvQuickSketchDraw430He.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Quick Sketch \u00b7 Drawing, eight players, 430 wide (Hebrew)",
+      "page": "quick-sketch",
+      "x": 5820,
+      "y": 5360,
+      "w": 430,
+      "h": 932,
+      "screen": null
     }
   ],
   "annotations": [
@@ -1748,6 +2292,14 @@
       "y": 1300,
       "w": 1100,
       "text": "Sketch Phone, proposed for issue #145. Nothing here is built yet. Every player starts a chain with a line of words. Each round the chains move one seat on, and the rounds take turns: draw what you got, then describe the drawing you got. At the end every chain plays back, one link at a time.\n\nProposals for the open questions (the plan settles them):\n- Chain length: the player count, rounded down to an odd number and capped at 7 (3 or 4 players: 3 links; 8 players: 7). A chain always starts and ends with words, so the end can be read against the start. At 8 players one player sits out each chain; Maya isn't in Priya's.\n- Times: write 45 s, draw 75 s, describe 40 s. About 6 minutes of play at 8 players, then about 70 s of replay and vote per chain.\n- The chain's starter presents it: their phone holds Next, and the link moves on by itself after 10 s. Phones that aren't presenting show the kit's Look up screen while there's a TV.\n- Scoring: after each chain, everyone picks a favourite link that isn't their own. Each vote is +100 for that link's author; ties share. Final scores and the crown use the platform's existing screens, so nothing new is drawn for them.\n- Words are capped at 50 characters; 'Give me one' fills the first line from the drawing-prompts pack.\n- Time runs out: a drawing goes on as it is. An empty line is replaced from the pack and tagged 'Out of time' in the replay.\n- No shared screen: the game opts in. Each phone carries the replay as its stage, with the presenter's Next button or a line saying who has it below.\n\nRows: the TV; phones with a TV; phones alone; Hebrew, right to left; the 360 and 430 wide phones with the longest line (50 characters) and 12-character names.\nAll names, lines and drawings are sample content."
+    },
+    {
+      "id": "quick-sketch-notes",
+      "page": "quick-sketch",
+      "x": 9900,
+      "y": 2760,
+      "w": 1100,
+      "text": "Quick Sketch, proposed for issue #177. Nothing here is built yet; plan/0006-quick-sketch.md has the rules and the live-sync numbers. One player draws, everyone else sees it happen and races to type the answer.\n\nWaiting for the maintainer's yes:\n- No shared screen: the game opts in. Each guesser's phone then carries the live drawing; with a TV, phones show no drawing and say 'Look up'.\n- Answers are one to three words, a new content kind.\n- Guesses match with answersMatch, plus Hebrew final letters, optional vav and yod, and spaces.\n- A right guess is worth 1,000 down to 500 as the clock runs; the drawer gets 250 per player who gets it.\n\nA guesser's phone and the TV never hold the answer before the reveal: only the number of words. A close guess is told to the player who typed it; everyone else sees 'So close!' and not the text.\n\nRows: the TV, English then Hebrew; phones with a TV; phones alone; then the 360 and 430 wide phones with 12-character names and a 24-character answer. On the phone rows English is on the left and Hebrew on the right. The grey block stands for the phone's own keyboard.\nAll names, answers, guesses and drawings are sample content."
     }
   ],
   "launch": {
