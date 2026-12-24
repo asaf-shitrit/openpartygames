@@ -4,7 +4,8 @@ import { z } from "zod";
 // or after a 10s deadline. It exists only to exercise RoomCore and runBotPlaythrough.
 
 import type { PlayerId } from "@opg/protocol";
-import type { GameDefinition, WordPairContent } from "../types";
+import { pullInDeadline, restoreDeadline, type GraceRestore } from "../grace";
+import type { GameContext, GameDefinition, WordPairContent } from "../types";
 
 export const TAP_ROUNDS = 3;
 export const TAP_ROUND_MS = 10_000;
@@ -18,6 +19,7 @@ export interface TapState {
   scores: Record<PlayerId, number>;
   over: boolean;
   deadline: number | null;
+  graceRestore?: GraceRestore | undefined;
   /** The crew words `tapGameDealing` dealt, which no view ever shows. */
   dealt?: string[];
 }
@@ -173,6 +175,29 @@ export const tapGamePlayersChanged: GameDefinition<
     if (stillTapped.length === state.tapped.length) return state;
     return { ...state, tapped: stillTapped };
   },
+};
+
+/**
+ * The grace clock the real games run: the round's timer is pulled in while only disconnected
+ * players have not tapped, and given back when one of them returns.
+ */
+export function graceTapRound<S extends TapState>(state: S, ctx: GameContext): S {
+  return ctx.connectedIds.every((id) => state.tapped.includes(id))
+    ? pullInDeadline(state, ctx.now)
+    : restoreDeadline(state, ctx.now);
+}
+
+/** Same fixture, with that grace clock. */
+export const tapGameGrace: GameDefinition<
+  TapState,
+  TapAction,
+  TapHostView,
+  TapPlayerView,
+  WordPairContent
+> = {
+  ...tapGame,
+  id: "tap-grace",
+  onPlayersChanged: graceTapRound,
 };
 
 /** How many word pairs `tapGameDealing` deals. */
