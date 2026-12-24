@@ -17,19 +17,25 @@ export type Flaw =
   | "marks the answer"
   | "keeps a returning player's lost time"
   | "waits in full for a missing player"
+  | "forgets the pick of a player who drops"
   | "cuts the reveal short"
   | "stops its clock on a kick"
   | "keeps a kicked player's score"
   | "ends when a player drops"
   | "keeps a Set in its state"
+  | "keeps a Set no screen shows"
   | "has a reveal without a clock"
   | "has a phase no one reaches"
   | "takes a pick of nothing"
   | "throws on a pick of nothing"
+  | "marks its state on a pick it refuses"
   | "takes a second pick"
   | "takes a pick in the reveal"
   | "pays as players pick"
   | "pays more than it shows"
+  | "pays once more at the end"
+  | "shows phones the old totals"
+  | "reworks the points after a kick"
   | "never pays"
   | "sends too much"
   | "saves too much"
@@ -49,7 +55,7 @@ interface PickState {
   graceRestore?: GraceRestore | undefined;
   /** Only the flaw puts one here: JSON turns it into an empty object. */
   seen?: Set<string>;
-  ballast?: string;
+  ballast?: string | undefined;
 }
 
 interface PickView {
@@ -86,11 +92,12 @@ function pickGame(flaw?: Flaw): PickGame {
   function startReveal(state: PickState, ctx: GameContext): PickState {
     const { right } = wordOf(state);
     const worth = has("never pays") || has("pays as players pick") ? 0 : POINTS;
+    const ballast = has("keeps a Set no screen shows") ? String(state.seen?.size) : state.ballast;
     const paid = Object.fromEntries(Object.keys(state.scores).map((id) => [id, state.picks[id] === right ? worth : 0]));
     const tip = has("pays more than it shows") ? 1 : 0;
     const scores = Object.fromEntries(Object.entries(state.scores).map(([id, score]) => [id, score + (paid[id] ?? 0) + tip]));
     const deadline = has("has a reveal without a clock") ? null : ctx.now + REVEAL_MS;
-    return { ...state, phase: "reveal", paid, scores, deadline, graceRestore: undefined };
+    return { ...state, phase: "reveal", ballast, paid, scores, deadline, graceRestore: undefined };
   }
 
   function revealWhenDone(state: PickState, ctx: GameContext): PickState {
@@ -112,6 +119,11 @@ function pickGame(flaw?: Flaw): PickGame {
     return state.picks[playerId] === undefined || has("takes a second pick");
   }
 
+  function extraFor(state: PickState): string {
+    if (has("sends too much")) return "é".repeat(200_000);
+    return has("keeps a Set in its state") ? String(state.seen?.size) : "";
+  }
+
   function hostView(state: PickState): PickView {
     const open = state.phase === "pick";
     return {
@@ -121,7 +133,7 @@ function pickGame(flaw?: Flaw): PickGame {
       pickedIds: Object.keys(state.picks),
       picks: open && !has("shows live picks") ? null : state.picks,
       answer: open && !has("marks the answer") ? null : wordOf(state).right,
-      extra: has("sends too much") ? "é".repeat(200_000) : String(state.seen?.size ?? ""),
+      extra: extraFor(state),
     };
   }
 
@@ -141,7 +153,7 @@ function pickGame(flaw?: Flaw): PickGame {
         .map(({ crew, decoy }) => ({ right: crew, options: ctx.rng.shuffle([crew, decoy]) }));
       const scores = Object.fromEntries(ctx.players.map(({ id }) => [id, 0]));
       const state: PickState = { phase: "pick", round: 0, words, picks: {}, paid: {}, scores, over: false, deadline: ctx.now + PICK_MS };
-      if (has("keeps a Set in its state")) state.seen = new Set(["one"]);
+      if (has("keeps a Set in its state") || has("keeps a Set no screen shows")) state.seen = new Set(["one"]);
       if (has("saves too much")) state.ballast = "漢".repeat(700_000);
       return state;
     },
@@ -150,21 +162,29 @@ function pickGame(flaw?: Flaw): PickGame {
       z.object({ type: z.literal("scribble"), ink: z.string().max(4000) }),
     ]),
     onAction(state, playerId, action, ctx) {
-      if (action.type !== "pick" || !accepts(state, playerId, action.choice)) return state;
+      if (action.type !== "pick" || !accepts(state, playerId, action.choice)) {
+        if (has("marks its state on a pick it refuses")) state.ballast = "marked";
+        return state;
+      }
       const early = has("pays as players pick") ? POINTS : 0;
       const scores = { ...state.scores, [playerId]: (state.scores[playerId] ?? 0) + early };
       return revealWhenDone({ ...state, scores, picks: { ...state.picks, [playerId]: action.choice } }, ctx);
     },
     nextDeadline: (state) => state.deadline,
     onDeadline(state, ctx) {
+      const extra = has("pays once more at the end") ? 1 : 0;
       if (state.phase === "pick") return startReveal(state, ctx);
       const round = state.round + 1;
-      if (round >= ROUNDS) return { ...state, over: true, deadline: null };
+      if (round >= ROUNDS) {
+        const scores = Object.fromEntries(Object.entries(state.scores).map(([id, score]) => [id, score + extra]));
+        return { ...state, scores, over: true, deadline: null };
+      }
       return { ...state, phase: "pick", round, picks: {}, paid: {}, deadline: ctx.now + PICK_MS };
     },
     onPlayerRemoved(state, playerId, ctx) {
       const scores = has("keeps a kicked player's score") ? state.scores : without(state.scores, playerId);
       const next = revealWhenDone({ ...state, scores, picks: without(state.picks, playerId), paid: without(state.paid, playerId) }, ctx);
+      if (has("reworks the points after a kick")) return { ...next, paid: {} };
       return has("stops its clock on a kick") ? { ...next, deadline: null } : next;
     },
     onPlayersChanged(state, ctx) {
@@ -175,11 +195,14 @@ function pickGame(flaw?: Flaw): PickGame {
           ? { ...state, deadline: state.deadline - 1000, graceRestore: { from: state.deadline - 1000, to: state.deadline } }
           : restoreDeadline(state, ctx.now);
       }
-      return revealWhenDone(state, ctx);
+      if (!has("forgets the pick of a player who drops")) return revealWhenDone(state, ctx);
+      const picks = Object.fromEntries(Object.entries(state.picks).filter(([id]) => ctx.connectedIds.includes(id)));
+      return revealWhenDone({ ...state, picks }, ctx);
     },
     hostView,
     playerView: (state, playerId) => ({
       ...hostView(state),
+      totals: has("shows phones the old totals") && state.phase === "reveal" ? {} : state.scores,
       myPick: state.picks[playerId] ?? null,
       myPoints: state.phase === "reveal" ? (state.paid[playerId] ?? 0) : null,
     }),

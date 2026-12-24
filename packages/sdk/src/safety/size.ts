@@ -4,7 +4,8 @@ import { GAP_MS_CAP, GRID, MAX_INK_INDEX, MAX_POINTS_PER_DOODLE, MAX_STROKES_PER
 import type { Rng } from "../types";
 import { sampleContent } from "./content";
 import type { AnyGameSafety, SafeView } from "./contract";
-import { MAX_MOVES, type Rehearsal } from "./rehearsal";
+import { found } from "./diff";
+import { playOut, type Rehearsal } from "./rehearsal";
 import { Table } from "./table";
 
 /**
@@ -62,35 +63,40 @@ function withHeavyBot(safety: AnyGameSafety): AnyGameSafety {
   return { ...safety, game: { ...safety.game, bot: (view: SafeView, rng: Rng) => safety.heaviest?.(view, rng) ?? null } };
 }
 
+/** The largest message the room would send any one screen now. */
+function largestView(table: Table): number {
+  return Math.max(...table.frames().map(({ json }) => bytes(`{"t":"state","view":${json}}`)));
+}
+
 /** Plays a game at its largest and keeps the high-water marks. */
 export function measure({ setting }: Pick<Rehearsal, "setting">): Sizes {
   const content = sampleContent(setting.safety.game.contentKind, LARGEST_CATALOGUE);
   const table = Table.open({ ...setting, safety: withHeavyBot(setting.safety), content, seed: 1 });
   const sizes: Sizes = { view: 0, viewPhase: "", phoneFrame: 0, savedRoom: 0, finished: false };
-  let phase = table.phase();
-  for (let moves = 0; moves < MAX_MOVES && phase !== null; moves += 1) {
-    for (const { json } of table.frames()) {
-      const size = bytes(`{"t":"state","view":${json}}`);
-      if (size > sizes.view) Object.assign(sizes, { view: size, viewPhase: phase });
-    }
-    const move = table.step();
-    if (move === null) return sizes;
-    if (move !== "wait") sizes.phoneFrame = Math.max(sizes.phoneFrame, JSON.stringify({ t: "game-action", action: move.action }).length);
-    const next = table.phase();
+  let phase = "";
+  const weigh = (): void => {
+    const now = table.phase();
+    const view = largestView(table);
+    if (now !== null && view > sizes.view) Object.assign(sizes, { view, viewPhase: now });
     // The state only grows inside a phase, so the end of each is where it is largest.
-    if (next !== phase) sizes.savedRoom = Math.max(sizes.savedRoom, bytes(table.save().data));
-    phase = next;
-  }
-  return { ...sizes, finished: phase === null };
+    if (now !== phase) sizes.savedRoom = Math.max(sizes.savedRoom, bytes(table.save().data));
+    phase = now ?? "";
+  };
+  weigh();
+  sizes.finished = playOut(table, (move) => {
+    if (move !== "wait") sizes.phoneFrame = Math.max(sizes.phoneFrame, JSON.stringify({ t: "game-action", action: move.action }).length);
+    weigh();
+  });
+  return sizes;
 }
 
 /** What is sent and what is saved stay inside their limits in the heaviest game the rules allow. */
 export function checkSize(rehearsal: Pick<Rehearsal, "setting">): string[] {
   const sizes = measure(rehearsal);
-  const problems: string[] = [];
-  if (sizes.view > MAX_VIEW_BYTES) problems.push(`a screen is sent ${sizes.view} bytes in "${sizes.viewPhase}", over ${MAX_VIEW_BYTES}`);
-  if (sizes.savedRoom > MAX_SAVED_ROOM_BYTES) problems.push(`the saved room takes ${sizes.savedRoom} bytes, over ${MAX_SAVED_ROOM_BYTES}`);
-  if (sizes.phoneFrame > MAX_MESSAGE_LENGTH) problems.push(`a phone sends ${sizes.phoneFrame} characters, over ${MAX_MESSAGE_LENGTH}`);
-  if (!sizes.finished) problems.push("the heaviest game never finishes, so its largest moment was never measured");
-  return problems;
+  return found([
+    [sizes.view > MAX_VIEW_BYTES, `a screen is sent ${sizes.view} bytes in "${sizes.viewPhase}", over ${MAX_VIEW_BYTES}`],
+    [sizes.savedRoom > MAX_SAVED_ROOM_BYTES, `the saved room takes ${sizes.savedRoom} bytes, over ${MAX_SAVED_ROOM_BYTES}`],
+    [sizes.phoneFrame > MAX_MESSAGE_LENGTH, `a phone sends ${sizes.phoneFrame} characters, over ${MAX_MESSAGE_LENGTH}`],
+    [!sizes.finished, "the heaviest game never finishes, so its largest moment was never measured"],
+  ]);
 }

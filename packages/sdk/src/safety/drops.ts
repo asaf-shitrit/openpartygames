@@ -4,6 +4,7 @@ import type { PlayerId } from "@opg/protocol";
 import { LEFT_PLAYER_GRACE_MS } from "../grace";
 import { VIP_GRACE_MS } from "../room";
 import { phasesGivenBack } from "../testing";
+import { found } from "./diff";
 import { contentFor, spread, type Moment, type Rehearsal, type Setting } from "./rehearsal";
 import { playWatched, ScoreKeeper } from "./scores";
 import { Table } from "./table";
@@ -42,12 +43,13 @@ function comesBack(table: Table, playerId: PlayerId, where: string): string[] {
   const before = screenOf(table, playerId);
   const idle = table.offer(playerId) === null;
   const { gone, back, seat } = table.blink(playerId, BLINK_MS);
-  if (seat !== playerId) return [`${where}: a returning player gets a different seat`];
-  const problems: string[] = [];
-  if (idle && gone !== deadline) problems.push(`${where}: the phase is cut short when a player with nothing left to do drops`);
-  if (back !== deadline) problems.push(`${where}: a player back after a second finds ${(deadline - (back ?? 0)) / 1000}s gone from the phase`);
-  if (screenOf(table, playerId) !== before) problems.push(`${where}: a returning player's screen changed`);
-  return problems;
+  const lost = (deadline - (back ?? 0)) / 1000;
+  return found([
+    [seat !== playerId, `${where}: a returning player gets a different seat`],
+    [idle && gone !== deadline, `${where}: the phase is cut short when a player with nothing left to do drops`],
+    [lost !== 0, `${where}: a player back after a second finds ${lost}s gone from the phase`],
+    [screenOf(table, playerId) !== before, `${where}: a returning player's screen changed`],
+  ]);
 }
 
 /** With everyone else done, a player who is gone costs the table the grace and no more. */
@@ -90,10 +92,14 @@ function told(story: string, keeper: ScoreKeeper): string[] {
 /** The end of every story: the game finished, and its scores held up all the way. */
 function ending(table: Table, keeper: ScoreKeeper, story: string): string[] {
   const finished = playWatched(table, keeper);
-  const problems = told(story, keeper);
-  if (!finished) problems.push(`${story}: the game got stuck in "${table.phase() ?? "nothing"}"`);
-  else if (table.result()?.completed !== true) problems.push(`${story}: the game broke off`);
-  return problems;
+  const brokeOff = finished && table.result()?.completed !== true;
+  return [
+    ...told(story, keeper),
+    ...found([
+      [!finished, `${story}: the game got stuck in "${table.phase() ?? "nothing"}"`],
+      [brokeOff, `${story}: the game broke off`],
+    ]),
+  ];
 }
 
 function leavesForGood(moment: Moment, playerId: PlayerId): string[] {
@@ -104,9 +110,8 @@ function leavesForGood(moment: Moment, playerId: PlayerId): string[] {
   table.drop(playerId);
   keeper.check();
   const problems = ending(table, keeper, `${moment.label}, ${wasVip ? "the VIP" : "a player"} leaves for good`);
-  const graceOver = table.clock - leftAt >= VIP_GRACE_MS;
-  if (wasVip && graceOver && table.vipId === playerId) problems.push(`${moment.label}: nobody took over from a VIP who left`);
-  return problems;
+  const nobodyTookOver = wasVip && table.clock - leftAt >= VIP_GRACE_MS && table.vipId === playerId;
+  return problems.concat(found([[nobodyTookOver, `${moment.label}: nobody took over from a VIP who left`]]));
 }
 
 /** Gone until the room is in another phase, then back by token to play the rest. */
@@ -118,10 +123,9 @@ function missesAPhase(moment: Moment, playerId: PlayerId): string[] {
   keeper.check();
   while (table.phase() === moment.phase && table.step() !== null) keeper.check();
   if (!table.playing) return told(story, keeper);
-  const seat = table.rejoin(playerId);
+  const lostSeat = table.rejoin(playerId) !== playerId || table.view(playerId) === null;
   keeper.check();
-  const seated = seat === playerId && table.view(playerId) !== null;
-  return [...(seated ? [] : [`${story}: they lost their seat`]), ...ending(table, keeper, story)];
+  return found([[lostSeat, `${story}: they lost their seat`]]).concat(ending(table, keeper, story));
 }
 
 /** The VIP kicks a player. With too few left the room ends the game; otherwise the rest play on. */
@@ -129,15 +133,16 @@ function isKicked(moment: Moment, playerId: PlayerId): string[] {
   const story = `${moment.label}, a player is kicked`;
   const table = Table.load(moment.at);
   const keeper = new ScoreKeeper(table);
-  const sent = table.kick(playerId);
-  const problems = sent.effects.some((effect) => effect.type === "disconnect-player") ? [] : [`${story}: their phone stays connected`];
-  if (table.rejoin(playerId) === playerId) problems.push(`${story}: their old token still opens their seat`);
-  if (table.roster.length < table.safety.game.minPlayers) {
-    if (table.playing || table.result()?.completed !== false) problems.push(`${story}: the game goes on with too few players`);
-    return problems;
-  }
+  const { effects } = table.kick(playerId);
+  const tooFew = table.roster.length < table.safety.game.minPlayers;
+  const problems = found([
+    [!effects.some((effect) => effect.type === "disconnect-player"), `${story}: their phone stays connected`],
+    [table.rejoin(playerId) === playerId, `${story}: their old token still opens their seat`],
+    [tooFew && table.playing, `${story}: the game goes on with too few players`],
+  ]);
+  if (tooFew) return problems;
   keeper.check();
-  return [...problems, ...ending(table, keeper, story)];
+  return problems.concat(ending(table, keeper, story));
 }
 
 /** The latest moment of each visit to a phase: longer stories run to the end, so one a visit is plenty. */

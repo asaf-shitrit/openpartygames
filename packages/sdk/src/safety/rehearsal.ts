@@ -129,10 +129,11 @@ export function spread<T>(items: readonly T[], count: number): T[] {
 }
 
 /** Plays on until the game ends. False when it never does. */
-export function playOut(table: Table, afterEach: () => void = () => {}, ids?: () => readonly PlayerId[]): boolean {
+export function playOut(table: Table, afterEach: (move: Move | "wait") => void = () => {}, ids?: () => readonly PlayerId[]): boolean {
   for (let moves = 0; moves < MAX_MOVES && table.playing; moves += 1) {
-    if (table.step(ids?.()) === null) return false;
-    afterEach();
+    const move = table.step(ids?.());
+    if (move === null) return false;
+    afterEach(move);
   }
   return !table.playing;
 }

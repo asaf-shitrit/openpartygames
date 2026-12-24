@@ -4,9 +4,9 @@
 import type { PlayerId } from "@opg/protocol";
 import { createRng } from "../rng";
 import type { ActionSecrecy, DealtSecret, SafeView, SecretAction } from "./contract";
-import { firstDifference } from "./diff";
+import { changedScreens, firstDifference } from "./diff";
 import { spread, type Beat, type Moment, type Rehearsal } from "./rehearsal";
-import { Table, TV, type Frame, type Move } from "./table";
+import { Table, TV, type Move } from "./table";
 
 /** How far two rooms are played side by side. Every secret is out long before this. */
 const MAX_TOGETHER = 60;
@@ -16,11 +16,9 @@ const SENDERS_PER_ACTION = 3;
 
 /** The first field that differs on each screen of two rooms, but for the screens of `exempt`. */
 function leaks(a: Table, b: Table, exempt: readonly PlayerId[]): string[] {
-  const others: Frame[] = b.frames();
-  return a.frames().flatMap((frame, index) => {
-    const at = firstDifference(frame.json, others[index]?.json ?? "null");
-    return at === null || exempt.includes(frame.viewer) ? [] : [`${whose(a, frame.viewer)} \`${at}\``];
-  });
+  return changedScreens(a, b, firstDifference)
+    .filter(({ viewer }) => !exempt.includes(viewer))
+    .map(({ viewer, at }) => `${whose(a, viewer)} \`${at}\``);
 }
 
 function whose(table: Table, viewer: string): string {

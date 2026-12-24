@@ -4,7 +4,7 @@ import type { PlayerId } from "@opg/protocol";
 import { createRng } from "../rng";
 import type { Caller } from "../types";
 import type { WireAction } from "./contract";
-import { MAX_MOVES, spread, type Beat, type Moment, type Rehearsal, type RehearsedGame } from "./rehearsal";
+import { openTable, playOut, spread, type Beat, type Moment, type Rehearsal, type Setting } from "./rehearsal";
 import { Table, type Json, type Move, type SavedTable } from "./table";
 
 /** Real actions of each type that are sent again where they do not belong. */
@@ -156,37 +156,34 @@ function unknownIds({ before, move }: Beat & { move: Move }): string[] {
 }
 
 /** Plays a game with every action sent twice, and once more after the game is over. */
-function doubled({ beats }: RehearsedGame): string[] {
-  const [start] = beats;
-  if (start === undefined) return [];
-  const table = Table.load(start.before);
+function doubled(setting: Setting, seed: number): string[] {
+  const table = openTable(setting, seed);
   const problems: string[] = [];
-  let last: Attempt | null = null;
-  const repeat = (attempt: Attempt, name: string): void => {
+  const sent: Attempt[] = [];
+  const repeat = (attempt: Attempt): void => {
     const problem = send(table, attempt);
-    if (problem !== null) problems.push(`${name} ${problem}`);
+    if (problem !== null) problems.push(`${attempt.name} ${problem}`);
   };
-  for (let moves = 0; moves < MAX_MOVES && table.playing; moves += 1) {
-    const move = table.step();
-    if (move === null) break;
-    if (move === "wait") continue;
+  playOut(table, (move) => {
+    if (move === "wait") return;
     const { playerId, action } = move;
-    last = { caller: asPlayer(playerId), action, name: "" };
+    const attempt = { caller: asPlayer(playerId), action, name: `"${action.type}" sent twice` };
+    sent.push(attempt);
     // A presenter's next "next" is a move of its own: only what their bot would not send again is a repeat.
-    if (table.offer(playerId, createRng(1))?.type !== action.type) repeat(last, `"${action.type}" sent twice`);
-  }
-  if (last !== null) repeat(last, "an action sent after the game");
+    if (table.offer(playerId, createRng(1))?.type !== action.type) repeat(attempt);
+  });
+  for (const attempt of sent.slice(-1)) repeat({ ...attempt, name: "an action sent after the game" });
   return problems;
 }
 
 /** Malformed, late, repeated and misplaced actions change nothing and never throw. */
 export function checkBadInput(rehearsal: Rehearsal): string[] {
-  const { games, moments } = rehearsal;
+  const { setting, games, moments } = rehearsal;
   const samples = samplesOf(games);
   const broken = brokenActions(rehearsal, samples);
   const refused = moments.flatMap((moment) =>
     refusals(moment.at, [...wrongPhase(moment, samples), ...outsiders(moment, samples), ...malformed(moment, broken)]),
   );
   const unknown = samples.flatMap(({ beat }) => unknownIds(beat));
-  return [...new Set([...refused, ...unknown, ...games.flatMap(doubled)])];
+  return [...new Set([...refused, ...unknown, ...games.flatMap(({ seed }) => doubled(setting, seed))])];
 }

@@ -1,13 +1,14 @@
 // Watches the scores of a game while it is played, as the room reports them on its screens.
 import type { PlayerId } from "@opg/protocol";
-import { MAX_MOVES, playOut, type Moment, type Rehearsal } from "./rehearsal";
+import { found } from "./diff";
+import { MAX_MOVES, openTable, playOut, type Moment, type Rehearsal } from "./rehearsal";
 import { Table } from "./table";
 
 interface Standing {
   phase: string;
   totals: Record<PlayerId, number>;
   /** What each phone says its player earned on the reveal on stage. */
-  points: Map<PlayerId, number>;
+  points: Record<PlayerId, number>;
   /** Whether every phone shows the TV's totals. */
   agreed: boolean;
 }
@@ -15,16 +16,16 @@ interface Standing {
 function standingOf(table: Table): Standing | null {
   const stage = table.stage();
   if (stage === null) return null;
+  const views = table.roster.map((id) => ({ id, view: table.view(id) }));
+  const points = Object.fromEntries(views.map(({ id, view }) => [id, (view && table.safety.points(view)) ?? 0]));
   const totals = JSON.stringify(stage.totals);
-  const points = new Map<PlayerId, number>();
-  let agreed = true;
-  for (const id of table.roster) {
-    const view = table.view(id);
-    if (view === null) continue;
-    points.set(id, table.safety.points(view) ?? 0);
-    agreed &&= JSON.stringify(view.totals) === totals;
-  }
+  const agreed = views.every(({ view }) => view === null || JSON.stringify(view.totals) === totals);
   return { phase: stage.phase, totals: stage.totals, points, agreed };
+}
+
+/** What a record holds for a player; one who is not in it has nothing. */
+function amount(record: Record<PlayerId, number>, id: PlayerId): number {
+  return record[id] ?? 0;
 }
 
 /**
@@ -46,46 +47,57 @@ export class ScoreKeeper {
   /** Call after every move. */
   check(): void {
     const before = this.last;
-    if (before === null) return;
     const now = standingOf(this.table);
     this.last = now;
+    if (before === null) return;
     if (now === null) this.checkFinal(before);
-    else if (now.phase === before.phase) this.checkStill(before, now);
+    else this.checkMove(before, now);
+  }
+
+  private note(checks: Parameters<typeof found>[0]): void {
+    for (const problem of found(checks)) this.problems.add(problem);
+  }
+
+  private checkMove(before: Standing, now: Standing): void {
+    if (now.phase === before.phase) this.checkStill(before, now);
     else this.checkPaid(before, now);
-    if (now !== null && Object.keys(now.totals).length !== this.table.roster.length) {
-      this.problems.add(`the totals in "${now.phase}" do not list exactly the players still in the game`);
-    }
-    if (now?.agreed === false) this.problems.add(`a phone and the TV show different totals in "${now.phase}"`);
+    this.note([
+      [!this.lists(now.totals), `the totals in "${now.phase}" do not list exactly the players still in the game`],
+      [!now.agreed, `a phone and the TV show different totals in "${now.phase}"`],
+    ]);
+  }
+
+  /** Whether the scores are those of the players still in the game, and nobody else's. */
+  private lists(scores: Record<PlayerId, number>): boolean {
+    return Object.keys(scores).length === this.table.roster.length;
   }
 
   private checkStill(before: Standing, now: Standing): void {
-    for (const id of this.table.roster) {
-      if (now.totals[id] !== before.totals[id]) this.problems.add(`a total changed in the middle of "${now.phase}"`);
-      if (now.points.get(id) !== before.points.get(id)) this.problems.add(`the points shown changed in the middle of "${now.phase}"`);
-    }
+    const { roster } = this.table;
+    this.note([
+      [roster.some((id) => now.totals[id] !== before.totals[id]), `a total changed in the middle of "${now.phase}"`],
+      [roster.some((id) => now.points[id] !== before.points[id]), `the points shown changed in the middle of "${now.phase}"`],
+    ]);
   }
 
   private checkPaid(before: Standing, now: Standing): void {
     for (const id of this.table.roster) {
-      const gained = (now.totals[id] ?? 0) - (before.totals[id] ?? 0);
-      const shown = now.points.get(id) ?? 0;
-      if (gained !== shown) this.problems.add(`"${now.phase}" shows a player ${shown} points and adds ${gained}`);
-      if (gained !== 0) this.notePayment(now.phase);
+      const gained = amount(now.totals, id) - amount(before.totals, id);
+      const shown = amount(now.points, id);
+      this.paid ||= gained !== 0;
+      this.note([
+        [gained !== shown, `"${now.phase}" shows a player ${shown} points and adds ${gained}`],
+        [gained !== 0 && !this.table.revealing, `points land in "${now.phase}", which is no reveal`],
+      ]);
     }
-  }
-
-  private notePayment(phase: string): void {
-    this.paid = true;
-    if (!this.table.revealing) this.problems.add(`points land in "${phase}", which is no reveal`);
   }
 
   private checkFinal(before: Standing): void {
-    const result = this.table.result();
-    const wrong = this.table.roster.filter((id) => result?.scores[id] !== before.totals[id]);
-    if (wrong.length > 0) this.problems.add(`the final scores differ from the last totals shown in "${before.phase}"`);
-    if (Object.keys(result?.scores ?? {}).length !== this.table.roster.length) {
-      this.problems.add("the final scores do not list exactly the players still in the game");
-    }
+    const scores = this.table.result()?.scores ?? {};
+    this.note([
+      [this.table.roster.some((id) => scores[id] !== before.totals[id]), `the final scores differ from the last totals shown in "${before.phase}"`],
+      [!this.lists(scores), "the final scores do not list exactly the players still in the game"],
+    ]);
   }
 }
 
@@ -108,19 +120,19 @@ function kickDuring(moment: Moment): string[] {
 }
 
 /** Points land with the reveal that shows them, stay put after it, and add up to the final scores. */
-export function checkScores({ games, moments }: Rehearsal): string[] {
-  const problems = new Set<string>();
-  let paid = false;
-  for (const { beats } of games) {
-    const [start] = beats;
-    if (start === undefined) continue;
-    const table = Table.load(start.before);
+export function checkScores({ setting, games, moments }: Rehearsal): string[] {
+  const keepers = games.map(({ seed }) => {
+    const table = openTable(setting, seed);
     const keeper = new ScoreKeeper(table);
-    if (!playWatched(table, keeper)) problems.add(`the game did not finish in ${MAX_MOVES} moves`);
-    for (const problem of keeper.problems) problems.add(problem);
-    paid ||= keeper.paid;
-  }
-  if (!paid) problems.add("nobody scored in any game, so the scores were never tested");
-  for (const moment of moments) for (const problem of kickDuring(moment)) problems.add(problem);
-  return [...problems];
+    return { keeper, finished: playWatched(table, keeper) };
+  });
+  const problems = [
+    ...keepers.flatMap(({ keeper }) => [...keeper.problems]),
+    ...found([
+      [keepers.some(({ finished }) => !finished), `the game did not finish in ${MAX_MOVES} moves`],
+      [!keepers.some(({ keeper }) => keeper.paid), "nobody scored in any game, so the scores were never tested"],
+    ]),
+    ...moments.flatMap(kickDuring),
+  ];
+  return [...new Set(problems)];
 }

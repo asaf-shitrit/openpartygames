@@ -1,5 +1,6 @@
 // Says where two frames differ, so a failure names the field that gave a secret away.
-import type { Json } from "./table";
+import type { PlayerId } from "@opg/protocol";
+import type { Json, Table } from "./table";
 
 /** Deep enough to name a view's field ("game.view.voteCounts"), and no deeper: below it come ids. */
 const NAMED_DEPTH = 3;
@@ -29,4 +30,18 @@ export function changedField(a: string, b: string): string | null {
 /** The same, but two texts that only order their fields differently count as different too. */
 export function firstDifference(a: string, b: string): string | null {
   return a === b ? null : (changedField(a, b) ?? "the order of its fields");
+}
+
+/** Every screen that differs between two rooms with the same people in them, and its first field that does. */
+export function changedScreens(a: Table, b: Table, compare: typeof changedField): { viewer: PlayerId; at: string }[] {
+  const others = new Map(b.frames().map(({ viewer, json }) => [viewer, json]));
+  return a.frames().flatMap(({ viewer, json }) => {
+    const at = compare(json, others.get(viewer) ?? "null");
+    return at === null ? [] : [{ viewer, at }];
+  });
+}
+
+/** The problems whose check came out true. */
+export function found(checks: ReadonlyArray<[wrong: boolean, problem: string]>): string[] {
+  return checks.filter(([wrong]) => wrong).map(([, problem]) => problem);
 }

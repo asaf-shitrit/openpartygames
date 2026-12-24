@@ -1,6 +1,6 @@
 // A deploy can restart a room between any two messages. One room lives through a whole game; its
 // twin is saved and restored before every single move. Nobody at either table may tell them apart.
-import { changedField } from "./diff";
+import { changedField, changedScreens } from "./diff";
 import { MAX_MOVES, openTable, type Rehearsal, type Setting } from "./rehearsal";
 import { TV, type Table } from "./table";
 
@@ -13,11 +13,8 @@ const GONE_FOR = 3;
  * order of saved fields may differ: JSON drops an unset field, which then comes back at the end.
  */
 function difference(a: Table, b: Table): string | null {
-  const others = b.frames();
-  for (const [index, frame] of a.frames().entries()) {
-    const at = changedField(frame.json, others[index]?.json ?? "null");
-    if (at !== null) return `\`${at}\` on ${frame.viewer === TV ? "the TV" : "a phone"}`;
-  }
+  const [screen] = changedScreens(a, b, changedField);
+  if (screen !== undefined) return `\`${screen.at}\` on ${screen.viewer === TV ? "the TV" : "a phone"}`;
   const saved = changedField(a.save().data, b.save().data);
   return saved === null ? null : `\`${saved}\` in the saved room`;
 }
