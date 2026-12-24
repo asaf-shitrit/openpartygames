@@ -43,25 +43,41 @@ function progressLabel(t: Dictionary, view: SketchPlayerView, players: PlayerSum
 
 // ---------- the screen ----------
 
-function DrawBody(props: BodyProps) {
-  const { view, players, noTv } = props;
+/** A round's own controls, under who has handed in when there is no TV to show it. */
+function RoundBody({ view, players, noTv, children }: BodyProps & { children: ReactNode }) {
   return (
     <>
       {noTv ? <ProgressStrip ids={view.playerIds} doneIds={view.doneIds} players={players} /> : null}
+      {children}
+    </>
+  );
+}
+
+function DrawBody(props: BodyProps) {
+  return (
+    <RoundBody {...props}>
       <PhoneDraw
-        view={view}
+        view={props.view}
         roomCode={props.room.code}
         startedAt={props.timerStartedAt}
         clock={props.clock}
         send={props.send}
       />
-    </>
+    </RoundBody>
   );
 }
 
 const BODIES = {
-  write: (props) => <WriteStage {...props} />,
-  describe: (props) => <DescribeStage {...props} />,
+  write: (props) => (
+    <RoundBody {...props}>
+      <WriteStage {...props} />
+    </RoundBody>
+  ),
+  describe: (props) => (
+    <RoundBody {...props}>
+      <DescribeStage {...props} />
+    </RoundBody>
+  ),
   draw: DrawBody,
   replay: (props) => <ReplayStage {...props} />,
   vote: (props) => <VoteStage {...props} />,
