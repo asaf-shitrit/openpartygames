@@ -19,6 +19,8 @@ Open-source party games. Two ways to play: a host screen (TV/laptop) plus phones
 
 ## Verifying your work
 
+The `verify` skill (`.claude/skills/verify/`) picks the suites from your diff and compares changed screens with their designs. The rules behind it:
+
 Run `pnpm check` before reporting done. Healthy output: packs validate with no errors, Oxlint reports 0 problems, every `typecheck` exits 0, all Vitest tests pass (never skip or delete a failing test), `crap-typescript` reports no failed methods, and Vite prints `built in`. For UI work also run `pnpm dev` and look at the screen next to its design file; `node scripts/build-design-previews.mjs --one <artboard>` gives you the design as a PNG at the same size as the screen.
 
 `pnpm check` does not run `e2e/api`, `e2e/browser` or `e2e/layout`, so it cannot catch a change that only breaks in a real browser. A change to a screen, a flow, or anything under `apps/web/src/screens` or `games/*/src/ui` needs the browser suites that cover it before calling it done. They fail on different things:
