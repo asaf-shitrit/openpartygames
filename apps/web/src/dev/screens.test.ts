@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { REGISTERED_GAME_IDS } from "../games";
-import { APP_SCREEN_IDS } from "./app-screens";
+import { REGISTERED_GAMES } from "../screens/fixtures/games";
+import { ALL_GAMES, APP_SCREEN_IDS } from "./app-screens";
 import { LIVE_SCREENS } from "./live-screens";
 import {
   SCREENS,
@@ -79,6 +80,15 @@ describe("SCREENS", () => {
     const used = new Set(appScreens.map((screen) => screen.appId));
     const orphaned = APP_SCREEN_IDS.filter((appId) => !used.has(appId));
     expect(orphaned).toEqual([]);
+  });
+});
+
+describe("the app screens' games", () => {
+  it.each(REGISTERED_GAMES.map(({ definition }) => definition))("show $id the way its rules have it", (game) => {
+    expect(ALL_GAMES.find((each) => each.id === game.id)).toMatchObject({
+      noTv: game.noTv === true,
+      hasQuick: game.quickMinutes !== undefined,
+    });
   });
 });
 
