@@ -20,3 +20,12 @@ export function withoutKey<T>(record: Record<string, T>, key: string) {
   delete next[key];
   return next;
 }
+
+/** The votes left when a player goes: without their own, and without any vote for them. */
+export function survivingVotes(votes: Record<PlayerId, PlayerId>, playerId: PlayerId) {
+  const kept: Record<PlayerId, PlayerId> = {};
+  for (const [voter, target] of Object.entries(votes)) {
+    if (voter !== playerId && target !== playerId) kept[voter] = target;
+  }
+  return kept;
+}

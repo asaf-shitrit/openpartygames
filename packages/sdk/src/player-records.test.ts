@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addPoints, withoutKey } from "./player-records";
+import { addPoints, survivingVotes, withoutKey } from "./player-records";
 
 describe("addPoints", () => {
   it("adds what each player gained, and leaves the scores it was given alone", () => {
@@ -26,5 +26,15 @@ describe("withoutKey", () => {
 
   it("changes nothing when the key is not there", () => {
     expect(withoutKey({ p1: 1 }, "p2")).toEqual({ p1: 1 });
+  });
+});
+
+describe("survivingVotes", () => {
+  it("drops the player's own vote and every vote for them", () => {
+    expect(survivingVotes({ p1: "p2", p2: "p3", p3: "p1", p4: "p3" }, "p1")).toEqual({ p2: "p3", p4: "p3" });
+  });
+
+  it("keeps a vote a player cast for themselves", () => {
+    expect(survivingVotes({ p1: "p1", p2: "p1" }, "p2")).toEqual({ p1: "p1" });
   });
 });

@@ -1,6 +1,6 @@
 // Most Likely To: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 import { z, type ZodType } from "zod";
-import { everyoneDone, graceDeadline, inputMs, isQuick, revealMs, withoutKey } from "@opg/sdk";
+import { everyoneDone, graceDeadline, inputMs, isQuick, revealMs, survivingVotes, withoutKey } from "@opg/sdk";
 import type { GameContext, GameDefinition, PhaseWait, Rng, SuperlativeContent } from "@opg/sdk";
 import type { PlayerId, RoomOptions } from "@opg/protocol";
 import { addPoints, currentMultiplier, matchedVoters, revealOutcome, roundPoints, tallyVotes } from "./rules";
@@ -194,18 +194,6 @@ export function onDeadline(state: MltState, ctx: Ctx): MltState {
   return DEADLINE_HANDLERS[state.phase](state, ctx);
 }
 
-/** Votes that survive a removal: the kicked player's own vote and votes for them. */
-function survivingVotes(state: MltState, playerId: PlayerId) {
-  const votes: Record<PlayerId, PlayerId> = {};
-  for (const voter of Object.keys(state.votes)) {
-    const target = state.votes[voter];
-    if (target === undefined) continue;
-    if (voter === playerId || target === playerId) continue;
-    votes[voter] = target;
-  }
-  return votes;
-}
-
 export function onPlayerRemoved(
   state: MltState,
   playerId: PlayerId,
@@ -223,7 +211,7 @@ export function onPlayerRemoved(
 
   if (state.phase !== "vote") return base;
 
-  const votes = survivingVotes(state, playerId);
+  const votes = survivingVotes(state.votes, playerId);
   return settleVote({ ...base, votes }, ctx);
 }
 

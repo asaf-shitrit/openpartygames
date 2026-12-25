@@ -9,6 +9,7 @@ import {
   isQuick,
   pullInDeadline,
   restoreDeadline,
+  survivingVotes,
   withoutKey,
 } from "@opg/sdk";
 import type {
@@ -547,18 +548,6 @@ export function onDeadline(state: ImposterState, ctx: Ctx): ImposterState {
   return DEADLINE_HANDLERS[state.phase](state, ctx);
 }
 
-/** Votes that survive a removal: the kicked player's own vote and votes for them. */
-function survivingVotes(state: ImposterState, playerId: PlayerId) {
-  const votes: Record<PlayerId, PlayerId> = {};
-  for (const voter of Object.keys(state.votes)) {
-    const target = state.votes[voter];
-    if (target === undefined) continue;
-    if (voter === playerId || target === playerId) continue;
-    votes[voter] = target;
-  }
-  return votes;
-}
-
 /**
  * Keep reveal/result tallies consistent with the surviving votes. `caught` stays
  * frozen at the reveal so a kick cannot retroactively change the outcome.
@@ -632,7 +621,7 @@ export function onPlayerRemoved(
 ): ImposterState {
   if (!state.playerIds.includes(playerId)) return state;
 
-  const votes = survivingVotes(state, playerId);
+  const votes = survivingVotes(state.votes, playerId);
 
   const base: ImposterState = {
     ...state,
