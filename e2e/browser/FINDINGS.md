@@ -54,7 +54,7 @@ Findings, open unless marked fixed:
 
 1. **Fixed: a phone that stopped responding without closing its socket held the room up.** The
    Worker answers the client's 25s `ping` without waking the room, and nothing checked when a
-   socket last sent one, so a frozen tab (Playwright: CDP `Page.setWebLifecycleState` frozen) or
+   socket last sent one, so a frozen tab or
    a phone whose network dropped (`context.setOffline(true)`) still counted as connected. Every
    phase waited out its full timer, and an Imposter clue turn its whole 120s.
    Now a player nobody has heard from for 70s counts as gone while a game is running
@@ -63,7 +63,9 @@ Findings, open unless marked fixed:
    back. Phases shorter than about a minute can still run to their own end the first time.
    If every player is silent nobody is dropped, and nothing is checked in the lobby.
    Covered by `apps/worker/src/room-hub.silence.test.ts` and, on the real runtime,
-   `e2e/api/silence.test.ts`. Not yet tried on real phones: a locked iPhone, a locked Android
+   `e2e/api/silence.test.ts`. To freeze a page in Playwright use CDP `Debugger.pause`: in headless
+   Chromium `Page.setWebLifecycleState` leaves a visible page's timers running, so it goes on
+   pinging and is rightly kept. Not yet tried on real phones: a locked iPhone, a locked Android
    phone, and a phone walking out of Wi-Fi range.
 2. **The VIP closing their tab in the lobby leaves nobody able to start a game for 60s.** The
    crown waits out `VIP_GRACE_MS` in the lobby just as it does mid-game, and the TV keeps naming
