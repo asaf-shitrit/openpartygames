@@ -44,6 +44,13 @@ describe("restoreDeadline", () => {
     expect(restoreDeadline(pulled, 9_000)).toBe(pulled);
   });
 
+  it("restores nothing once the grace has run out", () => {
+    const pulled = pullInDeadline({ deadline: 100_000 }, 1_000);
+    const over = 1_000 + LEFT_PLAYER_GRACE_MS;
+    expect(restoreDeadline(pulled, over)).toBe(pulled);
+    expect(restoreDeadline(pulled, over - 1).deadline).toBe(100_000);
+  });
+
   it("ignores a stale mark once the deadline moved on", () => {
     const pulled = pullInDeadline({ deadline: 100_000 }, 1_000);
     const next = { ...pulled, deadline: 200_000 };

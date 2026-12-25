@@ -1,4 +1,5 @@
-// How many socket frames one connection may spend, and how fast it earns more.
+// How many socket frames one player may spend, and how fast they earn more. The room keeps one
+// budget per seat, so more sockets do not buy more frames; one that has not joined has its own.
 //
 // Every frame that changes the room costs a Durable Object storage write plus a view broadcast
 // to every socket in the room, so one client can multiply its own send rate by the size of the
@@ -8,7 +9,7 @@
 // The budget is a plain token bucket, kept pure so it can be reasoned about and tested without
 // a clock. The adapter owns the real time.
 
-/** Frames a freshly connected socket may send back to back. */
+/** Frames a new budget allows back to back. */
 export const BURST = 60;
 /** Frames earned per second once the burst is spent. */
 export const REFILL_PER_SECOND = 15;

@@ -336,6 +336,15 @@ describe("PhoneVipControls", () => {
     expect(screen.getByText("Need at least 4 players")).toBeTruthy();
   });
 
+  it("disables start with the reason when more players are here than the game seats", () => {
+    setup({
+      games: [makeGame({ minPlayers: 1, maxPlayers: 2 })],
+      selectedGameId: "imposter",
+    });
+    expect(screen.getByText(en.common.errorTooManyPlayers)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /start imposter/i })).toHaveProperty("disabled", true);
+  });
+
   it("counts only players here for this game", () => {
     setup({
       players: [PRIYA, SAM, makePlayer({ id: "p4", waitingForNextGame: true })],

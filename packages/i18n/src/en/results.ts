@@ -3,6 +3,9 @@ export const results = {
   points: "{score} points",
   gameEndedEarly: "{vip} ended the game early",
   youEndedGameEarly: "You ended the game early",
+  // A site update removed the game while this room was playing it.
+  gameRemoved: "That game is gone",
+  gameRemovedDetail: "It was taken down mid-game. Everyone keeps their crowns.",
   waitingForFinalScores: "Waiting for final scores",
   finalScores: "Final scores",
   newBadge: "new!",
