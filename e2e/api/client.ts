@@ -99,7 +99,7 @@ export class SocketClient {
   playerId: string | null = null;
   token: string | null = null;
   kicked = false;
-  private closed = false;
+  closed = false;
   private readonly waiters: Waiter[] = [];
 
   constructor(

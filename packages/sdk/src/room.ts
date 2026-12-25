@@ -71,10 +71,18 @@ const SHORT_OF_PLAYERS: StartNotice = {
   message: "You need more players to start.",
 };
 
-/** Why a start that cannot begin is abandoned: too few players left, or something else. */
-function startNoticeFor(def: AnyGame, playerIds: PlayerId[]): StartNotice {
-  return playerIds.length < def.minPlayers ? SHORT_OF_PLAYERS : START_FAILED;
-}
+const TOO_MANY_PLAYERS: StartNotice = {
+  code: "too-many-players",
+  message: "Too many players for this game.",
+};
+/** The VIP can fix this one too: another pack, or a smaller table. */
+const SHORT_OF_PROMPTS: StartNotice = {
+  code: "not-enough-prompts",
+  message: "There aren't enough prompts for this many players. Try turning on another pack.",
+};
+
+/** What a start with no number answers to. Numbered ones begin at 1. */
+const UNNUMBERED_START = 0;
 
 /**
  * How long a start may sit in "starting" before the room gives up on it. The phase exists
@@ -116,6 +124,11 @@ interface PendingStart {
    * that was already stranded, so `startDeadline` treats a missing value as overdue.
    */
   startedAt?: number;
+  /**
+   * Which start this is, so a load that comes back for an older one is told apart. Optional
+   * because snapshots written before this field existed lack it: those are UNNUMBERED_START.
+   */
+  startId?: number;
 }
 
 /**
@@ -130,6 +143,7 @@ interface StoredResult {
   completed?: boolean;
   finishedAt?: number;
   awards?: Award[];
+  gameRemoved?: true;
 }
 
 /** Fields older snapshots never wrote, defaulted once so the view type always holds. */
@@ -153,6 +167,7 @@ export function resultSummary(stored: StoredResult): GameResultSummary {
     completed: stored.completed ?? base.winnerIds.length > 0,
     finishedAt: stored.finishedAt ?? 0,
     awards: stored.awards ?? [],
+    ...(stored.gameRemoved && { gameRemoved: stored.gameRemoved }),
   };
 }
 
@@ -191,6 +206,11 @@ interface InternalState {
   lastResult: StoredResult | null;
   game: GameRuntime | null;
   pending: PendingStart | null;
+  /**
+   * The number the latest start got. Snapshots saved before this field existed lack it;
+   * blankState() defaults it to UNNUMBERED_START on restore, so the next start is still new.
+   */
+  startSeq: number;
   hostConnected: boolean;
   emptySince: number | null;
   /** False in a no-TV room. Snapshots saved before this field existed lack it; blankState() defaults it to true on restore. */
@@ -280,6 +300,7 @@ class RoomImpl implements RoomCore {
   private lastResult: StoredResult | null;
   private game: GameRuntime | null;
   private pending: PendingStart | null;
+  private startSeq: number;
   private hostConnected: boolean;
   private emptySince: number | null;
   private sharedScreen: boolean;
@@ -323,6 +344,7 @@ class RoomImpl implements RoomCore {
     this.pending = state.pending
       ? { ...state.pending, playerIds: [...state.pending.playerIds] }
       : null;
+    this.startSeq = state.startSeq;
     this.hostConnected = state.hostConnected;
     this.emptySince = state.emptySince;
     this.sharedScreen = state.sharedScreen;
@@ -573,19 +595,21 @@ class RoomImpl implements RoomCore {
     }
   }
 
-  beginGame(content: GameContent, now: number): HandleResult {
+  beginGame(content: GameContent, now: number, startId: number): HandleResult {
     const out = newOut();
-    if (this.phase !== "starting" || !this.pending) return result(out);
-    const def = this.gameDef(this.pending.gameId);
-    const playerIds = this.pending.playerIds.filter(
+    const pending = this.startingPending();
+    if (!pending || pendingStartId(pending) !== startId) return result(out);
+    const def = this.gameDef(pending.gameId);
+    const playerIds = pending.playerIds.filter(
       (id) => this.getPlayer(id) !== undefined,
     );
     if (!def) {
       this.abortStartNow(out, START_FAILED);
       return result(out);
     }
-    if (!this.canBegin(def, content, playerIds)) {
-      this.abortStartNow(out, startNoticeFor(def, playerIds));
+    const problem = this.beginProblem(def, content, playerIds);
+    if (problem) {
+      this.abortStartNow(out, problem);
       return result(out);
     }
     const { state, content: dealt } = this.deal(def, content, playerIds, now);
@@ -610,7 +634,7 @@ class RoomImpl implements RoomCore {
   /** Sets a game up on content the room has not played yet, and remembers what it dealt. */
   private deal(def: AnyGame, loaded: GameContent, playerIds: PlayerId[], now: number) {
     const used = this.usedItemIds[loaded.kind] ?? [];
-    const needed = def.itemsNeeded?.(playerIds.length, this.options) ?? 1;
+    const needed = this.itemsNeeded(def, playerIds.length);
     const { content, recycled } = dealPool(loaded, used, needed, this.rng);
     const state = def.setup(this.makeCtx({ playerIds, content }, now));
     const dealtIds = def.usedContentIds?.(state) ?? [];
@@ -621,24 +645,34 @@ class RoomImpl implements RoomCore {
     return { state, content };
   }
 
-  /**
-   * Whether the loaded content and the players still seated can run this game. A kick while
-   * the content loaded can leave the roster under the game's minimum.
-   */
-  private canBegin(def: AnyGame, content: GameContent, playerIds: PlayerId[]): boolean {
-    if (content.kind !== def.contentKind) return false;
-    return content.items.length > 0 && playerIds.length >= def.minPlayers;
+  private itemsNeeded(def: AnyGame, playerCount: number): number {
+    return def.itemsNeeded?.(playerCount, this.options) ?? 1;
   }
 
-  abortStart(now: number): HandleResult {
+  /**
+   * Why the loaded content and the players still seated cannot run this game, or null when they
+   * can. A kick while the content loaded can leave the roster under the game's minimum, and a
+   * deploy in that window can bring a build whose game seats fewer.
+   */
+  private beginProblem(def: AnyGame, content: GameContent, playerIds: PlayerId[]): StartNotice | null {
+    if (playerIds.length < def.minPlayers) return SHORT_OF_PLAYERS;
+    if (playerIds.length > def.maxPlayers) return TOO_MANY_PLAYERS;
+    if (content.kind !== def.contentKind || content.items.length === 0) return START_FAILED;
+    const fewest = def.requiresAllItems === true ? this.itemsNeeded(def, playerIds.length) : 1;
+    return content.items.length < fewest ? SHORT_OF_PROMPTS : null;
+  }
+
+  abortStart(now: number, startId: number): HandleResult {
     const out = newOut();
-    this.abortStartNow(out);
+    const pending = this.startingPending();
+    if (pending && pendingStartId(pending) === startId) this.abortStartNow(out);
     this.syncEmpty(now, out);
     return result(out);
   }
 
   resumeStart(now: number): HandleResult {
     const out = newOut();
+    this.leaveRemovedGame(now, out);
     const pending = this.startingPending();
     if (!pending) return result(out);
     const def = this.gameDef(pending.gameId);
@@ -649,7 +683,12 @@ class RoomImpl implements RoomCore {
       this.abortStartNow(out);
       return result(out);
     }
-    out.effects.push({ type: "load-content", kind: def.contentKind, packIds });
+    out.effects.push({
+      type: "load-content",
+      kind: def.contentKind,
+      packIds,
+      startId: pendingStartId(pending),
+    });
     return result(out);
   }
 
@@ -754,15 +793,28 @@ class RoomImpl implements RoomCore {
     const out = newOut();
     const p = this.getPlayer(playerId);
     if (!p) return result(out);
-    if (p.connected !== connected) {
-      p.connected = connected;
-      p.disconnectedAt = connected ? null : now;
-      out.changed = true;
-      this.ensureVip(now, out);
-      this.notifyPlayersChanged(now, out);
-    }
+    this.markConnected(p, connected, now, out);
     this.syncEmpty(now, out);
     return result(out);
+  }
+
+  /**
+   * The one place a seat goes on or offline, so the running game hears of every drop and every
+   * return. A seat already in that state changes nothing: a second tab or a replaced socket is
+   * not a return, and must not move a timer.
+   */
+  private markConnected(
+    seat: PlayerRecord,
+    connected: boolean,
+    now: number,
+    out: Out,
+  ): void {
+    if (seat.connected === connected) return;
+    seat.connected = connected;
+    seat.disconnectedAt = connected ? null : now;
+    out.changed = true;
+    this.ensureVip(now, out);
+    this.notifyPlayersChanged(now, out);
   }
 
   /** Gives the running game a chance to react to a connection flip, e.g. skip an absent speaker. */
@@ -855,6 +907,7 @@ class RoomImpl implements RoomCore {
       lastResult: this.lastResult,
       game: this.game,
       pending: this.pending,
+      startSeq: this.startSeq,
       hostConnected: this.hostConnected,
       emptySince: this.emptySince,
       sharedScreen: this.sharedScreen,
@@ -870,6 +923,10 @@ class RoomImpl implements RoomCore {
     if (!this.reclaimable(now)) return false;
     const since = this.emptySince ?? now;
     return now - since >= idleMs;
+  }
+
+  idleAt(idleMs: number): number | null {
+    return this.emptySince === null ? null : this.emptySince + idleMs;
   }
 
   /**
@@ -934,12 +991,7 @@ class RoomImpl implements RoomCore {
   private tryRejoin(token: string, now: number, out: Out): boolean {
     const existing = this.players.find((p) => p.token === token);
     if (!existing) return false;
-    if (!existing.connected) {
-      existing.connected = true;
-      existing.disconnectedAt = null;
-      out.changed = true;
-      this.ensureVip(now, out);
-    }
+    this.markConnected(existing, true, now, out);
     out.reply.push({
       t: "welcome",
       role: "player",
@@ -1001,16 +1053,13 @@ class RoomImpl implements RoomCore {
       return;
     }
     seat.token = this.newToken();
-    seat.connected = true;
-    seat.disconnectedAt = null;
+    this.markConnected(seat, true, now, out);
     out.reply.push({
       t: "welcome",
       role: "player",
       playerId: seat.id,
       token: seat.token,
     });
-    out.changed = true;
-    this.ensureVip(now, out);
     this.syncEmpty(now, out);
   }
 
@@ -1265,6 +1314,26 @@ class RoomImpl implements RoomCore {
     this.fail(out, "invalid-action", "Turn on a pack to start.");
   }
 
+  /** False when the picked game does not seat the players here. */
+  private requireRoster(def: AnyGame, now: number, out: Out): boolean {
+    const ready = this.players.filter((p) => p.connected && !p.waitingForNextGame);
+    if (ready.length < def.minPlayers) {
+      this.failRoster(def, out);
+      return false;
+    }
+    // The maximum counts everyone who would be dealt in, so a phone that only just dropped too.
+    if (this.nextGamePlayers(now).length > def.maxPlayers) {
+      this.fail(out, TOO_MANY_PLAYERS.code, TOO_MANY_PLAYERS.message);
+      return false;
+    }
+    return true;
+  }
+
+  /** Who a game starting now would hold: everyone but those waiting and those long gone. */
+  private nextGamePlayers(now: number): PlayerRecord[] {
+    return this.players.filter((p) => !p.waitingForNextGame && !this.isStale(p, now));
+  }
+
   /**
    * Too few players to start. Separates "this room is short of people" from "the people
    * are here but their phones are not", because only the first one is fixed by inviting
@@ -1296,13 +1365,7 @@ class RoomImpl implements RoomCore {
       return;
     }
     if (!this.requireStartableMode(def, out)) return;
-    const ready = this.players.filter(
-      (p) => p.connected && !p.waitingForNextGame,
-    );
-    if (ready.length < def.minPlayers) {
-      this.failRoster(def, out);
-      return;
-    }
+    if (!this.requireRoster(def, now, out)) return;
     const packIds = this.enabledPackIds(def.contentKind);
     if (packIds.length === 0) {
       this.failToStart(def, out);
@@ -1310,18 +1373,19 @@ class RoomImpl implements RoomCore {
     }
     // Game players are every non-waiting player at this moment, including one who is
     // briefly disconnected (their seat and reconnect token survive). The connected
-    // count above is what gates whether the game may start. Someone gone for longer
+    // count in requireRoster is what gates whether the game may start. Someone gone for longer
     // than STALE_SEAT_MS sits this game out rather than leaving a ghost seat in it.
     this.benchStaleSeats(now);
     this.phase = "starting";
+    this.startSeq += 1;
+    const startId = this.startSeq;
     this.pending = {
       gameId: def.id,
-      playerIds: this.players
-        .filter((p) => !p.waitingForNextGame)
-        .map((p) => p.id),
+      playerIds: this.nextGamePlayers(now).map((p) => p.id),
       startedAt: now,
+      startId,
     };
-    out.effects.push({ type: "load-content", kind: def.contentKind, packIds });
+    out.effects.push({ type: "load-content", kind: def.contentKind, packIds, startId });
     out.changed = true;
   }
 
@@ -1457,9 +1521,6 @@ class RoomImpl implements RoomCore {
       finishedAt: now,
       awards,
     };
-    this.phase = "lobby";
-    this.lobbyScreen = "results";
-    for (const p of this.players) p.waitingForNextGame = false;
     out.effects.push({
       type: "game-finished",
       gameId: game.gameId,
@@ -1467,9 +1528,38 @@ class RoomImpl implements RoomCore {
       durationMs: now - game.startedAt,
       completed,
     });
+    this.showResults(out);
+  }
+
+  /** Back to the lobby, on the results of the game that just stopped. */
+  private showResults(out: Out): void {
+    this.phase = "lobby";
+    this.lobbyScreen = "results";
+    for (const p of this.players) p.waitingForNextGame = false;
     this.game = null;
     this.pending = null;
     out.changed = true;
+  }
+
+  /**
+   * Leaves a running game this build does not have, because a deploy removed or renamed it.
+   * Nothing is left that could draw it, time it or end it, so the room would sit in it forever.
+   * The result says what happened rather than a one-off notice, since a deploy drops every
+   * socket and nobody is there to hear one. No "game-finished": when it really stopped is unknown.
+   */
+  private leaveRemovedGame(now: number, out: Out): void {
+    const game = this.game;
+    if (this.phase !== "in-game" || !game || this.gameDef(game.gameId)) return;
+    this.lastResult = {
+      gameId: game.gameId,
+      completed: false,
+      finishedAt: now,
+      gameRemoved: true,
+    };
+    if (!this.selectedGame()) {
+      this.selectedGameId = defaultGameId(this.games, this.sharedScreen);
+    }
+    this.showResults(out);
   }
 
   private collectScores(game: GameRuntime, def: AnyGame | undefined) {
@@ -1552,7 +1642,7 @@ class RoomImpl implements RoomCore {
 
   /** A game's length as the room would play it now: at the chosen length, with whoever is here. */
   private lengthOf(def: AnyGame, now: number): Pick<GameSummary, "minutes" | "hasQuick"> {
-    const count = this.players.filter((p) => !p.waitingForNextGame && !this.isStale(p, now)).length;
+    const count = this.nextGamePlayers(now).length;
     const quick = def.quickMinutes?.(count) ?? null;
     return {
       minutes: isQuick(this.options) && quick !== null ? quick : def.minutes,
@@ -1638,6 +1728,11 @@ class RoomImpl implements RoomCore {
   }
 }
 
+/** The number a pending start answers to. */
+function pendingStartId(pending: PendingStart): number {
+  return pending.startId ?? UNNUMBERED_START;
+}
+
 /** Whether the phase that began at `startedAt` is over. False when the sender did not name one. */
 function hasEnded(startedAt: number | undefined, game: GameRuntime): boolean {
   return startedAt !== undefined && startedAt !== game.timerStartedAt;
@@ -1672,6 +1767,7 @@ export function createRoom(options: CreateRoomOptions): RoomCore {
     lastResult: null,
     game: null,
     pending: null,
+    startSeq: UNNUMBERED_START,
     hostConnected: false,
     emptySince: options.now,
     sharedScreen: options.sharedScreen ?? true,
@@ -1699,6 +1795,7 @@ function blankState(): InternalState {
     lastResult: null,
     game: null,
     pending: null,
+    startSeq: UNNUMBERED_START,
     hostConnected: false,
     emptySince: null,
     sharedScreen: true,

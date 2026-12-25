@@ -82,6 +82,32 @@
       }
     },
     {
+      "file": "TVLandingTen.dc.html",
+      "title": "TV \u00b7 Landing, ten games",
+      "page": "setup",
+      "x": 0,
+      "y": 1280,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "app",
+        "label": "TV: landing, 10 games"
+      }
+    },
+    {
+      "file": "TVGamePickerTen.dc.html",
+      "title": "TV \u00b7 Game picker, ten games",
+      "page": "setup",
+      "x": 4590,
+      "y": 1280,
+      "w": 1920,
+      "h": 1080,
+      "screen": {
+        "game": "app",
+        "label": "TV: game picker, 10 games"
+      }
+    },
+    {
       "file": "PhoneJoin.dc.html",
       "title": "Phone \u00b7 Join",
       "page": "setup",

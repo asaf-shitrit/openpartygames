@@ -9,6 +9,8 @@ export const common: Dictionary["common"] = {
   errorNameTaken: "השם הזה תפוס. נסו שם אחר.",
   errorNameInvalid: "שם חייב להכיל \u20661–{max}\u2069 תווים.",
   errorNotEnoughPlayers: "עדיין אין מספיק שחקנים.",
+  errorTooManyPlayers: "יותר מדי שחקנים למשחק הזה.",
+  errorNotEnoughPrompts: "אין מספיק משימות למספר השחקנים הזה. אפשר להפעיל עוד חפיסה.",
   errorInvalidAction: "זה לא עבד. בדקו את המשחק והחפיסות.",
   errorGeneric: "משהו השתבש. נסו שוב.",
   errorNoLanguagePacks: "המשחק הזה בשפה אחרת. בחרו משחק בשפה של החדר, או פתחו חדר בשפה שלו.",

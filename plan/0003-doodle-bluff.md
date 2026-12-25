@@ -471,11 +471,11 @@ The gallery is an in-game `gallery` phase before `isOver`, not part of the platf
 
 **What dies, and when:**
 
-- Drawings live **only** in the Durable Object snapshot at key `"room"` (`apps/worker/src/room-hub.ts:24`, written at `apps/worker/src/room.ts:146`).
+- Drawings live **only** in the Durable Object snapshot at key `"room"` (`apps/worker/src/room-hub.ts:30`, written at `apps/worker/src/room.ts:153`).
 - Nothing is written to D1. `match_stats` records game id, player count, duration and completion only (`plan/0001-platform-mvp.md:197`), and this plan adds no column.
-- There is no upload, no share link and no server-side copy. A player can save a drawing as a picture on their own phone ("Keepsakes" below); where it goes after that is up to them. `intent/0001-platform-mvp.md:141` is explicit that player content is visible only inside the room and is never persisted; a drawing is player content.
-- When the room goes idle — no connections and no running game for `IDLE_MS = 2 hours` (`apps/worker/src/room-hub.ts:26`) — the hub closes every socket and calls `storage.deleteAll()` (`apps/worker/src/room-hub.ts:216`–`:226`). The drawings go with it.
-- Between games in the same room, the game state is replaced at the next `setup`, so last game's drawings do not survive into the next one.
+- There is no upload, no share link and no server-side copy beyond that snapshot. A player can save a drawing as a picture on their own phone ("Keepsakes" below); where it goes after that is up to them. `intent/0001-platform-mvp.md:141`, as corrected on 2026-12-24, says player content is visible only inside the room, is saved while a game runs and is deleted when the game ends. A drawing is player content. Cloudflare's recovery history may hold it for up to 30 more days.
+- When the room goes idle — no connections and no running game for `IDLE_MS = 2 hours` (`apps/worker/src/room-hub.ts:34`) — the hub closes every socket and calls `storage.deleteAll()` (`apps/worker/src/room-hub.ts:372`–`:385`). The drawings go with it.
+- When a game ends, `finishGame` clears the game state, so its drawings leave the snapshot at that save and never reach the next game in the same room.
 
 ## Keepsakes
 
