@@ -15,8 +15,10 @@ import {
   storedRoom,
   welcomedPlayerId,
   welcomedToken,
+  type HeldLoad,
   type HubHarness,
 } from "./fixtures/hub";
+import { UNNUMBERED_START, UNNUMBERED_START_AT } from "./fixtures/unnumbered-start";
 import { EVENT_COST_MS } from "./awake-meter";
 import { BURST, REFILL_PER_SECOND } from "./message-budget";
 import { IDLE_MS, RECONNECT_GRACE_MS, type OpenedSocket } from "./room-hub";
@@ -65,6 +67,34 @@ function startFailures(socket: FakeSocket): ServerMessage[] {
   return socket.sent.filter(
     (m) => m.t === "error" && m.code === "start-failed",
   );
+}
+
+/** The nth content load of this room, once it has begun. */
+function heldLoad(lobby: Lobby, index: number): Promise<HeldLoad> {
+  return vi.waitFor(() => {
+    const load = lobby.content.held[index];
+    if (!load) throw new Error(`load ${index} has not begun`);
+    return load;
+  });
+}
+
+/** Every word the running Imposter game was dealt. */
+function wordsDealt(lobby: Lobby): Set<string> {
+  const words = storedRoom(lobby.storage.stored)?.game?.state.words ?? [];
+  return new Set(words.flatMap((word) => [word.crew, word.decoy]));
+}
+
+/** The room as a deploy finds it when the build before starts were numbered saved it. */
+function restoreUnnumberedStart(): HubHarness {
+  const harness = makeHub(UNNUMBERED_START);
+  expect(harness.clock.now()).toBe(UNNUMBERED_START_AT);
+  return harness;
+}
+
+async function rejoin(harness: HubHarness, token: string): Promise<FakeSocket> {
+  const socket = accept(harness);
+  await send(harness.hub, socket, { t: "join", name: "", token });
+  return socket;
 }
 
 describe("RoomHub.init", () => {
@@ -608,6 +638,104 @@ describe("RoomHub interrupted start", () => {
     expect(startFailures(lobby.ada)).toHaveLength(1);
     expect(startFailures(lobby.bo)).toHaveLength(0);
     expect(startFailures(lobby.host)).toHaveLength(0);
+    error.mockRestore();
+  });
+});
+
+/**
+ * A load can outlive the start that asked for it: the room gives up after START_TIMEOUT_MS and
+ * the VIP starts again while the first read is still out. Whatever that read brings back
+ * belongs to a start that is over.
+ */
+describe("RoomHub overlapping starts", () => {
+  const OLD_WORDS = [{ crew: "old-crew", decoy: "old-decoy" }];
+  const NEW_WORDS = [{ crew: "new-crew", decoy: "new-decoy" }];
+
+  /** Two starts in flight: the first timed out, the second is still waiting for its content. */
+  async function twoStarts() {
+    const lobby = await makeLobby();
+    lobby.content.holding = true;
+    const first = send(lobby.hub, lobby.ada, { t: "start-game" });
+    const oldLoad = await heldLoad(lobby, 0);
+    lobby.clock.advance(START_TIMEOUT_MS);
+    await lobby.hub.alarm();
+    expect(storedRoom(lobby.storage.stored)?.phase).toBe("lobby");
+
+    const second = send(lobby.hub, lobby.ada, { t: "start-game" });
+    const newLoad = await heldLoad(lobby, 1);
+    lobby.ada.clearSent();
+    return { lobby, first, oldLoad, second, newLoad };
+  }
+
+  it("does not start the second game on the first one's content", async () => {
+    const { lobby, first, oldLoad, second, newLoad } = await twoStarts();
+
+    oldLoad.arrive(OLD_WORDS);
+    await first;
+    expect(storedRoom(lobby.storage.stored)?.phase).toBe("starting");
+
+    newLoad.arrive(NEW_WORDS);
+    await second;
+    expect(storedRoom(lobby.storage.stored)?.phase).toBe("in-game");
+    expect(wordsDealt(lobby)).toEqual(new Set(NEW_WORDS.flatMap((word) => [word.crew, word.decoy])));
+  });
+
+  it("does not cancel the second start when the first one's load fails late", async () => {
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const { lobby, first, oldLoad, second, newLoad } = await twoStarts();
+
+    oldLoad.fail();
+    await first;
+    expect(storedRoom(lobby.storage.stored)?.phase).toBe("starting");
+    expect(startFailures(lobby.ada)).toHaveLength(0);
+
+    newLoad.arrive(NEW_WORDS);
+    await second;
+    expect(storedRoom(lobby.storage.stored)?.phase).toBe("in-game");
+    error.mockRestore();
+  });
+
+  it("leaves the second game alone when the first one's load lands after it began", async () => {
+    const { lobby, first, oldLoad, second, newLoad } = await twoStarts();
+    newLoad.arrive(NEW_WORDS);
+    await second;
+
+    oldLoad.arrive(OLD_WORDS);
+    await first;
+
+    expect(wordsDealt(lobby)).toEqual(new Set(NEW_WORDS.flatMap((word) => [word.crew, word.decoy])));
+  });
+});
+
+describe("RoomHub start saved before starts were numbered", () => {
+  it("finishes the start", async () => {
+    const harness = restoreUnnumberedStart();
+
+    await harness.hub.alarm();
+
+    expect(harness.content.loadCalls).toBe(1);
+    expect(storedRoom(harness.storage.stored)?.phase).toBe("in-game");
+  });
+
+  it("goes back to the lobby when its load fails, and can start again", async () => {
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const harness = restoreUnnumberedStart();
+    harness.content.contentFails = true;
+    await harness.hub.alarm();
+    expect(storedRoom(harness.storage.stored)?.phase).toBe("lobby");
+
+    harness.content.contentFails = false;
+    await connectHost(harness);
+    const ada = await rejoin(harness, "t2");
+    await rejoin(harness, "t4");
+    await rejoin(harness, "t6");
+    await send(harness.hub, ada, { t: "start-game" });
+
+    expect(storedRoom(harness.storage.stored)?.phase).toBe("in-game");
     error.mockRestore();
   });
 });

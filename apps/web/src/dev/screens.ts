@@ -227,6 +227,16 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     label: "Phone: waiting, worst case (8 long names)",
     surface: "phone",
   },
+  {
+    appId: "waiting-vip",
+    label: "Phone: waiting as the VIP, worst case (8 long names)",
+    surface: "phone",
+  },
+  {
+    appId: "waiting-vip-live",
+    label: "Phone: waiting as the VIP on a live reveal",
+    surface: "phone",
+  },
   { appId: "landing", label: "Phone: landing", surface: "phone" },
   { appId: "tv-landing", label: "TV: landing", surface: "host" },
   { appId: "tv-full-tonight", label: "TV: room limit reached tonight", surface: "host" },
@@ -332,6 +342,16 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     surface: "host",
   },
   {
+    appId: "vip-controls-too-many",
+    label: "Phone: VIP controls, more players than the game seats (8 long names)",
+    surface: "phone",
+  },
+  {
+    appId: "vip-controls-few-prompts",
+    label: "Phone: VIP controls, too few prompts for this many players (8 long names)",
+    surface: "phone",
+  },
+  {
     appId: "tv-final-scores-early-end",
     label: "TV: final scores, ended early (8 long names)",
     surface: "host",
@@ -351,6 +371,12 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     label: "TV: final scores, the game was taken down",
     surface: "host",
   },
+  // Made-up games at the most each small card size holds (screens/card-density.ts), so a game
+  // that would outgrow the stage fails here before it ships.
+  { appId: "tv-landing-6", label: "TV: landing, 6 games", surface: "host" },
+  { appId: "tv-landing-10", label: "TV: landing, 10 games", surface: "host" },
+  { appId: "tv-game-picker-6", label: "TV: game picker, 6 games", surface: "host" },
+  { appId: "tv-game-picker-10", label: "TV: game picker, 10 games", surface: "host" },
   ...LIVE_SCREENS,
 ];
 

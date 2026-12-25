@@ -332,6 +332,9 @@ const GAME_REGISTRY = new Map<string, RegisteredGame>([
   ],
 ]);
 
+/** Every game this build can draw. The other lists of games are held to this one by tests. */
+export const REGISTERED_GAME_IDS: readonly string[] = [...GAME_REGISTRY.keys()];
+
 export function gameUiFor(id: string): AnyGameUi | null {
   return GAME_REGISTRY.get(id)?.ui ?? null;
 }

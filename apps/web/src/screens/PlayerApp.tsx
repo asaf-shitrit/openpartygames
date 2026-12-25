@@ -86,6 +86,8 @@ function errorCopy(t: Dictionary) {
     "name-taken": t.common.errorNameTaken,
     "name-invalid": format(t.common.errorNameInvalid, { max: NAME_MAX_LENGTH }),
     "not-enough-players": t.common.errorNotEnoughPlayers,
+    "too-many-players": t.common.errorTooManyPlayers,
+    "not-enough-prompts": t.common.errorNotEnoughPrompts,
     "players-away": t.status.errorPlayersAway,
     "start-failed": t.status.errorStartFailed,
     "invalid-action": t.common.errorInvalidAction,
@@ -367,17 +369,32 @@ function waitingForNextGame(me: PlayerSummary | null): boolean {
   return me.waitingForNextGame;
 }
 
+function sendSkipPhase(socket: RoomSocket, game: ActiveGameView | null): void {
+  // Naming the phase is what makes a late or doubled tap harmless; see the protocol.
+  socket.send({
+    t: "skip-phase",
+    phaseStartedAt: game?.timerStartedAt ?? undefined,
+  });
+}
+
+function canControlRunningGame(
+  me: PlayerSummary | null,
+  view: PlayerRoomView,
+): boolean {
+  return me?.isVip === true && view.phase === "in-game" && view.game !== null;
+}
+
 /** In-game controls only the VIP sees. */
 function vipBar(
   me: PlayerSummary | null,
   socket: RoomSocket,
   view: PlayerRoomView,
 ) {
-  if (!me?.isVip) return null;
+  if (!canControlRunningGame(me, view)) return null;
   return (
     <VipGameBar
       settledBy={settledKeyOf(view, socket.lastError?.code ?? null)}
-      onSkip={() => socket.send({ t: "skip-phase" })}
+      onSkip={() => sendSkipPhase(socket, view.game)}
       onEnd={() => socket.send({ t: "end-game" })}
     />
   );
@@ -408,15 +425,21 @@ interface RunningGameProps {
 
 function RunningGame({ view, game, me, socket, clock }: RunningGameProps) {
   const Ui = gameUiFor(game.id);
-  if (!Ui) return <PhoneWaiting view={view} clock={clock} />;
+  if (!Ui) {
+    return (
+      <>
+        <PhoneWaiting view={view} clock={clock} />
+        {vipBar(me, socket, view)}
+      </>
+    );
+  }
   return (
     <>
       <RevealNextFrame
         nextAt={nextAtFor(me, game)}
         clock={clock}
         settledBy={settledKeyOf(view, socket.lastError?.code ?? null)}
-        // Naming the phase is what makes a late or doubled tap harmless; see the protocol.
-        onNext={() => socket.send({ t: "skip-phase", phaseStartedAt: game.timerStartedAt ?? undefined })}
+        onNext={() => sendSkipPhase(socket, game)}
       >
         <Ui.Phone
           view={game.view}
@@ -450,6 +473,7 @@ function GameStage({ view, socket, clock }: GameStageProps) {
       <>
         <PhoneWaiting view={view} clock={clock} />
         <Reactions view={view} socket={socket} />
+        {vipBar(me, socket, view)}
       </>
     );
   }
@@ -458,7 +482,14 @@ function GameStage({ view, socket, clock }: GameStageProps) {
   // their own game was starting, and with nothing on a TV to contradict it in a no-TV room.
   if (view.phase === "starting") return <PhoneStarting view={view} />;
   const game = activeGame(view);
-  if (!game) return <PhoneWaiting view={view} clock={clock} />;
+  if (!game) {
+    return (
+      <>
+        <PhoneWaiting view={view} clock={clock} />
+        {vipBar(me, socket, view)}
+      </>
+    );
+  }
   return (
     <RunningGame
       view={view}
