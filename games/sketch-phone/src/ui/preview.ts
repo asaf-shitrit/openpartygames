@@ -23,7 +23,7 @@ import {
   type SketchState,
 } from "../state";
 import type { PreviewStep } from "@opg/ui";
-import { SQUIGGLE_DOODLE } from "./PhoneDraw";
+import { SQUIGGLE_DOODLE } from "@opg/ui";
 import { CAT_ON_SKATEBOARD, FLYING_WAFFLE, PIG_ON_PANCAKE } from "./sample-doodles";
 
 const SERVER_NOW = 1735689600000;

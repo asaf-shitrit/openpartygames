@@ -14,6 +14,7 @@ import {
   PRESSABLE_CLASS,
   restoreDoodleMirror,
   sendStrokes,
+  SQUIGGLE_DOODLE,
   StickyNote,
   strokeChunks,
   useFitSquare,
@@ -56,15 +57,6 @@ const PAD_AREA_STYLE: CSSProperties = {
   flexDirection: "column",
   gap: PAD_GAP,
   alignItems: "stretch",
-};
-
-/** A small, fixed drawing well over the platform's minimum, for players who can't or won't draw. */
-export const SQUIGGLE_DOODLE: Doodle = {
-  v: 1,
-  s: [
-    { c: 0, d: 420, g: 0, p: [200, 500, 120, -80, 120, 80, 120, -80, 120, 80, 120, -80] },
-    { c: 0, d: 260, g: 120, p: [860, 300, -60, 120, -60, -120, -60, 120] },
-  ],
 };
 
 /** The two actions that change one link's drawing in the room. */
