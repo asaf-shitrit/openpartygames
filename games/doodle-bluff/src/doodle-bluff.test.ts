@@ -547,6 +547,20 @@ describe("title phase", () => {
     expect(afterDeadline.history).toEqual([]);
   });
 
+  it("on the deadline with only the artist connected, a title already sent still gets its ballot", () => {
+    const { ctx, state } = inTitlePhase(4);
+    const artistId = currentArtistId(state);
+    const writers = nonArtists(ctx, artistId).slice(0, 2);
+    let titled = state;
+    for (const id of writers) titled = send(titled, ctx, id, { type: "title", text: `by ${id}` });
+    const soloCtx = { ...ctx, connectedIds: [artistId], now: BASE_NOW + TITLE_MS };
+    const afterDeadline = onDeadline(titled, soloCtx);
+    expect(afterDeadline.phase).toBe("vote");
+    expect(afterDeadline.currentDrawingId).toBe(state.currentDrawingId);
+    expect(afterDeadline.shownCount).toBe(state.shownCount);
+    expect(new Set(afterDeadline.options?.flatMap((o) => o.authorId ?? []))).toEqual(new Set(writers));
+  });
+
   it("a round skipped for want of titlers does not use up a slot of the shown cap", () => {
     // plan/0003: "the shown count holds". The cap counts drawings that reached a ballot, so
     // the next round is number 1 and the room still gets its full set.

@@ -294,12 +294,13 @@ function startVote(state: DoodleState, ctx: Ctx): DoodleState {
 }
 
 /**
- * The title timer ran out. With nobody but the artist connected the round is abandoned. Only the
- * timer does this: once every title is in, the ballot opens whoever is away.
+ * The title timer ran out, or the VIP skipped. The round is abandoned only when no title is in and
+ * nobody but the artist is connected: a title already sent always reaches a ballot.
  */
 function titleTimeout(state: DoodleState, ctx: Ctx): DoodleState {
   const others = state.playerIds.filter((id) => !isOnStageArtist(state, id));
-  if (others.some((id) => ctx.connectedIds.includes(id))) return startVote(state, ctx);
+  const writerHere = others.some((id) => ctx.connectedIds.includes(id));
+  if (writerHere || Object.keys(state.titles).length > 0) return startVote(state, ctx);
   // The round never reached a ballot, so it does not count toward TITLED_MAX: the plan's
   // "shown count holds" (plan/0003, edge cases) applies, and the room still gets a full set.
   return startNextRound({ ...state, shownCount: state.shownCount - 1 }, ctx);
