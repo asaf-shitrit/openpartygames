@@ -1,21 +1,24 @@
-// What a phase does when there is nobody left to wait for: every phone gone, or the last player it
-// waited on kicked. Both go wrong in one seat only, such as when the VIP is the artist, so these
-// look at every visit to a phase and not just the first and the last.
+// What a phase does when there is nobody left to wait for: every phone gone, before or after somebody
+// acted, or the last player it waited on kicked. These can go wrong for one seat only, such as when
+// the VIP is the artist, so they look at every visit to a phase and not just the first and the last.
 import type { PlayerId } from "@opg/protocol";
+import { changedField } from "./diff";
 import { waitOnlyFor } from "./drops";
-import { everyVisit, type Moment, type Rehearsal } from "./rehearsal";
+import { everyVisit, MAX_MOVES, type Moment, type Rehearsal } from "./rehearsal";
 import { Table } from "./table";
 
 function withSomethingToDo(table: Table): PlayerId[] {
   return table.roster.filter((playerId) => table.offer(playerId) !== null);
 }
 
-/**
- * Every phone drops at once, in join order and the other way round. A phase that waits on one
- * player is left out: it may well move on without them.
- */
+/** One player's phase is left out of some rules: it may well move on, or play differently, without them. */
+function waitsOnMany(table: Table): boolean {
+  return withSomethingToDo(table).length > 1;
+}
+
+/** Every phone drops at once, in join order and the other way round. */
 function emptied(moment: Moment): string[] {
-  if (withSomethingToDo(Table.load(moment.at)).length < 2) return [];
+  if (!waitsOnMany(Table.load(moment.at))) return [];
   const { roster } = moment.at;
   const backwards = roster.map((_, at) => roster[roster.length - 1 - at] ?? "");
   return [roster, backwards].flatMap((leaving) => {
@@ -48,6 +51,30 @@ function lastIsKicked(moment: Moment, playerId: PlayerId): string[] {
   return [`${moment.label}, the last player to act is kicked: the phase goes on with nobody left to act`];
 }
 
+/** What the TV shows once the phase's time has run out, with nobody but `here` still connected. */
+function afterTheBell(sent: Table, phase: string, here: readonly PlayerId[]): string {
+  const table = Table.load(sent.save());
+  for (const playerId of table.roster) if (!here.includes(playerId)) table.drop(playerId);
+  for (let waits = 0; waits < MAX_MOVES && table.phase() === phase; waits += 1) if (!table.wait()) break;
+  return JSON.stringify(table.stage());
+}
+
+/** One player acts, then all phones but one drop, or all of them, and the timer runs out. */
+function sentThenDropped(moment: Moment): string[] {
+  const table = Table.load(moment.at);
+  const move = waitsOnMany(table) ? table.nextMove() : null;
+  if (move === null) return [];
+  table.think();
+  table.act(move.playerId, move.action);
+  if (table.phase() !== moment.phase) return [];
+  const allHere = afterTheBell(table, moment.phase, table.roster);
+  return [[], ...table.roster.map((playerId) => [playerId])].flatMap((here) => {
+    const at = changedField(allHere, afterTheBell(table, moment.phase, here));
+    const who = here.length === 0 ? "every phone drops" : "all phones but one drop";
+    return at === null ? [] : [`${moment.label}, "${move.action.type}" is sent and ${who}: once the time is up the TV's \`${at}\` is not what it would have been`];
+  });
+}
+
 /** The first thing wrong in each phase: one mistake would otherwise be told once a round. */
 function firstInEachPhase(rehearsal: Rehearsal, check: (moment: Moment) => string[]): string[] {
   const moments = everyVisit(rehearsal);
@@ -68,4 +95,9 @@ export function checkEmptied(rehearsal: Rehearsal): string[] {
 /** A phase is over once a kick leaves nobody with anything to do. */
 export function checkLastKicked(rehearsal: Rehearsal): string[] {
   return firstInEachPhase(rehearsal, (moment) => moment.at.roster.flatMap((playerId) => lastIsKicked(moment, playerId)));
+}
+
+/** What a player sent counts, whoever's phone is gone when the time runs out. */
+export function checkSentKept(rehearsal: Rehearsal): string[] {
+  return firstInEachPhase(rehearsal, sentThenDropped);
 }

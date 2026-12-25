@@ -77,6 +77,7 @@ Every game has to keep the same rules, and one suite checks them all by playing 
 - A player who drops and comes back finds their seat, their screen, the phase's original deadline and the timer bar as they left it.
 - The game goes on without whoever leaves, the VIP included, and a kicked player leaves no score behind.
 - When every phone drops, a phase that waits on two or more players keeps the time it had.
+- In such a phase, what a player sent counts once the time is up, whoever has dropped since.
 - When the last player a phase waits for is kicked, the phase ends, even if everyone else who is done is away. A phase that one player paces, such as a presenter's, may play on by its clock.
 - A room saved and restored before every move, on a fresh copy of the game's code each time, plays on exactly like one that never was and has another room beside it. Anything a game keeps in a module variable fails this.
 - The rules, the views and the helpers they share never edit a state in place.

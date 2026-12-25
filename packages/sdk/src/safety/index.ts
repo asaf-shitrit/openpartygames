@@ -11,7 +11,7 @@ import { checkSize } from "./size";
 import { checkTimers } from "./timers";
 import { checkUnlisted } from "./unlisted";
 import { checkUntouched } from "./untouched";
-import { checkEmptied, checkLastKicked } from "./waits";
+import { checkEmptied, checkLastKicked, checkSentKept } from "./waits";
 
 export type { ActionSecrecy, AnyGameSafety, DealtSecret, GameSafety, SafeView, SecretAction, WireAction } from "./contract";
 export { rehearse } from "./rehearsal";
@@ -40,6 +40,7 @@ export const SAFETY_RULES: readonly SafetyRule[] = [
   { name: "a returning player gets the seat, the screen and the deadline back", check: checkReturns, phoneOnlyToo: true },
   { name: "the game goes on without whoever leaves", check: checkDepartures, phoneOnlyToo: false },
   { name: "a phase keeps its time when every phone drops", check: checkEmptied, phoneOnlyToo: false },
+  { name: "what a player sent counts though phones drop", check: checkSentKept, phoneOnlyToo: false },
   { name: "a kick that leaves nobody to act ends the phase", check: checkLastKicked, phoneOnlyToo: false },
   { name: "a restored room plays on as if never interrupted", check: checkRestore, phoneOnlyToo: true },
   { name: "the rules never edit a state in place", check: checkUntouched, phoneOnlyToo: false },

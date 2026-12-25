@@ -29,6 +29,7 @@ const DEALT = "what the game deals stays secret until its reveal";
 const RETURNS = "a returning player gets the seat, the screen and the deadline back";
 const LEAVES = "the game goes on without whoever leaves";
 const EMPTIED = "a phase keeps its time when every phone drops";
+const KEPT = "what a player sent counts though phones drop";
 const KICKED = "a kick that leaves nobody to act ends the phase";
 const RESTORES = "a restored room plays on as if never interrupted";
 const TIMERS = "every phase ends by itself";
@@ -47,6 +48,7 @@ const PLANTED: ReadonlyArray<[flaw: Flaw, rule: string, says: string]> = [
   ["keeps a kicked player's score", LEAVES, "do not list exactly the players still in the game"],
   ["ends when a player drops", LEAVES, "leaves for good: the game got stuck in"],
   ["hurries an empty room", EMPTIED, "every phone drops: the phase had 30s left and now has 8s left"],
+  ["loses the picks of whoever is away", KEPT, '"pick" is sent and every phone drops: once the time is up the TV\'s `pick'],
   ["waits on after a kick while others are away", KICKED, "the last player to act is kicked: the phase goes on"],
   ["keeps a Set in its state", RESTORES, 'a room restored in "pick" plays on differently: `game.view.extra` on the TV'],
   ["keeps a Set no screen shows", RESTORES, "`game.state.ballast` in the saved room"],

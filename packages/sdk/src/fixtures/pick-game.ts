@@ -23,6 +23,7 @@ export type Flaw =
   | "keeps a kicked player's score"
   | "ends when a player drops"
   | "hurries an empty room"
+  | "loses the picks of whoever is away"
   | "waits on after a kick while others are away"
   | "keeps a Set in its state"
   | "keeps a Set no screen shows"
@@ -127,6 +128,12 @@ function pickGame(flaw?: Flaw): PickGame {
     return has("waits in full for a missing player") ? state : pullInDeadline(state, ctx.now);
   }
 
+  /** The picks that count when the time runs out: all of them, whoever is still here. */
+  function counted({ picks }: PickState, ctx: GameContext): Record<PlayerId, string> {
+    if (!has("loses the picks of whoever is away")) return picks;
+    return Object.fromEntries(Object.entries(picks).filter(([id]) => ctx.connectedIds.includes(id)));
+  }
+
   /** Whether this pick may count now. The real rules in one place, less whatever the flaw takes out. */
   function accepts(state: PickState, playerId: PlayerId, choice: string): boolean {
     const { options } = wordOf(state);
@@ -202,7 +209,7 @@ function pickGame(flaw?: Flaw): PickGame {
     nextDeadline: (state) => state.deadline,
     onDeadline(state, ctx) {
       const extra = has("pays once more at the end") ? 1 : 0;
-      if (state.phase === "pick") return startReveal(state, ctx);
+      if (state.phase === "pick") return startReveal({ ...state, picks: counted(state, ctx) }, ctx);
       const round = state.round + 1;
       if (round >= ROUNDS) {
         const scores = Object.fromEntries(Object.entries(state.scores).map(([id, score]) => [id, score + extra]));
