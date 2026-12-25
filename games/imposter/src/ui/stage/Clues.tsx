@@ -1,11 +1,12 @@
 // No-TV stage for the clues phase: a single small, permanent row of avatars -- speaking
-// order, the current speaker ringed, spoken ones struck through. Everyone is talking out
-// loud during this phase and only glancing down, so this is a glance, not a focus. Names are
-// dropped: six names don't fit at 16px across 390px in one row, and the speaker's name is
-// already said aloud and carried in words by the banner rendered beneath this in Phone.tsx.
+// order, the current speaker ringed, spoken ones struck through, skipped ones marked with a
+// neutral skip badge. Everyone is talking out loud during this phase and only glancing down,
+// so this is a glance, not a focus. Names are dropped: six names don't fit at 16px across
+// 390px in one row, and the speaker's name is already said aloud and carried in words by the
+// banner rendered beneath this in Phone.tsx.
 import type { CSSProperties } from "react";
 import type { PlayerId, PlayerSummary } from "@opg/protocol";
-import { Avatar } from "@opg/ui";
+import { Avatar, Icon } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import type { ImposterHostView } from "../../state";
 import { avatarOf, nameOf } from "./common";
@@ -52,6 +53,27 @@ const SPOKEN_WRAP: CSSProperties = {
   opacity: 0.5,
 };
 
+const SKIPPED_WRAP: CSSProperties = {
+  position: "relative",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+};
+
+const SKIPPED_BADGE: CSSProperties = {
+  position: "absolute",
+  insetInlineEnd: -5,
+  top: -5,
+  width: 19,
+  height: 19,
+  borderRadius: "50%",
+  background: "var(--opg-paper)",
+  border: "2px solid var(--opg-ink-secondary)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+};
+
 const STRIKE: CSSProperties = {
   position: "absolute",
   left: -3,
@@ -77,11 +99,13 @@ const SPEAKING_RING: CSSProperties = {
 function ClueAvatar({
   id,
   spoken,
+  skipped,
   speaking,
   players,
 }: {
   id: PlayerId;
   spoken: boolean;
+  skipped: boolean;
   speaking: boolean;
   players: PlayerSummary[];
 }) {
@@ -104,6 +128,21 @@ function ClueAvatar({
       </div>
     );
   }
+  if (skipped) {
+    return (
+      <div style={SKIPPED_WRAP} data-testid="stage-clues-skipped">
+        <Avatar id={avatarOf(players, id)} size={40} alt={alt} style={{ opacity: 0.5 }} />
+        <div style={SKIPPED_BADGE}>
+          <Icon
+            name="skip"
+            size={11}
+            color="var(--opg-ink-secondary)"
+            title={t.imposter.clues.skipped}
+          />
+        </div>
+      </div>
+    );
+  }
   return <Avatar id={avatarOf(players, id)} size={40} alt={alt} />;
 }
 
@@ -115,6 +154,7 @@ export interface StageCluesProps {
 /** The stage region during clues: small and permanent, a glance rather than a focus. */
 export function StageClues({ view, players }: StageCluesProps) {
   const { t } = useLocale();
+  const skippedIds = view.skippedSpeakerIds ?? [];
   return (
     <div style={WRAP}>
       <div style={HEADER}>
@@ -129,6 +169,7 @@ export function StageClues({ view, players }: StageCluesProps) {
             key={id}
             id={id}
             spoken={view.doneSpeakerIds.includes(id)}
+            skipped={skippedIds.includes(id)}
             speaking={id === view.currentSpeakerId}
             players={players}
           />

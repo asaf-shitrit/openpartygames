@@ -120,6 +120,11 @@ export interface ImposterState {
   turnStartedAt: number;
  /** Who has spoken in the current lap, in the order they spoke. */
  doneSpeakerIds: PlayerId[];
+ /**
+  * Who had their turn passed without a clue in the current lap (offline, timed out, or
+  * skipped by the VIP). Absent on older saves.
+  */
+ skippedSpeakerIds?: PlayerId[];
  /** The current word's lap of clues, 1-based. Absent before its clues and on older saves: lap 1. */
  lap?: number;
  /**
@@ -201,6 +206,8 @@ export const imposterHostViewSchema = z.object({
  clueLap: clueLapSchema,
  currentSpeakerId: z.string().nullable(),
  doneSpeakerIds: z.array(z.string()),
+ /** Speakers passed over without a clue in the current lap. Absent on older views. */
+ skippedSpeakerIds: z.array(z.string()).optional(),
  votedIds: z.array(z.string()),
  totals: z.record(z.string(), z.number()),
  // From reveal on, otherwise null.
@@ -236,6 +243,8 @@ export const imposterPlayerViewSchema = z.object({
  clueLap: clueLapSchema,
  currentSpeakerId: z.string().nullable(),
  isMyTurn: z.boolean(),
+ /** True when this player's turn in the current lap was passed without a clue. Absent on older views. */
+ myTurnSkipped: z.boolean().optional(),
  /** Epoch ms this clue turn began, so a phone can tell a fresh turn from a reconnect. */
  turnStartedAt: z.number(),
  nextSpeakerId: z.string().nullable(),
