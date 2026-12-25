@@ -12,7 +12,7 @@ export const mostLikelyToSafety: GameSafety<MltState, MltAction, MltHostView, Ml
     "a prompt still to come": {
       change: (state) => ({
         ...state,
-        prompts: state.prompts.map((each, at) => (at > state.roundIndex ? { ...each, prompt: "changed" } : each)),
+        prompts: state.prompts.map((each, at) => (at > state.roundIndex ? { id: "changed", prompt: "changed" } : each)),
       }),
     },
   },

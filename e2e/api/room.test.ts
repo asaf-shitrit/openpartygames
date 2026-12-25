@@ -1334,6 +1334,9 @@ describe("api e2e", () => {
     const phaseStartedAt = reveal?.timerStartedAt ?? 0;
     expect(reveal?.nextAt).toBe(phaseStartedAt + 9000);
 
+    // A phase is told apart by the millisecond it began in. No thumb is as quick as this client,
+    // which can answer the reveal in the millisecond it opened and have the next vote begin there too.
+    await sleep(20);
     vip.send({ t: "skip-phase", phaseStartedAt });
     vip.send({ t: "skip-phase", phaseStartedAt });
     // A refused message answers after both taps, so by then the second has had its chance.

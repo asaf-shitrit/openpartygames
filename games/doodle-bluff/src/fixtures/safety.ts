@@ -19,6 +19,9 @@ function withDrawing(state: DoodleState, drawingId: string, change: Partial<Draw
   return { ...state, drawings: { ...state.drawings, [drawingId]: { ...drawing, ...change } } };
 }
 
+/** Everything about a drawing that says what it is of, or which titles for it are the game's own. */
+const OTHER_PROMPT = { promptId: "changed", prompt: "changed", houseTitles: ["changed", "changed too"] };
+
 /** A drawing the room has not got to: the last one it will play, while there still is one ahead. */
 function drawingAhead(state: DoodleState): string | undefined {
   const order = state.phase === "draw" ? state.drawOrder : state.queueOrder.slice(state.queuePos);
@@ -40,6 +43,14 @@ function heaviest(view: DoodlePlayerView, rng: Rng): DoodleAction | null {
   return strokes === null ? { type: "doodle-done", drawingId } : { type: "strokes", drawingId, from, strokes };
 }
 
+/** Undoes the last stroke of a drawing still on the pad. */
+function rarely(view: DoodlePlayerView): DoodleAction | null {
+  const drawing = view.myPrompts.find(({ drawingId }) => view.myDone[drawingId] !== true && (view.myStrokeCounts[drawingId] ?? 0) > 0);
+  if (view.phase !== "draw" || drawing === undefined) return null;
+  const from = view.myStrokeCounts[drawing.drawingId] ?? 0;
+  return { type: "truncate", drawingId: drawing.drawingId, from, to: from - 1 };
+}
+
 /** The ballot with one player's title written by nobody, as a house title is. */
 function disowned(state: DoodleState): DoodleState {
   const [author] = authorOnBallot(state);
@@ -52,7 +63,7 @@ function authorOnBallot(state: DoodleState): string[] {
 
 /** The truth passed off as a fake, and a fake as the truth. */
 function flipped(option: DoodleOption): DoodleOption {
-  return { ...option, isTruth: !option.isTruth };
+  return { ...option, isTruth: !option.isTruth, isHouse: option.isHouse !== true };
 }
 
 export const doodleBluffSafety: GameSafety<DoodleState, DoodleAction, DoodleHostView, DoodlePlayerView, DrawingPromptContent> = {
@@ -68,11 +79,11 @@ export const doodleBluffSafety: GameSafety<DoodleState, DoodleAction, DoodleHost
   },
   dealt: {
     "a drawing still to come": {
-      change: (state) => withDrawing(state, drawingAhead(state) ?? "", { prompt: "changed", doodle: { v: 1, s: [{ c: 1, d: 1, g: 1, p: [1, 1] }] } }),
+      change: (state) => withDrawing(state, drawingAhead(state) ?? "", { ...OTHER_PROMPT, doodle: { v: 1, s: [{ c: 1, d: 1, g: 1, p: [1, 1] }] } }),
       knownBy: (state) => artistOf(state, drawingAhead(state)),
     },
     "the real title of the drawing on stage": {
-      change: (state) => (state.phase === "reveal" ? null : withDrawing(state, state.currentDrawingId ?? "", { prompt: "changed" })),
+      change: (state) => (state.phase === "reveal" ? null : withDrawing(state, state.currentDrawingId ?? "", OTHER_PROMPT)),
     },
     "which title is the real one": {
       change: (state) => (state.phase === "vote" ? { ...state, options: (state.options ?? []).map(flipped) } : null),
@@ -85,4 +96,7 @@ export const doodleBluffSafety: GameSafety<DoodleState, DoodleAction, DoodleHost
   },
   points: (view) => view.myPoints,
   heaviest,
+  rarely,
+  // Whose drawing comes up next: a nice surprise, and no help to anyone.
+  harmless: ["queueOrder.*"],
 };

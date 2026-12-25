@@ -2,7 +2,7 @@
 // safety suite's own tests. It keeps every rule as it stands, and breaks one when asked to.
 import { z } from "zod";
 import type { PlayerId } from "@opg/protocol";
-import { pullInDeadline, restoreDeadline, type GraceRestore } from "../grace";
+import { everyoneDone, onlyAbsentLeft, pullInDeadline, restoreDeadline, type GraceRestore, type PhaseWait } from "../grace";
 import { fullestStrokes, type GameSafety } from "../safety";
 import type { GameContext, GameDefinition, Rng, WordPairContent } from "../types";
 
@@ -22,6 +22,8 @@ export type Flaw =
   | "stops its clock on a kick"
   | "keeps a kicked player's score"
   | "ends when a player drops"
+  | "hurries an empty room"
+  | "waits on after a kick while others are away"
   | "keeps a Set in its state"
   | "keeps a Set no screen shows"
   | "has a reveal without a clock"
@@ -39,7 +41,13 @@ export type Flaw =
   | "never pays"
   | "sends too much"
   | "saves too much"
-  | "has a bot that sends too much";
+  | "has a bot that sends too much"
+  | "has an action no one plays"
+  | "lets anyone scribble"
+  | "deals a hint it does not list"
+  | "remembers the first pick outside its state"
+  | "files a pick in place"
+  | "sorts its options in a view";
 
 type PickPhase = "pick" | "reveal" | "encore";
 
@@ -56,6 +64,10 @@ interface PickState {
   /** Only the flaw puts one here: JSON turns it into an empty object. */
   seen?: Set<string>;
   ballast?: string | undefined;
+  /** The VIP's own doodle in the margin, which no screen shows. */
+  ink?: string;
+  /** Only the flaw deals one. */
+  hint?: string;
 }
 
 interface PickView {
@@ -88,6 +100,8 @@ function without<T>(record: Record<PlayerId, T>, playerId: PlayerId): Record<Pla
 /** The pick game, with one mistake in it when `flaw` names one. */
 function pickGame(flaw?: Flaw): PickGame {
   const has = (name: Flaw): boolean => flaw === name;
+  /** As good as a module variable: each game made here has its own, as each copy of a module does. */
+  let firstPick = "";
 
   function startReveal(state: PickState, ctx: GameContext): PickState {
     const { right } = wordOf(state);
@@ -97,13 +111,17 @@ function pickGame(flaw?: Flaw): PickGame {
     const tip = has("pays more than it shows") ? 1 : 0;
     const scores = Object.fromEntries(Object.entries(state.scores).map(([id, score]) => [id, score + (paid[id] ?? 0) + tip]));
     const deadline = has("has a reveal without a clock") ? null : ctx.now + REVEAL_MS;
+    if (has("remembers the first pick outside its state")) return { ...state, phase: "reveal", ballast: firstPick, paid, scores, deadline };
     return { ...state, phase: "reveal", ballast, paid, scores, deadline, graceRestore: undefined };
   }
 
   function revealWhenDone(state: PickState, ctx: GameContext): PickState {
     if (state.phase !== "pick") return state;
-    if (Object.keys(state.scores).every((id) => state.picks[id] !== undefined)) return startReveal(state, ctx);
-    if (!ctx.connectedIds.every((id) => state.scores[id] === undefined || state.picks[id] !== undefined)) {
+    const wait: PhaseWait = { playerIds: Object.keys(state.scores), isDone: (id) => state.picks[id] !== undefined };
+    const alone = ctx.connectedIds.length < 2;
+    if (everyoneDone(wait) && !(alone && has("waits on after a kick while others are away"))) return startReveal(state, ctx);
+    const hurried = has("hurries an empty room") && ctx.connectedIds.length === 0;
+    if (!onlyAbsentLeft(wait, ctx.connectedIds) && !hurried) {
       return has("keeps a returning player's lost time") ? state : restoreDeadline(state, ctx.now);
     }
     return has("waits in full for a missing player") ? state : pullInDeadline(state, ctx.now);
@@ -119,6 +137,12 @@ function pickGame(flaw?: Flaw): PickGame {
     return state.picks[playerId] === undefined || has("takes a second pick");
   }
 
+  /** The VIP alone may scribble, while the picks are open. */
+  function scribble(state: PickState, ink: string, isVip: boolean): PickState {
+    if (state.phase !== "pick" || state.ink === ink) return state;
+    return isVip || has("lets anyone scribble") ? { ...state, ink } : state;
+  }
+
   function extraFor(state: PickState): string {
     if (has("sends too much")) return "é".repeat(200_000);
     return has("keeps a Set in its state") ? String(state.seen?.size) : "";
@@ -126,6 +150,7 @@ function pickGame(flaw?: Flaw): PickGame {
 
   function hostView(state: PickState): PickView {
     const open = state.phase === "pick";
+    if (has("sorts its options in a view")) wordOf(state).options.sort();
     return {
       phase: state.phase,
       totals: state.scores,
@@ -154,6 +179,7 @@ function pickGame(flaw?: Flaw): PickGame {
       const scores = Object.fromEntries(ctx.players.map(({ id }) => [id, 0]));
       const state: PickState = { phase: "pick", round: 0, words, picks: {}, paid: {}, scores, over: false, deadline: ctx.now + PICK_MS };
       if (has("keeps a Set in its state") || has("keeps a Set no screen shows")) state.seen = new Set(["one"]);
+      if (has("deals a hint it does not list")) state.hint = ctx.rng.pick(ctx.content.items).decoy;
       if (has("saves too much")) state.ballast = "漢".repeat(700_000);
       return state;
     },
@@ -162,10 +188,13 @@ function pickGame(flaw?: Flaw): PickGame {
       z.object({ type: z.literal("scribble"), ink: z.string().max(4000) }),
     ]),
     onAction(state, playerId, action, ctx) {
-      if (action.type !== "pick" || !accepts(state, playerId, action.choice)) {
+      if (action.type === "scribble") return scribble(state, action.ink, playerId === ctx.vipId);
+      if (!accepts(state, playerId, action.choice)) {
         if (has("marks its state on a pick it refuses")) state.ballast = "marked";
         return state;
       }
+      if (Object.keys(state.picks).length === 0) firstPick = action.choice;
+      if (has("files a pick in place")) Object.assign(state.picks, { [playerId]: action.choice });
       const early = has("pays as players pick") ? POINTS : 0;
       const scores = { ...state.scores, [playerId]: (state.scores[playerId] ?? 0) + early };
       return revealWhenDone({ ...state, scores, picks: { ...state.picks, [playerId]: action.choice } }, ctx);
@@ -228,9 +257,17 @@ export function pickSafety(flaw?: Flaw): PickSafety {
             ? { ...state, words: state.words.map((word) => ({ ...word, right: word.options.find((option) => option !== word.right) ?? "" })) }
             : null,
       },
+      "a word still to come": {
+        change: (state) => ({
+          ...state,
+          words: state.words.map((word, at) => (at > state.round ? { right: "changed", options: ["changed", "changed too"] } : word)),
+        }),
+      },
     },
     points: (view) => view.myPoints,
   };
+  if (flaw === "has an action no one plays") return entry;
+  entry.rarely = (view, rng, isVip) => (isVip && view.phase === "pick" ? { type: "scribble", ink: `line ${rng.int(1000)}` } : null);
   if (flaw !== "has a bot that sends too much") return entry;
   // Four thousand characters are the most the schema takes, and more than one frame carries.
   const ink = JSON.stringify(fullestStrokes(0)).padEnd(4000, "x").slice(0, 4000);

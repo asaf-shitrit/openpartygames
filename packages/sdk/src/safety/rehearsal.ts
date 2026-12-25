@@ -4,18 +4,27 @@ import type { PlayerId, RoomOptions } from "@opg/protocol";
 import type { GameContent } from "../types";
 import type { AnyGameSafety } from "./contract";
 import { sampleContent } from "./content";
-import { Table, type Move, type SavedTable } from "./table";
+import { Table, type Played, type SavedTable } from "./table";
 
 /** Enough of each kind for two full games of anything we play, so no deal runs short. */
 const ITEMS = 60;
 /** Far past any real game: Sketch Phone at eight players takes about 300 moves. */
 export const MAX_MOVES = 3000;
-/** How many different games the bots may try before a phase counts as unreachable. */
+/** How many different games the bots may try before a phase or an action counts as out of reach. */
 const MAX_GAMES = 40;
+
+/** When one player's phone drops in a story that needs one, and for how many moves. */
+const DROP_EVERY = 12;
+const GONE_FOR = 3;
 
 /** The table a rehearsal is played at. */
 export interface Setting {
   safety: AnyGameSafety;
+  /**
+   * The same entry from fresh copies of its module, two or more, as a restarted Worker loads it.
+   * What a game keeps in a module variable is lost between them.
+   */
+  copies: readonly AnyGameSafety[];
   players: number;
   sharedScreen: boolean;
 }
@@ -26,8 +35,11 @@ export interface Beat {
   /** Counts the phases a game has been through, so two visits to one phase differ. */
   visit: number;
   before: SavedTable;
-  move: Move | "wait";
+  move: Played | "wait";
 }
+
+/** A beat in which a player's action changed the room. */
+export type TakenBeat = Beat & { move: Played };
 
 /** One game the bots played, from the first move to the last. */
 export interface RehearsedGame {
@@ -53,6 +65,13 @@ export interface Rehearsal {
   moments: Moment[];
   /** Phases no game reached. */
   missing: string[];
+  /** Actions no player got the room to take in any game. */
+  unplayed: string[];
+}
+
+/** Every action the room took, in order. */
+export function takenIn(games: readonly RehearsedGame[]): TakenBeat[] {
+  return games.flatMap((game) => game.beats).filter((beat): beat is TakenBeat => beat.move !== "wait" && beat.move.taken);
 }
 
 /** What every room of the suite is dealt from. */
@@ -105,20 +124,33 @@ function momentsIn(phase: string, game: readonly Beat[]): Moment[] {
   return [...momentsOf(first, "first"), ...momentsOf(last, "last")];
 }
 
-/** Plays games until the bots have been through every phase, or have clearly failed to. */
+/** The start and the middle of every visit to every phase, in every game played. */
+export function everyVisit({ games }: Rehearsal): Moment[] {
+  return games.flatMap(({ seed, beats }) =>
+    [...new Set(beats.map(({ visit }) => visit))].flatMap((visit) =>
+      momentsOf(beats.filter((beat) => beat.visit === visit), `game ${seed}, phase ${visit + 1}:`),
+    ),
+  );
+}
+
+/** Plays games until the bots have been through every phase and action, or have clearly failed to. */
 export function rehearse(setting: Setting): Rehearsal {
   const games: RehearsedGame[] = [];
   const moments: Moment[] = [];
   let missing: string[] = [...setting.safety.phases];
-  for (let seed = 1; seed <= MAX_GAMES && (missing.length > 0 || seed === 1); seed += 1) {
+  let unplayed = Object.keys(setting.safety.actions);
+  for (let seed = 1; seed <= MAX_GAMES && (missing.length + unplayed.length > 0 || seed === 1); seed += 1) {
     const game = playGame(setting, seed);
     const found = missing.filter((phase) => game.some((beat) => beat.phase === phase));
-    if (found.length === 0 && seed > 1) continue;
+    const taken = new Set(takenIn([{ seed, beats: game }]).map(({ move }) => move.action.type));
+    const isNew = found.length > 0 || unplayed.some((type) => taken.has(type));
+    if (!isNew && seed > 1) continue;
     games.push({ seed, beats: game });
+    unplayed = unplayed.filter((type) => !taken.has(type));
     moments.push(...found.flatMap((phase) => momentsIn(phase, game)));
     missing = missing.filter((phase) => !found.includes(phase));
   }
-  return { setting, games, moments, missing };
+  return { setting, games, moments, missing, unplayed };
 }
 
 /** Up to `count` items spread evenly over a list, its first and last among them. */
@@ -129,11 +161,18 @@ export function spread<T>(items: readonly T[], count: number): T[] {
 }
 
 /** Plays on until the game ends. False when it never does. */
-export function playOut(table: Table, afterEach: (move: Move | "wait") => void = () => {}, ids?: () => readonly PlayerId[]): boolean {
+export function playOut(table: Table, afterEach: (move: Played | "wait") => void = () => {}, ids?: () => readonly PlayerId[]): boolean {
   for (let moves = 0; moves < MAX_MOVES && table.playing; moves += 1) {
     const move = table.step(ids?.());
     if (move === null) return false;
     afterEach(move);
   }
   return !table.playing;
+}
+
+/** Drops and returns the second player, by the number of moves played: the same for any two tables. */
+export function comeAndGo(table: Table, moves: number): void {
+  const playerId = table.roster[1] ?? "";
+  if (moves % DROP_EVERY === DROP_EVERY - GONE_FOR) table.drop(playerId);
+  if (moves > 0 && moves % DROP_EVERY === 0) table.rejoin(playerId);
 }

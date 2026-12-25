@@ -19,7 +19,7 @@ const LEAVERS = 3;
 // ---------- Back within a moment ----------
 
 /** Everyone else acts until the phase waits on `playerId` alone. False when it moved on instead. */
-function waitOnlyFor(table: Table, playerId: PlayerId, phase: string): boolean {
+export function waitOnlyFor(table: Table, playerId: PlayerId, phase: string): boolean {
   for (let moves = 0; moves < MAX_WAIT_MOVES; moves += 1) {
     const move = table.nextMove(table.connected().filter((id) => id !== playerId));
     if (move === null) return true;
@@ -41,6 +41,7 @@ function comesBack(table: Table, playerId: PlayerId, where: string): string[] {
   // Too close to the bell: the phase may rightly end while they are gone.
   if (deadline === null || deadline <= table.clock + BLINK_MS) return [];
   const before = screenOf(table, playerId);
+  const started = table.timerStart();
   const idle = table.offer(playerId) === null;
   const { gone, back, seat } = table.blink(playerId, BLINK_MS);
   const lost = (deadline - (back ?? 0)) / 1000;
@@ -48,6 +49,7 @@ function comesBack(table: Table, playerId: PlayerId, where: string): string[] {
     [seat !== playerId, `${where}: a returning player gets a different seat`],
     [idle && gone !== deadline, `${where}: the phase is cut short when a player with nothing left to do drops`],
     [lost !== 0, `${where}: a player back after a second finds ${lost}s gone from the phase`],
+    [lost === 0 && table.timerStart() !== started, `${where}: the timer bar starts over when a player comes back`],
     [screenOf(table, playerId) !== before, `${where}: a returning player's screen changed`],
   ]);
 }

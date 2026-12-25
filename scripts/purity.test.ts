@@ -31,6 +31,10 @@ const BANNED: { pattern: RegExp; use: string }[] = [
   { pattern: /\bsetInterval\s*\(/, use: "a deadline the room ticks" },
   { pattern: /\bfetch\s*\(/, use: "a RoomEffect the adapter runs" },
   { pattern: /\bcrypto\./, use: "ctx.rng, or a token from the adapter" },
+  { pattern: /\bperformance\./, use: "ctx.now" },
+  // At the top of a module, so shared by every room on the server and gone when it restarts.
+  { pattern: /^(export )?(let|var)\b/, use: "the game's state, which is saved" },
+  { pattern: /^(export )?const \w+[^=]*= (new \w+(<.*>)?\(\)|\[\]|\{\});?$/, use: "the game's state: an empty collection here is only good for filling" },
 ];
 
 /**
@@ -112,7 +116,7 @@ describe("the pure layer stays pure", () => {
     expect(files.every((file) => !file.includes(`${path.sep}ui${path.sep}`))).toBe(true);
   });
 
-  it("calls no clock, no randomness, no timer and no network", () => {
+  it("calls no clock, no randomness, no timer and no network, and remembers nothing", () => {
     expect(files.flatMap((file) => violationsIn(file))).toEqual([]);
   });
 
@@ -127,5 +131,25 @@ describe("the pure layer stays pure", () => {
     ].join("\n");
     const stripped = withoutComments(sample);
     expect(BANNED.filter((banned) => banned.pattern.test(stripped))).toHaveLength(2);
+  });
+
+  it.each([
+    "let lastSpeaker = null;",
+    "export let round: number;",
+    "const cache = new Map();",
+    "const seen: Map<string, number> = new Map<string, number>();",
+    "const dealt: string[] = [];",
+    "const byId = {};",
+  ])("would notice a module that remembers: %s", (line) => {
+    expect(BANNED.some((banned) => banned.pattern.test(line))).toBe(true);
+  });
+
+  it.each([
+    "  let index = 0;",
+    "const UNMASKED = new Set([1, 2]);",
+    "const ORDER: readonly string[] = [\"a\"];",
+    "  const cache = new Map();",
+  ])("leaves constants and a function's own variables alone: %s", (line) => {
+    expect(BANNED.some((banned) => banned.pattern.test(line))).toBe(false);
   });
 });

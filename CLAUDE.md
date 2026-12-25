@@ -46,7 +46,7 @@ Reviewing a diff: apply every rule in `CODING_STANDARDS.md`.
 ## Conventions
 
 - TypeScript strict, ESM, no default exports except React route components. Workspace packages export `src/*.ts` directly.
-- Games and RoomCore are pure and deterministic: no `Date.now()`, `Math.random()`, timers or I/O. Use `ctx.now` and `ctx.rng`. State must be plain JSON. `scripts/purity.test.ts` scans the SDK, the protocol and every game's rules for these and fails `pnpm test` on a violation.
+- Games and RoomCore are pure and deterministic: no `Date.now()`, `Math.random()`, timers or I/O. Use `ctx.now` and `ctx.rng`. State must be plain JSON. `scripts/purity.test.ts` scans the SDK, the protocol and every game's rules for these, and for module variables that outlive a room, and fails `pnpm test` on a violation.
 - Before writing a helper in a game, look for it in "Shared helpers" in `CONTRIBUTING.md`: ending a phase early, scores, a player leaving, awards and drawings are in `@opg/sdk` and `@opg/ui`. Never copy one from another game.
 - A player's view never contains another player's secrets.
 - Every game in `GAMES` keeps the rules of the shared safety suite (`packages/sdk/src/safety/`, run by `apps/worker/src/game-safety.test.ts`): secrets, returns, departures, restores, timers, bad input, scores, sizes. A new game joins with one entry; see "The safety suite" in `CONTRIBUTING.md`.

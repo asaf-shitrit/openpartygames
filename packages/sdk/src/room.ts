@@ -112,6 +112,11 @@ interface GameRuntime {
   deadline: number | null;
   /** Epoch ms the current deadline was set; optional because pre-change snapshots lack it. */
   timerStartedAt?: number | null;
+  /**
+   * The deadline the current one replaced, and when that one was set, so a player whose return
+   * gives a phase its deadline back gets the timer bar they left too. Absent on older snapshots.
+   */
+  replacedTimer?: { deadline: number; startedAt: number | null } | null;
   startedAt: number;
 }
 
@@ -463,9 +468,19 @@ class RoomImpl implements RoomCore {
     if (!this.game) return;
     const def = this.gameDef(this.game.gameId);
     const next = def ? def.nextDeadline(this.game.state) : null;
-    if (next === this.game.deadline) return;
+    const { deadline, timerStartedAt = null } = this.game;
+    if (next === deadline) return;
+    this.game.replacedTimer = deadline === null ? null : { deadline, startedAt: timerStartedAt };
     this.game.deadline = next;
     this.game.timerStartedAt = next === null ? null : now;
+  }
+
+  /** The same after a connection flip, where a deadline that is back to what it was is the same timer. */
+  private setDeadlineOnFlip(now: number): void {
+    const replaced = this.game?.replacedTimer ?? null;
+    this.setDeadline(now);
+    if (!this.game || replaced === null || replaced.deadline !== this.game.deadline) return;
+    this.game.timerStartedAt = replaced.startedAt;
   }
 
   // ---------- public API ----------
@@ -826,7 +841,7 @@ class RoomImpl implements RoomCore {
     const next = def.onPlayersChanged(game.state, this.makeCtx(game, now));
     if (next === game.state) return;
     game.state = next;
-    this.setDeadline(now);
+    this.setDeadlineOnFlip(now);
     out.changed = true;
     this.checkGameOver(now, out);
   }
