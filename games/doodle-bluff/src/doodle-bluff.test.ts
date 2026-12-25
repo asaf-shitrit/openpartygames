@@ -485,6 +485,44 @@ describe("title phase", () => {
     expect(duplicateAttempt.titleErrors[second.id]).toBe("duplicate");
   });
 
+  it("rejects near-identical Hebrew titles ('כלב' / 'הכלב') as duplicates and skips matching house titles on the ballot", () => {
+    const hebrewItems: DrawingPromptContent["items"] = Array.from({ length: 6 }, (_, i) => ({
+      id: `he-${i}`,
+      prompt: `פיל רוכב ${i}`,
+      houseTitles: ["הכלב", "כלב עם משקפיים", "חתול בים", "סוס על אופניים"],
+    }));
+    const players = makePlayers(3);
+    const ctx: GameContext<DrawingPromptContent> = {
+      players,
+      connectedIds: players.map((p) => p.id),
+      rng: createRng(7),
+      now: BASE_NOW,
+      content: { kind: "drawing-prompts", items: hebrewItems },
+    };
+    const state = finishAllDrawings(setup(ctx), ctx);
+    const artistId = currentArtistId(state);
+    const [first, second] = ctx.players.filter((p) => p.id !== artistId);
+    if (first === undefined || second === undefined) throw new Error("need two non-artist players");
+
+    const afterFirst = send(state, ctx, first.id, { type: "title", text: "כלב" });
+    expect(afterFirst.titles[first.id]).toBe("כלב");
+
+    // Second player writes "הכלב": rejected as duplicate (never "truth"), so both cannot appear on the ballot.
+    const dup = send(afterFirst, ctx, second.id, { type: "title", text: "הכלב" });
+    expect(dup.titles[second.id]).toBeUndefined();
+    expect(dup.titleErrors[second.id]).toBe("duplicate");
+    expect(buildPlayerView(dup, second.id).titleError).toBe("duplicate");
+
+    // Second player writes a distinct title; vote ballot skips the house title "הכלב" that matches first's "כלב".
+    const voted = send(dup, ctx, second.id, { type: "title", text: "הכלב עם משקפיים" });
+    expect(voted.phase).toBe("vote");
+    const ballotTexts = (voted.options ?? []).map((o) => o.text);
+    expect(ballotTexts).toContain("כלב");
+    expect(ballotTexts).not.toContain("הכלב");
+    expect(ballotTexts).toContain("הכלב עם משקפיים");
+    expect(ballotTexts).not.toContain("כלב עם משקפיים");
+  });
+
   it("advances to vote once every connected non-artist has titled", () => {
     const { ctx, state } = inTitlePhase(4);
     const next = titleAsEveryNonArtist(state, ctx);
