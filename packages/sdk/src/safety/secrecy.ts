@@ -5,7 +5,7 @@ import type { PlayerId } from "@opg/protocol";
 import { createRng } from "../rng";
 import type { ActionSecrecy, DealtSecret, SafeView, SecretAction } from "./contract";
 import { changedScreens, firstDifference } from "./diff";
-import { spread, type Beat, type Moment, type Rehearsal } from "./rehearsal";
+import { spread, takenIn, type Moment, type Rehearsal, type TakenBeat } from "./rehearsal";
 import { Table, TV, type Move } from "./table";
 
 /** How far two rooms are played side by side. Every secret is out long before this. */
@@ -29,12 +29,13 @@ function whose(table: Table, viewer: string): string {
 // ---------- What players send ----------
 
 /** A different action of the same type that the rules also take, or null when the bot has only one. */
-function otherAction(beat: Beat & { move: Move }): Move["action"] | null {
+function otherAction(beat: TakenBeat): Move["action"] | null {
   const { playerId, action } = beat.move;
   for (let seed = 1; seed <= MAX_TRIES; seed += 1) {
     const table = Table.load(beat.before);
-    const other = table.offer(playerId, createRng(seed));
-    if (other?.type !== action.type || JSON.stringify(other) === JSON.stringify(action)) continue;
+    const offers = [table.offer(playerId, createRng(seed)), table.rare(playerId, createRng(seed))];
+    const other = offers.find((offer) => offer?.type === action.type) ?? null;
+    if (other === null || JSON.stringify(other) === JSON.stringify(action)) continue;
     if (table.act(playerId, other)) return other;
   }
   return null;
@@ -54,7 +55,7 @@ interface Comparison {
 }
 
 /** Plays two rooms on in step, the sender idle in both, until the phase that shows the secret. */
-function compareUntilShown(beat: Beat & { move: Move }, other: Move["action"], secret: SecretAction<SafeView>): Comparison {
+function compareUntilShown(beat: TakenBeat, other: Move["action"], secret: SecretAction<SafeView>): Comparison {
   const { playerId, action } = beat.move;
   // The sender's own answer came out of these bots' dice. Rolled on from there, the next bot would
   // write the very same one, and be told it is taken in one room only.
@@ -77,13 +78,9 @@ function compareUntilShown(beat: Beat & { move: Move }, other: Move["action"], s
   return { compared, found: [] };
 }
 
-function isPlayed(beat: Beat): beat is Beat & { move: Move } {
-  return beat.move !== "wait";
-}
-
 /** The moves to try: some from the first phase that takes the action, and some from the whole game. */
-function sendersOf(type: string, games: Rehearsal["games"]): Array<Beat & { move: Move }> {
-  const sent = games.flatMap((game) => game.beats).filter(isPlayed).filter((beat) => beat.move.action.type === type);
+function sendersOf(type: string, games: Rehearsal["games"]): TakenBeat[] {
+  const sent = takenIn(games).filter((beat) => beat.move.action.type === type);
   const firstVisit = sent.filter((beat) => beat.phase === sent[0]?.phase && beat.visit === sent[0]?.visit);
   return [...new Set([...spread(firstVisit, SENDERS_PER_ACTION), ...spread(sent, SENDERS_PER_ACTION)])];
 }

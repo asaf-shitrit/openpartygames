@@ -52,6 +52,12 @@ function heaviest(view: SketchPlayerView, rng: Rng): SketchAction | null {
   return { type: "strokes", linkId: view.myLinkId, from: view.myStrokeCount, strokes };
 }
 
+/** Undoes the last stroke of a drawing still on the pad. */
+function rarely({ phase, myDone, myLinkId, myStrokeCount }: SketchPlayerView): SketchAction | null {
+  if (phase !== "draw" || myDone || myLinkId === null || myStrokeCount === 0) return null;
+  return { type: "truncate", linkId: myLinkId, from: myStrokeCount, to: myStrokeCount - 1 };
+}
+
 /** A finished link goes to one player in the next round, and to the room in the replay. */
 const LINK = {
   shownIn: ["replay", "vote", "favourite"],
@@ -72,10 +78,17 @@ export const sketchPhoneSafety: GameSafety<SketchState, SketchAction, SketchHost
   dealt: {
     "a link the replay has not shown": { change: changeHiddenLink, knownBy: holdersOf },
     "the phrases another player is offered": {
-      change: (state) => ({ ...state, suggestions: { ...state.suggestions, [state.playerIds[0] ?? ""]: ["changed"] } }),
+      change: (state) => ({
+        ...state,
+        suggestions: { ...state.suggestions, [state.playerIds[0] ?? ""]: ["changed"] },
+        suggestionIds: ["changed"],
+      }),
       knownBy: (state) => state.playerIds.slice(0, 1),
     },
   },
   points: (view) => view.myChainPoints,
   heaviest,
+  rarely,
+  // Whose chain is replayed next. The screens name its owner when it comes up.
+  harmless: ["replayOrder.*"],
 };

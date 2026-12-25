@@ -1,8 +1,20 @@
 // Real or Nah's entry in the shared safety suite (@opg/sdk/safety).
-import type { FactContent } from "@opg/sdk";
+import type { Fact, FactContent } from "@opg/sdk";
 import type { GameSafety } from "@opg/sdk/safety";
 import { realOrNah } from "../index";
 import { ronPhaseSchema, type RonAction, type RonHostView, type RonOption, type RonPlayerView, type RonState } from "../types";
+
+/** A fact with everything but its prompt changed: each of these gives the answer away, or a decoy for one. */
+function withoutTruth(fact: Fact): Fact {
+  return {
+    ...fact,
+    id: "changed",
+    answer: "changed",
+    alternates: fact.alternates.map((_, at) => `changed alternate ${at}`),
+    decoys: fact.decoys.map((_, at) => `changed decoy ${at}`),
+    source: { title: "changed", url: "https://example.org/changed" },
+  };
+}
 
 /** Where on the ballot the first lie by a player is, or -1. */
 function firstLie(options: readonly RonOption[]): number {
@@ -11,7 +23,7 @@ function firstLie(options: readonly RonOption[]): number {
 
 /** The ballot with that lie written by nobody, as a house decoy is. */
 function disowned(options: readonly RonOption[]): RonOption[] {
-  return options.map((option, at) => (at === firstLie(options) ? { ...option, authorId: null } : option));
+  return options.map((option, at) => (at === firstLie(options) ? { ...option, authorId: null, isDecoy: true } : option));
 }
 
 function authorOfFirstLie(state: RonState): string[] {
@@ -38,12 +50,12 @@ export const realOrNahSafety: GameSafety<RonState, RonAction, RonHostView, RonPl
       change: (state) =>
         state.phase === "reveal"
           ? null
-          : { ...state, facts: state.facts.map((fact, at) => (at === state.factIndex ? { ...fact, answer: "changed" } : fact)) },
+          : { ...state, facts: state.facts.map((fact, at) => (at === state.factIndex ? withoutTruth(fact) : fact)) },
     },
     "a fact still to come": {
       change: (state) => ({
         ...state,
-        facts: state.facts.map((fact, at) => (at > state.factIndex ? { ...fact, prompt: "changed ____", answer: "changed" } : fact)),
+        facts: state.facts.map((fact, at) => (at > state.factIndex ? { ...withoutTruth(fact), prompt: "changed ____" } : fact)),
       }),
     },
     "which option is the truth": {
@@ -58,4 +70,5 @@ export const realOrNahSafety: GameSafety<RonState, RonAction, RonHostView, RonPl
     },
   },
   points: (view) => view.myPoints,
+  rarely: (view) => (view.canAutoLie === true ? { type: "auto-lie" } : null),
 };

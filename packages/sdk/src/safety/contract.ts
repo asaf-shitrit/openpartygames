@@ -58,6 +58,16 @@ export interface GameSafety<
    * send more than a line of text needs one; the others are measured with their own bot.
    */
   heaviest?(view: PlayerView, rng: Rng): Action | null;
+  /**
+   * What a player can send that the bot never does, such as an undo, or null when there is no such
+   * move now. The suite mixes these into the bots' games and fails while any action goes unplayed.
+   */
+  rarely?(view: PlayerView, rng: Rng, isVip: boolean): Action | null;
+  /**
+   * Fields of the state the game deals at random that anyone may know early, as a failure names
+   * them (`replayOrder.*`). Any other it deals and the TV does not show yet has to be in `dealt`.
+   */
+  harmless?: readonly string[];
 }
 
 /** An action as it travels: JSON with a type. */

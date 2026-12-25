@@ -8,22 +8,29 @@ import { rehearse, SAFETY_RULES, safetyRuns, type AnyGameSafety } from "./index"
 import { spread } from "./rehearsal";
 import { MAX_SAVED_ROOM_BYTES } from "./size";
 import { Table } from "./table";
+import { otherValue } from "./unlisted";
 
 /** What one rule says about an entry, at a table that can lose a player and still play on. */
-function verdict(safety: AnyGameSafety, rule: string): string[] {
+function verdict(make: () => AnyGameSafety, rule: string): string[] {
   const found = SAFETY_RULES.find(({ name }) => name === rule);
   if (found === undefined) throw new Error(`no rule "${rule}"`);
-  return found.check(rehearse({ safety, players: 4, sharedScreen: true }));
+  return found.check(rehearse({ safety: make(), copies: [make(), make()], players: 4, sharedScreen: true }));
 }
 
 function tableNames(safety: AnyGameSafety): string[] {
-  return safetyRuns(safety).map(({ name }) => name);
+  return safetyRuns(safety, []).map(({ name }) => name);
 }
 
+const PLAYED = "every action gets played";
+const LISTED = "every secret the game deals is listed";
+const IN_PLACE = "the rules never edit a state in place";
 const SENT = "what a player sends stays secret until its reveal";
 const DEALT = "what the game deals stays secret until its reveal";
 const RETURNS = "a returning player gets the seat, the screen and the deadline back";
 const LEAVES = "the game goes on without whoever leaves";
+const EMPTIED = "a phase keeps its time when every phone drops";
+const KEPT = "what a player sent counts though phones drop";
+const KICKED = "a kick that leaves nobody to act ends the phase";
 const RESTORES = "a restored room plays on as if never interrupted";
 const TIMERS = "every phase ends by itself";
 const BAD_INPUT = "bad input changes nothing";
@@ -40,6 +47,9 @@ const PLANTED: ReadonlyArray<[flaw: Flaw, rule: string, says: string]> = [
   ["stops its clock on a kick", LEAVES, "a player is kicked: the game got stuck in"],
   ["keeps a kicked player's score", LEAVES, "do not list exactly the players still in the game"],
   ["ends when a player drops", LEAVES, "leaves for good: the game got stuck in"],
+  ["hurries an empty room", EMPTIED, "every phone drops: the phase had 30s left and now has 8s left"],
+  ["loses the picks of whoever is away", KEPT, '"pick" is sent and every phone drops: once the time is up the TV\'s `pick'],
+  ["waits on after a kick while others are away", KICKED, "the last player to act is kicked: the phase goes on"],
   ["keeps a Set in its state", RESTORES, 'a room restored in "pick" plays on differently: `game.view.extra` on the TV'],
   ["keeps a Set no screen shows", RESTORES, "`game.state.ballast` in the saved room"],
   ["has a reveal without a clock", TIMERS, 'with nobody playing, the game got stuck in "reveal"'],
@@ -58,10 +68,16 @@ const PLANTED: ReadonlyArray<[flaw: Flaw, rule: string, says: string]> = [
   ["sends too much", SIZE, "a screen is sent"],
   ["saves too much", SIZE, `bytes, over ${MAX_SAVED_ROOM_BYTES}`],
   ["has a bot that sends too much", SIZE, "characters, over 4096"],
+  ["has an action no one plays", PLAYED, '"scribble" was never played'],
+  ["lets anyone scribble", BAD_INPUT, '"scribble" from a player whose move it is not changed the room'],
+  ["deals a hint it does not list", LISTED, 'the game deals `hint` and the TV does not show it in "pick"'],
+  ["remembers the first pick outside its state", RESTORES, "the game keeps something outside its saved state"],
+  ["files a pick in place", IN_PLACE, 'in "pick": TypeError: Cannot add property'],
+  ["sorts its options in a view", IN_PLACE, "TypeError: Cannot assign to read only property"],
 ];
 
 describe("the safety suite", () => {
-  for (const { name, setting, rules } of safetyRuns(pickSafety())) {
+  for (const { name, setting, rules } of safetyRuns(pickSafety(), [pickSafety(), pickSafety()])) {
     it(`passes a sound game: ${name}`, () => {
       const rehearsal = rehearse(setting);
       expect(rules.flatMap(({ check }) => check(rehearsal))).toEqual([]);
@@ -70,7 +86,7 @@ describe("the safety suite", () => {
 
   for (const [flaw, rule, says] of PLANTED) {
     it(`catches a game that ${flaw}`, () => {
-      expect(verdict(pickSafety(flaw), rule).join("\n")).toContain(says);
+      expect(verdict(() => pickSafety(flaw), rule).join("\n")).toContain(says);
     });
   }
 
@@ -80,16 +96,40 @@ describe("the safety suite", () => {
 
   it("refuses an entry whose secrets are never put to the test", () => {
     const entry = pickSafety();
-    expect(verdict({ ...entry, dealt: { "a word": { change: () => null } } }, DEALT)).toEqual([
+    expect(verdict(() => ({ ...entry, dealt: { "a word": { change: () => null } } }), DEALT)).toEqual([
       "a word was never a secret: `change` returned nothing new",
     ]);
     const shownAtOnce = { ...entry, actions: { ...entry.actions, pick: { shownIn: ["pick", "reveal"] } } };
-    expect(verdict(shownAtOnce, SENT)).toEqual([expect.stringContaining('"pick" was never compared')]);
+    expect(verdict(() => shownAtOnce, SENT)).toEqual([expect.stringContaining('"pick" was never compared')]);
+  });
+
+  it("names the secrets an entry leaves out, and the harmless fields nothing deals", () => {
+    const entry = pickSafety();
+    expect(verdict(() => ({ ...entry, dealt: {} }), LISTED)).toEqual([
+      'the game deals `words.*.right` and the TV does not show it in "pick": list it in `dealt`, or in `harmless`',
+      'the game deals `words.*.options.*` and the TV does not show it in "pick": list it in `dealt`, or in `harmless`',
+    ]);
+    expect(verdict(() => ({ ...entry, dealt: {}, harmless: ["words.*.right", "words.*.options.*"] }), LISTED)).toEqual([]);
+    expect(verdict(() => ({ ...entry, harmless: ["round"] }), LISTED)).toEqual([
+      "`round` is listed as harmless, but the game deals no such thing",
+    ]);
+  });
+
+  it("says when a game gets stuck before a restored room could differ", () => {
+    expect(verdict(() => pickSafety("has a reveal without a clock"), RESTORES)).toEqual([
+      'a room restored in "reveal" plays on differently: it gets stuck',
+    ]);
+  });
+
+  it("cannot vouch for a module without fresh copies of it", () => {
+    const { setting, rules } = safetyRuns(pickSafety(), [])[0] ?? {};
+    const restores = rules?.find(({ name }) => name === RESTORES);
+    expect(setting && restores?.check(rehearse(setting))).toEqual(["the rule needs two fresh copies of the game's module"]);
   });
 
   it("lets a phase wait in full for a missing player when the game says so", () => {
     const entry = { ...pickSafety("waits in full for a missing player"), waitsInFull: ["pick"] };
-    expect(verdict(entry, RETURNS)).toEqual([]);
+    expect(verdict(() => entry, RETURNS)).toEqual([]);
   });
 
   it("runs the smallest, a middle and the largest table, and phones only where the game allows it", () => {
@@ -111,6 +151,17 @@ describe("Table", () => {
     const content: WordPairContent = { kind: "word-pairs", items: [{ crew: "tea", decoy: "coffee" }] };
     const open = () => Table.open({ safety: pickSafety(), content, players: 2, seed: 1, sharedScreen: true });
     expect(open).toThrow("start-game did not request content");
+  });
+});
+
+describe("otherValue", () => {
+  it("swaps a value for another of its kind, and a player for another player", () => {
+    const roster = ["p1", "p2"];
+    expect(otherValue(true, roster)).toBe(false);
+    expect(otherValue(3, roster)).toBe(4);
+    expect(otherValue("p1", roster)).toBe("p2");
+    expect(otherValue("p2", roster)).toBe("p1");
+    expect(otherValue("a word", roster)).not.toBe("a word");
   });
 });
 
