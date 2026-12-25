@@ -301,6 +301,76 @@ describe("secrets", () => {
   });
 });
 
+/** The same vote once per link `voter` may pick, with nothing else different. */
+function votePerChoice(state: SketchState, voter: string, ctx: GameContext<DrawingPromptContent>): SketchState[] {
+  return votableLinks(state, voter).map((link) => onAction(state, voter, { type: "vote", linkId: link.id }, ctx));
+}
+
+/** What everyone but `voter` is sent: the TV, and each of the other phones. */
+function viewsForOthers(state: SketchState, voter: string) {
+  const others = state.playerIds.filter((id) => id !== voter);
+  return {
+    tv: buildHostView(state),
+    phones: Object.fromEntries(others.map((id) => [id, buildPlayerView(state, id)])),
+  };
+}
+
+describe("the vote phase never leaks who voted for whom", () => {
+  const VOTERS = ["p1", "p2", "p3", "p4"];
+
+  function atVote() {
+    const ctx = makeCtx(VOTERS.length);
+    const vote = playOut(setup(ctx), ctx, (each) => each.phase === "vote");
+    expect(vote.phase).toBe("vote");
+    return { vote, ctx };
+  }
+
+  it.each(VOTERS)("no other phone, nor the TV, changes with the link %s picks", (voter) => {
+    const { vote, ctx } = atVote();
+    const states = votePerChoice(vote, voter, ctx);
+    expect(new Set(states.map((state) => state.votes[voter])).size).toBeGreaterThan(1);
+    const [first, ...rest] = states.map((state) => viewsForOthers(state, voter));
+    for (const views of rest) expect(views).toStrictEqual(first);
+  });
+
+  it.each(VOTERS)("nor when others have already voted before %s", (voter) => {
+    const { vote, ctx } = atVote();
+    let partly = vote;
+    for (const id of VOTERS.filter((each) => each !== voter).slice(0, 2)) {
+      partly = votePerChoice(partly, id, ctx)[0] ?? partly;
+    }
+    expect(buildHostView(partly).votedIds).toHaveLength(2);
+    const states = votePerChoice(partly, voter, ctx);
+    expect(states.map((state) => state.phase)).toEqual(states.map(() => "vote"));
+    const [first, ...rest] = states.map((state) => viewsForOthers(state, voter));
+    expect(rest.length).toBeGreaterThan(0);
+    for (const views of rest) expect(views).toStrictEqual(first);
+  });
+
+  it("still says who has voted, and gives the voter their own choice back", () => {
+    const { vote, ctx } = atVote();
+    for (const state of votePerChoice(vote, "p1", ctx)) {
+      expect(buildHostView(state).votedIds).toEqual(["p1"]);
+      for (const id of state.playerIds) expect(buildPlayerView(state, id).votedIds).toEqual(["p1"]);
+      expect(buildPlayerView(state, "p1").myVote).toBe(state.votes.p1);
+      expect(buildPlayerView(state, "p2").myVote).toBeNull();
+    }
+  });
+
+  it("shows every count once the vote has closed", () => {
+    const { vote, ctx } = atVote();
+    const favourite = voteRound(vote, ctx);
+    expect(favourite.phase).toBe("favourite");
+    const counts = buildHostView(favourite).voteCounts ?? {};
+    expect(Object.values(counts).reduce((sum, votes) => sum + votes, 0)).toBe(VOTERS.length);
+    for (const link of chainLinks(favourite, currentChain(favourite) ?? 0)) {
+      const view = buildPlayerView(favourite, link.authorId);
+      expect(view.voteCounts).toEqual(counts);
+      expect(view.myLinkVotes).toBe(counts[link.id]);
+    }
+  });
+});
+
 describe("what the waiting screens are told", () => {
   it("names who has a sent link now, and shows a player only their own finished drawing", () => {
     const ctx = makeCtx(3);

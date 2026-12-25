@@ -27,6 +27,8 @@ import type { CardProps } from "@opg/ui";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { GameIcon, takesWholeRow } from "../games";
+import { cardDensity } from "./card-density";
+import type { CardDensity } from "./card-density";
 import { TvPage } from "./shared";
 import { formatPlayerCount } from "./PhoneVipControls";
 
@@ -65,27 +67,24 @@ function cardLook(selected: boolean): CardLook {
 }
 
 /**
- * Two columns, whatever the count. `wide` is the roomy look for one or two games. From three
- * on, `dense` puts the icon beside the name, so three rows with every blurb in full fit the
- * 700px the stage leaves for them.
+ * Two columns, whatever the count. From three games on, the icon sits beside the name so that
+ * every row fits the 700px the stage leaves for them.
  */
-type CardDensity = "wide" | "dense";
-
-function cardDensity(gameCount: number): CardDensity {
-  return gameCount <= 2 ? "wide" : "dense";
-}
-
 interface CardMetrics {
   gridGap: number;
   padding: string;
   gap: number;
   icon: number;
   name: number;
-  blurb: number;
+  /** Null leaves the description off the card; the packs panel shows the picked game's. */
+  blurb: number | null;
+  blurbLineHeight: number;
   meta: number;
   stamp: number;
   /** Where the stamp sits: clear in the roomy card's corner, across the dense card's edge. */
   stampTop: number;
+  /** Shares out the height the rows leave over, so a short list does not huddle at the top. */
+  fillRows: boolean;
 }
 
 const CARD_METRICS = {
@@ -96,9 +95,11 @@ const CARD_METRICS = {
     icon: 120,
     name: 64,
     blurb: 34,
+    blurbLineHeight: 1.3,
     meta: 30,
     stamp: 38,
     stampTop: 22,
+    fillRows: false,
   },
   dense: {
     gridGap: 18,
@@ -107,16 +108,48 @@ const CARD_METRICS = {
     icon: 56,
     name: 40,
     blurb: 28,
+    blurbLineHeight: 1.3,
     meta: 28,
     stamp: 28,
     // Stamped over the border: inside the card it would cover the end of a long name.
     stampTop: -26,
+    fillRows: false,
+  },
+  snug: {
+    gridGap: 14,
+    padding: "10px 22px",
+    gap: 2,
+    icon: 44,
+    name: 36,
+    blurb: 28,
+    blurbLineHeight: 1.2,
+    meta: 28,
+    stamp: 28,
+    stampTop: -30,
+    fillRows: true,
+  },
+  compact: {
+    gridGap: 14,
+    padding: "10px 22px",
+    gap: 4,
+    icon: 52,
+    name: 36,
+    blurb: null,
+    blurbLineHeight: 1.3,
+    meta: 28,
+    stamp: 28,
+    stampTop: -30,
+    fillRows: true,
   },
 } satisfies Record<CardDensity, CardMetrics>;
 
+const ICON_BESIDE_NAME: CSSProperties = { display: "flex", alignItems: "center", gap: 14 };
+
 const TITLE_STYLE = {
   wide: { display: "flex", flexDirection: "column", gap: 14 },
-  dense: { display: "flex", alignItems: "center", gap: 14 },
+  dense: ICON_BESIDE_NAME,
+  snug: ICON_BESIDE_NAME,
+  compact: ICON_BESIDE_NAME,
 } satisfies Record<CardDensity, CSSProperties>;
 
 function UnavailableNote({ t, size }: { t: Dictionary; size: number }) {
@@ -179,6 +212,8 @@ function GameCard({
       style={{
         gridColumn: wholeRow ? "1 / -1" : undefined,
         opacity: unavailable ? 0.55 : undefined,
+        // A grid of one, so the card grows with its row.
+        display: metrics.fillRows ? "grid" : undefined,
       }}
     >
       <Card
@@ -187,6 +222,7 @@ function GameCard({
           padding: metrics.padding,
           display: "flex",
           flexDirection: "column",
+          justifyContent: "center",
           gap: metrics.gap,
         }}
       >
@@ -195,7 +231,11 @@ function GameCard({
           <GameIcon id={game.id} size={metrics.icon} />
           <Marker size={metrics.name}>{game.name}</Marker>
         </div>
-        <div style={{ fontSize: metrics.blurb, lineHeight: 1.3 }}>{game.blurb}</div>
+        {metrics.blurb === null ? null : (
+          <div style={{ fontSize: metrics.blurb, lineHeight: metrics.blurbLineHeight }}>
+            {game.blurb}
+          </div>
+        )}
         {/* In place of the player range: the card stays one height, and nobody can play it yet. */}
         {unavailable ? (
           <UnavailableNote t={t} size={metrics.meta} />
@@ -219,19 +259,46 @@ function GameCard({
   );
 }
 
+interface PanelMetrics {
+  padding: string;
+  gap: number;
+  title: number;
+  packRow: number;
+  packName: number;
+}
+
+const PANEL_METRICS: PanelMetrics = {
+  padding: "30px 34px",
+  gap: 18,
+  title: 50,
+  packRow: 70,
+  packName: 32,
+};
+
+/** Tighter, to make room for the picked game's description above the packs. */
+const PANEL_WITH_BLURB_METRICS: PanelMetrics = {
+  padding: "22px 34px",
+  gap: 14,
+  title: 40,
+  packRow: 62,
+  packName: 28,
+};
+
 function PackRow({
   t,
   pack,
+  metrics,
   last,
 }: {
   t: Dictionary;
   pack: PackSummary;
+  metrics: PanelMetrics;
   last: boolean;
 }) {
   return (
     <div
       style={{
-        height: 70,
+        height: metrics.packRow,
         display: "flex",
         alignItems: "center",
         gap: 16,
@@ -241,7 +308,9 @@ function PackRow({
       <div
         style={{
           flexGrow: 1,
-          fontSize: 32,
+          fontSize: metrics.packName,
+          // Two lines of a long name still fit inside the row's dashed rules.
+          lineHeight: 1.1,
           fontWeight: 700,
           color: pack.enabled ? "var(--opg-ink)" : "var(--opg-ink-secondary)",
         }}
@@ -303,32 +372,40 @@ function PacksPanel({
   t,
   packs,
   selectedGame,
+  withBlurb,
 }: {
   t: Dictionary;
   packs: PackSummary[];
   selectedGame: GameSummary | null;
+  /** The cards have no room for descriptions, so the picked game's goes here. */
+  withBlurb: boolean;
 }) {
+  const metrics = withBlurb ? PANEL_WITH_BLURB_METRICS : PANEL_METRICS;
   return (
     <Card
       variant="M"
       style={{
-        padding: "30px 34px",
+        padding: metrics.padding,
         display: "flex",
         flexDirection: "column",
-        gap: 18,
+        gap: metrics.gap,
       }}
     >
-      <Marker level={2} size={50}>
+      <Marker level={2} size={metrics.title}>
         {selectedGame
           ? format(t.picker.gamePacks, { game: selectedGame.name })
           : t.picker.packs}
       </Marker>
+      {withBlurb && selectedGame ? (
+        <div style={{ fontSize: 28, lineHeight: 1.3 }}>{selectedGame.blurb}</div>
+      ) : null}
       <div style={{ display: "flex", flexDirection: "column" }}>
         {packs.map((pack, index) => (
           <PackRow
             key={pack.id}
             t={t}
             pack={pack}
+            metrics={metrics}
             last={index === packs.length - 1}
           />
         ))}
@@ -422,6 +499,7 @@ export function TvGamePicker({ view }: { view: HostRoomView }) {
   const active = countActivePlayers(view.players);
   const justPicked = useJustPicked(view.selectedGameId);
   const density = cardDensity(view.games.length);
+  const metrics = CARD_METRICS[density];
 
   return (
     <TvPage>
@@ -442,9 +520,10 @@ export function TvGamePicker({ view }: { view: HostRoomView }) {
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-            gap: CARD_METRICS[density].gridGap,
+            gap: metrics.gridGap,
             paddingTop: 8,
-            alignContent: "start",
+            alignSelf: metrics.fillRows ? "stretch" : "start",
+            alignContent: metrics.fillRows ? "stretch" : "start",
           }}
         >
           {view.games.map((game, index) => (
@@ -460,7 +539,12 @@ export function TvGamePicker({ view }: { view: HostRoomView }) {
           ))}
         </div>
 
-        <PacksPanel t={t} packs={view.packs} selectedGame={selectedGame} />
+        <PacksPanel
+          t={t}
+          packs={view.packs}
+          selectedGame={selectedGame}
+          withBlurb={metrics.blurb === null}
+        />
       </div>
 
       <PickerFooter t={t} vipName={footerName(t, vip)} activePlayers={active} />

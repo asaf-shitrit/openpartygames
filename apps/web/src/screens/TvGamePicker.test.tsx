@@ -269,6 +269,36 @@ describe("TvGamePicker", () => {
     expect(screen.getByText(blurb).style.overflow).toBe("");
   });
 
+  /** `count` games with a name and a description each of their own; the first is picked. */
+  function pickerWith(count: number) {
+    const games = Array.from({ length: count }, (_, index) =>
+      makeGame({ id: `game-${index}`, name: `Game ${index}`, blurb: `Description ${index}` }),
+    );
+    return renderLocalized(<TvGamePicker view={makeHostView({ games, selectedGameId: "game-0" })} />);
+  }
+
+  it("describes every game on its own card while there are six or fewer", () => {
+    pickerWith(6);
+    expect(screen.getAllByText(/^Description \d$/)).toHaveLength(6);
+  });
+
+  it("names all ten games and describes only the picked one, beside its packs", () => {
+    pickerWith(10);
+    expect(screen.getAllByText(/^Game \d$/)).toHaveLength(10);
+    const described = screen.getAllByText(/^Description \d$/);
+    expect(described.map((el) => el.textContent)).toEqual(["Description 0"]);
+    expect(described[0]?.previousElementSibling?.textContent).toBe("Game 0 packs");
+  });
+
+  it("describes nothing in a long list until a game is picked", () => {
+    const games = Array.from({ length: 7 }, (_, index) =>
+      makeGame({ id: `game-${index}`, name: `Game ${index}`, blurb: `Description ${index}` }),
+    );
+    renderLocalized(<TvGamePicker view={makeHostView({ games, selectedGameId: "" })} />);
+    expect(screen.queryByText(/^Description/)).toBeNull();
+    expect(screen.getByText("Packs")).toBeTruthy();
+  });
+
   it("pops and tapes the newly picked card when the pick changes live", () => {
     const engine = new FakeEngine();
     const { rerender } = renderLocalized(

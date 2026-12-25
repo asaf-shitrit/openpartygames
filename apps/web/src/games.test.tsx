@@ -2,11 +2,7 @@ import { en, he, LocaleProvider } from "@opg/i18n";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { imposter } from "@opg/game-imposter";
-import { mostLikelyTo } from "@opg/game-most-likely-to";
 import { mostLikelyToAwardCopy } from "@opg/game-most-likely-to/award-copy";
-import { doodleBluff } from "@opg/game-doodle-bluff";
-import { realOrNah } from "@opg/game-real-or-nah";
 import type { GameUi } from "@opg/ui";
 import {
   awardCopyFor,
@@ -16,10 +12,12 @@ import {
   gameUiFor,
   LANDING_GAMES,
   preloadGameUi,
+  REGISTERED_GAME_IDS,
   registerGame,
   takesWholeRow,
 } from "./games";
 import { finaleBeats } from "./screens/finale-timeline";
+import { REGISTERED_GAMES } from "./screens/fixtures/games";
 import { makePlayerView } from "./screens/fixtures/room";
 
 afterEach(cleanup);
@@ -80,10 +78,14 @@ describe("LANDING_GAMES", () => {
 });
 
 describe("registry", () => {
-  const definitions = [imposter, realOrNah, mostLikelyTo, doodleBluff];
+  const definitions = REGISTERED_GAMES.map(({ definition }) => definition);
 
-  it.each(definitions)("registers screens for $id", (game) => {
-    expect(gameUiFor(game.id)).not.toBeNull();
+  // The Worker's own list is held to these in scripts/game-registry.test.ts: only a test outside
+  // both apps may read the two of them.
+  it("has the same games as the landing page and the fixtures the tests walk", () => {
+    const registered = new Set(REGISTERED_GAME_IDS);
+    expect(new Set(LANDING_GAMES.map((game) => game.id))).toEqual(registered);
+    expect(new Set(definitions.map((game) => game.id))).toEqual(registered);
   });
 
   it.each(definitions)("keeps $id landing details in step with its rules", (game) => {
@@ -318,7 +320,7 @@ describe("the finale does not depend on a game's screens having loaded", () => {
     expect(crownAt(describable(pending).length)).toBe(crownAt(1));
   });
 
-  it.each(["imposter", "real-or-nah", "most-likely-to", "doodle-bluff"])(
+  it.each(REGISTERED_GAME_IDS)(
     "has %s's award copy in the registry before any chunk is asked for",
     (id) => {
       expect(gameUiFor(id)?.awardCopy).toBeTypeOf("function");

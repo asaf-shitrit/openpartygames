@@ -216,7 +216,7 @@ export const sketchHostViewSchema = z.object({
   /** How many links of the chain on stage are revealed. */
   revealed: z.number(),
   votedIds: z.array(z.string()),
-  /** linkId -> votes, during `vote` and `favourite`. */
+  /** linkId -> votes, during `favourite`; null while the vote is open, when it would name voters. */
   voteCounts: z.record(z.string(), z.number()).nullable(),
   /** The chain's winning link, during `favourite`. */
   favouriteId: z.string().nullable(),
@@ -289,11 +289,12 @@ export const sketchPlayerViewSchema = z.object({
   options: z.array(sketchPlayerOptionSchema).nullable(),
   myVote: z.string().nullable(),
   votedCount: z.number(),
+  /** linkId -> votes, during `favourite`; null while the vote is open, when it would name voters. */
   voteCounts: z.record(z.string(), z.number()).nullable(),
   favouriteId: z.string().nullable(),
   /** Who voted for the favourite, once the vote has closed; empty before that. */
   favouriteVoterIds: z.array(z.string()),
-  /** Votes on this player's own link in the chain on stage. */
+  /** Votes on this player's own link in the chain on stage, during `favourite`; 0 before that. */
   myLinkVotes: z.number(),
   /** Points this player earned on the chain on stage. */
   myChainPoints: z.number(),

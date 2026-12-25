@@ -351,6 +351,12 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     label: "TV: final scores, the game was taken down",
     surface: "host",
   },
+  // Made-up games at the most each small card size holds (screens/card-density.ts), so a game
+  // that would outgrow the stage fails here before it ships.
+  { appId: "tv-landing-6", label: "TV: landing, 6 games", surface: "host" },
+  { appId: "tv-landing-10", label: "TV: landing, 10 games", surface: "host" },
+  { appId: "tv-game-picker-6", label: "TV: game picker, 6 games", surface: "host" },
+  { appId: "tv-game-picker-10", label: "TV: game picker, 10 games", surface: "host" },
   ...LIVE_SCREENS,
 ];
 

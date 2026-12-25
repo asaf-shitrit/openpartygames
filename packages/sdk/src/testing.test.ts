@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { tapGame, tapGameDealing, tapGameNoTv, TAP_POINTS, TAP_ROUND_MS, TAP_ROUNDS } from "./fixtures/tap-game";
+import { graceTapRound, tapGame, tapGameDealing, tapGameNoTv, TAP_POINTS, TAP_ROUND_MS, TAP_ROUNDS } from "./fixtures/tap-game";
 import type { TapAction, TapHostView, TapPlayerView, TapState } from "./fixtures/tap-game";
+import { pullInDeadline } from "./grace";
 import {
   createMemoryContentSource,
   minutesMatchLength,
   phaseLengths,
+  phasesGivenBack,
   runBotPlaythrough,
   startGamesInARow,
   viewsOfPlaythrough,
@@ -391,5 +393,50 @@ describe("phaseLengths", () => {
   it("throws when the game never finishes", () => {
     const stuck: typeof phasedTap = { ...phasedTap, bot: () => null, nextDeadline: () => null };
     expect(() => phaseLengths({ ...base, game: stuck })).toThrow("did not finish");
+  });
+});
+
+describe("phasesGivenBack", () => {
+  const graceTap: GameDefinition<Phased, TapAction, TapHostView, TapPlayerView, WordPairContent> = {
+    ...tapGame,
+    setup: (ctx) => named(tapGame.setup(ctx)),
+    onAction: (state, id, action, ctx) => named(tapGame.onAction(state, id, action, ctx)),
+    onDeadline: (state, ctx) => named(tapGame.onDeadline(state, ctx)),
+    onPlayerRemoved: (state) => state,
+    onPlayersChanged: graceTapRound,
+  };
+  const base = { content: wordPairs, players: 3, seed: 1 };
+
+  it("lists the phases whose timer a drop shortens", () => {
+    expect(phasesGivenBack({ ...base, game: graceTap })).toEqual(["round-1", "round-2", "round-3"]);
+    expect(phasesGivenBack({ ...base, game: { ...graceTap, onPlayersChanged: undefined } })).toEqual([]);
+  });
+
+  it("throws when a returning player does not get the time back", () => {
+    const stingy: typeof graceTap = {
+      ...graceTap,
+      onPlayersChanged: (state, ctx) => (ctx.connectedIds.length < 3 ? pullInDeadline(state, ctx.now) : state),
+    };
+    expect(() => phasesGivenBack({ ...base, game: stingy })).toThrow(
+      /round-1: due at 10000, 8000 once \S+ dropped at 0, 8000 after they came back/,
+    );
+  });
+
+  it("throws when a return after the shortened timer ran out opens the phase again", () => {
+    const reopening: typeof graceTap = {
+      ...graceTap,
+      onPlayersChanged: (state, ctx) =>
+        ctx.connectedIds.length < 3
+          ? pullInDeadline(state, ctx.now)
+          : { ...state, deadline: state.graceRestore?.to ?? state.deadline, graceRestore: undefined },
+    };
+    expect(() => phasesGivenBack({ ...base, game: reopening })).toThrow(
+      /round-1: over at 8000 without \S+, and open until 10000 once they came back then/,
+    );
+  });
+
+  it("throws when the game never finishes", () => {
+    const stuck: typeof graceTap = { ...graceTap, bot: () => null, nextDeadline: () => null };
+    expect(() => phasesGivenBack({ ...base, game: stuck })).toThrow("did not finish");
   });
 });

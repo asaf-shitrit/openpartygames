@@ -48,6 +48,7 @@ Reviewing a diff: apply every rule in `CODING_STANDARDS.md`.
 - TypeScript strict, ESM, no default exports except React route components. Workspace packages export `src/*.ts` directly.
 - Games and RoomCore are pure and deterministic: no `Date.now()`, `Math.random()`, timers or I/O. Use `ctx.now` and `ctx.rng`. State must be plain JSON. `scripts/purity.test.ts` scans the SDK, the protocol and every game's rules for these and fails `pnpm test` on a violation.
 - A player's view never contains another player's secrets.
+- Every game in `GAMES` keeps the rules of the shared safety suite (`packages/sdk/src/safety/`, run by `apps/worker/src/game-safety.test.ts`): secrets, returns, departures, restores, timers, bad input, scores, sizes. A new game joins with one entry; see "The safety suite" in `CONTRIBUTING.md`.
 - Don't add or upgrade dependencies without asking.
 - Player-visible copy: short, warm, plain. Never color alone for meaning (pair with icon/text). Copy comes from `packages/i18n`, not hardcoded English; a new key goes in both `en/` and `he/` with the same `{placeholders}` in each, enforced by `packages/i18n/src/placeholder-parity.test.ts`.
 - A screen a player cannot read or tap is a release blocker: nothing with words or a tap target may cross the screen edge, sit past the bottom of a screen that does not scroll, or be covered by anything else. `e2e/layout/` measures this in a real browser on every push; happy-dom reports every rect as zero, so no unit test can.
