@@ -287,15 +287,23 @@ function buildOptions(state: DoodleState, drawing: DrawingSlot, ctx: Ctx): Doodl
   return options;
 }
 
-/** No titles could arrive (nobody but the artist is connected): the round is abandoned. */
 function startVote(state: DoodleState, ctx: Ctx): DoodleState {
   const drawing = state.currentDrawingId === null ? undefined : state.drawings[state.currentDrawingId];
   if (drawing === undefined) return startNextRound(state, ctx);
-  const others = nonArtistIds(state, drawing.artistId).filter((id) => ctx.connectedIds.includes(id));
+  return { ...state, phase: "vote", options: buildOptions(state, drawing, ctx), deadline: ctx.now + inputMs(VOTE_MS, ctx) };
+}
+
+/**
+ * The title timer ran out, or the VIP skipped. The round is abandoned only when no title is in and
+ * nobody but the artist is connected: a title already sent always reaches a ballot.
+ */
+function titleTimeout(state: DoodleState, ctx: Ctx): DoodleState {
+  const others = state.playerIds.filter((id) => !isOnStageArtist(state, id));
+  const writerHere = others.some((id) => ctx.connectedIds.includes(id));
+  if (writerHere || Object.keys(state.titles).length > 0) return startVote(state, ctx);
   // The round never reached a ballot, so it does not count toward TITLED_MAX: the plan's
   // "shown count holds" (plan/0003, edge cases) applies, and the room still gets a full set.
-  if (others.length === 0) return startNextRound({ ...state, shownCount: state.shownCount - 1 }, ctx);
-  return { ...state, phase: "vote", options: buildOptions(state, drawing, ctx), deadline: ctx.now + inputMs(VOTE_MS, ctx) };
+  return startNextRound({ ...state, shownCount: state.shownCount - 1 }, ctx);
 }
 
 // ---------- Vote phase ----------
@@ -321,18 +329,12 @@ function isDone(state: DoodleState, playerId: PlayerId): boolean {
   return !canVoteOption(state.options, playerId) || state.votes[playerId] !== undefined;
 }
 
-/**
- * The title or vote on stage waits for its non-artists. Null when there is nobody to wait for,
- * and while none of them is connected: the clock then stays as it stands, neither pulled in nor
- * given back, and the phase does not end early.
- */
-function roundWait(state: DoodleState, ctx: Ctx): PhaseWait | null {
+/** The title or vote on stage waits for its non-artists. Null in a phase that waits for nobody. */
+function roundWait(state: DoodleState): PhaseWait | null {
   if (state.phase !== "title" && state.phase !== "vote") return null;
   const drawing = state.currentDrawingId === null ? undefined : state.drawings[state.currentDrawingId];
   if (drawing === undefined) return null;
-  const others = nonArtistIds(state, drawing.artistId);
-  if (!others.some((id) => ctx.connectedIds.includes(id))) return null;
-  return { playerIds: others, isDone: (id) => isDone(state, id) };
+  return { playerIds: nonArtistIds(state, drawing.artistId), isDone: (id) => isDone(state, id) };
 }
 
 function closeRound(state: DoodleState, ctx: Ctx): DoodleState {
@@ -346,7 +348,7 @@ function closeRound(state: DoodleState, ctx: Ctx): DoodleState {
  * server restart does not start this clock: the worker keeps seats "connected" for 20s after one.
  */
 function settleRound(state: DoodleState, ctx: Ctx): DoodleState {
-  const wait = roundWait(state, ctx);
+  const wait = roundWait(state);
   if (wait === null) return state;
   return everyoneDone(wait) ? closeRound(state, ctx) : graceDeadline(state, wait, ctx);
 }
@@ -442,7 +444,7 @@ type DeadlineHandler = (state: DoodleState, ctx: Ctx) => DoodleState;
 
 const DEADLINE_HANDLERS = {
   draw: endDraw,
-  title: startVote,
+  title: titleTimeout,
   vote: startReveal,
   reveal: endRound,
   gallery: (state: DoodleState) => endGallery(state),
@@ -464,7 +466,7 @@ function advanceIfReady(state: DoodleState, ctx: Ctx): DoodleState {
  * comes back before it runs out gets the rest of the phase's original timer back.
  */
 export function onPlayersChanged(state: DoodleState, ctx: Ctx): DoodleState {
-  const wait = state.phase === "draw" ? drawWait(state) : roundWait(state, ctx);
+  const wait = state.phase === "draw" ? drawWait(state) : roundWait(state);
   return wait === null ? state : graceDeadline(state, wait, ctx);
 }
 

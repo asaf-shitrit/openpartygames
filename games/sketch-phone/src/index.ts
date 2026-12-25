@@ -331,10 +331,7 @@ function closeVote(state: SketchState, ctx: Ctx): SketchState {
 
 function settleVote(state: SketchState, ctx: Ctx): SketchState {
   const wait = voteWait(state);
-  if (everyoneDone(wait)) return closeVote(state, ctx);
-  // With every phone gone this vote goes on the grace; the rounds get their timer back instead.
-  if (!state.playerIds.some((id) => ctx.connectedIds.includes(id))) return pullInDeadline(state, ctx.now);
-  return graceDeadline(state, wait, ctx);
+  return everyoneDone(wait) ? closeVote(state, ctx) : graceDeadline(state, wait, ctx);
 }
 
 /** Records a vote and closes the vote when the room is done. */
