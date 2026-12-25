@@ -102,6 +102,7 @@ export function buildHostView(state: ImposterState): ImposterHostView {
     clueLap: clueLap(state),
     currentSpeakerId: currentSpeakerId(state),
     doneSpeakerIds: [...state.doneSpeakerIds],
+    skippedSpeakerIds: [...(state.skippedSpeakerIds ?? [])],
     votedIds: Object.keys(state.votes),
     totals: { ...state.scores },
     guessLength: hostGuessLength(state),
@@ -194,6 +195,8 @@ export function buildPlayerView(
     clueLap: clueLap(state),
     currentSpeakerId: speaker,
     isMyTurn: speaker === playerId,
+    myTurnSkipped:
+      state.phase === "clues" && (state.skippedSpeakerIds ?? []).includes(playerId),
     turnStartedAt: state.turnStartedAt,
     nextSpeakerId: nextSpeakerId(state, speaker),
     myVote: state.votes[playerId] ?? null,

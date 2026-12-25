@@ -316,6 +316,16 @@
       }
     },
     {
+      "file": "TVImposterCluesSkipped.dc.html",
+      "title": "TV \u00b7 Imposter \u00b7 Clue turns, player skipped",
+      "page": "imposter",
+      "x": 0,
+      "y": 2400,
+      "w": 1920,
+      "h": 1080,
+      "screen": { "game": "imposter", "label": "Host: clues, player skipped" }
+    },
+    {
       "file": "TVImposterCluesLaps.dc.html",
       "title": "TV \u00b7 Imposter \u00b7 Clue turns, two laps (5 or fewer)",
       "page": "imposter",
@@ -344,6 +354,26 @@
       "w": 1920,
       "h": 1080,
       "screen": { "game": "imposter", "label": "Host: discuss" }
+    },
+    {
+      "file": "PhoneImposterCluesSkipped.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Clue turns, turn skipped",
+      "page": "imposter",
+      "x": 0,
+      "y": 3760,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Dov watching Priya's clue, turn skipped" }
+    },
+    {
+      "file": "PhoneImposterCluesSkippedHe.dc.html",
+      "title": "Phone \u00b7 Imposter \u00b7 Clue turns, turn skipped (Hebrew)",
+      "page": "imposter",
+      "x": 490,
+      "y": 3760,
+      "w": 390,
+      "h": 844,
+      "screen": { "game": "imposter", "label": "Phone: Dov watching Priya's clue, turn skipped" }
     },
     {
       "file": "PhoneImposterCluesLap.dc.html",
@@ -975,6 +1005,19 @@
       "screen": {
         "game": "imposter",
         "label": "Phone (no-TV): Priya result settled"
+      }
+    },
+    {
+      "file": "PhoneNoTvImposterCluesSkipped.dc.html",
+      "title": "Phone \u00b7 No-TV \u00b7 Imposter \u00b7 Clue turns, turn skipped",
+      "page": "no-tv",
+      "x": 2700,
+      "y": 2350,
+      "w": 390,
+      "h": 844,
+      "screen": {
+        "game": "imposter",
+        "label": "Phone (no-TV): Dov watching Priya's clue, turn skipped"
       }
     },
     {

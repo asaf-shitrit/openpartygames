@@ -929,7 +929,8 @@ describe("onPlayersChanged", () => {
 
     const after = onDeadline(held, withCtx(dc, { now: held.deadline ?? 0 }));
     expect(after.phase).toBe("clues");
-    expect(after.doneSpeakerIds).toContain(speaker);
+    expect(after.doneSpeakerIds).not.toContain(speaker);
+    expect(after.skippedSpeakerIds).toContain(speaker);
     expect(currentSpeaker(after)).not.toBe(speaker);
     expect(stillConnected).toContain(currentSpeaker(after));
   });
