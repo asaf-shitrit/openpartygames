@@ -1319,6 +1319,68 @@ describe("content loading", () => {
   });
 });
 
+describe("a running game this build no longer has", () => {
+  /** A room restored mid-game by a build with only `games` in it. */
+  function restoredWith(games: (typeof tapGame)[]) {
+    const h = makeRoom({ packs: [PACK_FAMILY] });
+    const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
+    startTap(h, idsOf(players));
+    joinMany(h.room, ["Late"], 0);
+    return { room: restoreRoom(h.room.snapshot(), games, () => "r1"), players };
+  }
+
+  it("goes to the results with nobody scored, crowned or left waiting", () => {
+    const { room } = restoredWith([tapGameNoTv]);
+
+    const res = room.resumeStart(5_000);
+
+    const view = room.hostView(5_000);
+    expect(res.changed).toBe(true);
+    expect(res.effects).toEqual([]);
+    expect(view.phase).toBe("lobby");
+    expect(view.lobbyScreen).toBe("results");
+    expect(view.lastResult).toEqual({
+      gameId: tapGame.id,
+      scores: {},
+      winnerIds: [],
+      completed: false,
+      finishedAt: 5_000,
+      awards: [],
+      gameRemoved: true,
+    });
+    expect(view.players.map((p) => p.crowns)).toEqual([0, 0, 0, 0]);
+    expect(view.players.some((p) => p.waitingForNextGame)).toBe(false);
+    expect(view.selectedGameId).toBe(tapGameNoTv.id);
+  });
+
+  it("still says so after another restart", () => {
+    const { room } = restoredWith([tapGameNoTv]);
+    room.resumeStart(5_000);
+
+    const again = restoreRoom(room.snapshot(), [tapGameNoTv], () => "r2");
+
+    expect(again.resumeStart(6_000).changed).toBe(false);
+    expect(again.hostView(6_000).lastResult?.gameRemoved).toBe(true);
+  });
+
+  it("can be reclaimed once everyone has left", () => {
+    const { room } = restoredWith([tapGameNoTv]);
+    room.resumeStart(5_000);
+    room.setHostConnected(false, 5_000);
+    for (const id of room.playerIds()) room.setConnected(id, false, 5_000);
+
+    expect(room.isIdleSince(5_999, 1_000)).toBe(false);
+    expect(room.isIdleSince(6_000, 1_000)).toBe(true);
+  });
+
+  it("is left alone when the build has it", () => {
+    const { room } = restoredWith([tapGame]);
+
+    expect(room.resumeStart(5_000).changed).toBe(false);
+    expect(room.hostView(5_000).phase).toBe("in-game");
+  });
+});
+
 /**
  * The window between "the VIP tapped Start" and "the content arrived" is the only time the
  * room accepts no commands at all, and the load that ends it lives outside the engine. These
@@ -2006,6 +2068,17 @@ describe("privacy", () => {
     for (const token of tokens) expect(json).not.toContain(token);
     expect(json).not.toContain(HOST_TOKEN);
     expect(tokens.every((t) => t.startsWith("t"))).toBe(true);
+  });
+});
+
+describe("idleAt", () => {
+  it("counts from when the last screen left, and is null while one is here", () => {
+    const h = makeRoom();
+    const { playerId } = join(h.room, "Maya", 0);
+    expect(h.room.idleAt(1_000)).toBeNull();
+    h.room.setHostConnected(false, 100);
+    h.room.setConnected(playerId, false, 200);
+    expect(h.room.idleAt(1_000)).toBe(1_200);
   });
 });
 

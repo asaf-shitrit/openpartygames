@@ -20,6 +20,7 @@ import {
   makePack,
   makePlayer,
   makeEndedEarlyResult,
+  makeRemovedGameResult,
   makePlayerView,
   makeResultWithAwards,
   makeTiedResult,
@@ -1037,6 +1038,43 @@ function TvFinalScoresEarlyEndScreen() {
   return <TvFinalScores view={view} clock={clockAt(SERVER_NOW)} />;
 }
 
+/** The VIP is who has the bar under the notice, so this phone is the fullest one. */
+function ResultsGameRemovedVipScreen() {
+  const view = makePlayerView({
+    you: "stress-0",
+    players: stressPlayers(),
+    lastResult: makeRemovedGameResult(),
+  });
+  return (
+    <PhoneResults
+      view={view}
+      clock={clockAt(SERVER_NOW)}
+      footer={<PhoneNextRoundBar onNextRound={ignore} />}
+    />
+  );
+}
+
+/** Everyone else waits on the VIP, whose name here is as long as a name can be. */
+function ResultsGameRemovedScreen() {
+  const view = makePlayerView({
+    you: "stress-7",
+    vipId: "stress-0",
+    players: stressPlayers(),
+    lastResult: makeRemovedGameResult(),
+  });
+  return <PhoneResults view={view} clock={clockAt(SERVER_NOW)} />;
+}
+
+function TvFinalScoresGameRemovedScreen() {
+  const view = makeHostView({
+    players: stressPlayers(),
+    vipId: "stress-0",
+    games: ALL_GAMES,
+    lastResult: makeRemovedGameResult(),
+  });
+  return <TvFinalScores view={view} clock={clockAt(SERVER_NOW)} />;
+}
+
 /** Every AppCase's `appId`, mapped to the component and fixture props it renders. */
 const APP_SCREEN_COMPONENTS = {
   join: JoinScreen,
@@ -1095,6 +1133,9 @@ const APP_SCREEN_COMPONENTS = {
   "tv-game-picker-no-content": TvGamePickerNoContentScreen,
   "tv-final-scores-long-winner": TvFinalScoresLongWinnerScreen,
   "tv-final-scores-early-end": TvFinalScoresEarlyEndScreen,
+  "results-game-removed": ResultsGameRemovedScreen,
+  "results-game-removed-vip": ResultsGameRemovedVipScreen,
+  "tv-final-scores-game-removed": TvFinalScoresGameRemovedScreen,
   "tv-landing-6": () => <TvLandingWith count={6} />,
   "tv-game-picker-6": () => <TvGamePickerWith count={6} />,
   "tv-landing-10": () => <TvLandingWith count={10} />,

@@ -106,6 +106,15 @@ export function makeEndedEarlyResult(
   });
 }
 
+/** A deploy removed the game while the room was playing it. No scores, no crown, no awards. */
+export function makeRemovedGameResult(): GameResultSummary {
+  return makeEndedEarlyResult({
+    gameId: "a-game-this-build-lost",
+    scores: {},
+    gameRemoved: true,
+  });
+}
+
 /** A result saved before `finishedAt` existed: always settled, straight to the scoreboard. */
 export function makeOldSaveResult(
   patch: Partial<GameResultSummary> = {},

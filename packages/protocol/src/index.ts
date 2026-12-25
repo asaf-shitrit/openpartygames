@@ -145,6 +145,11 @@ export interface GameResultSummary {
   finishedAt: number;
   /** Best first; empty when the game ended early or has no awards. */
   awards: Award[];
+  /**
+   * True when a deploy took this game away while the room was playing it. `completed` is false
+   * and `scores` is empty: only the game itself could have read them out of its state.
+   */
+  gameRemoved?: true;
 }
 
 export interface ActiveGameView {
