@@ -17,6 +17,7 @@ export {
   restoreDeadline,
 } from "./grace";
 export type { GraceRestore, PhaseWait } from "./grace";
+export { addPoints } from "./player-records";
 export { doubledRoundsLeft, FINAL_ROUND_MULTIPLIER, roundMultiplier } from "./final-round";
 export type { RoundPosition } from "./final-round";
 export { inputMs, isQuick, RELAXED_INPUT_FACTOR, RELAXED_REVEAL_EXTRA_MS, revealMs } from "./room-options";

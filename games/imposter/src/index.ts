@@ -1,6 +1,7 @@
 import { z, type ZodType } from "zod";
 // Imposter: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 import {
+  addPoints,
   contentItemId,
   everyoneDone,
   graceDeadline,
@@ -275,16 +276,12 @@ function addWordPoints(
     state.tally,
     state.playerIds,
   );
-  const nextScores = { ...state.scores };
-  for (const id of Object.keys(points)) {
-    nextScores[id] = (nextScores[id] ?? 0) + (points[id] ?? 0);
-  }
   return {
     ...state,
     phase: "result",
     pointsThisWord: points,
     pointsMultiplier,
-    scores: nextScores,
+    scores: addPoints(state.scores, points),
     deadline: ctx.now + resultDurationMs(state.caught),
     history: recordWordHistory(state, word),
   };

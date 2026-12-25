@@ -3,6 +3,8 @@ import type { PlayerId } from "@opg/protocol";
 import { roundMultiplier } from "@opg/sdk";
 import { FINAL_ROUNDS, MIN_VOTES_FOR_PICK, POINTS_PER_MATCH, type MltOutcome, type MltState } from "./state";
 
+export { addPoints } from "@opg/sdk";
+
 /** targetId -> voterIds, voters in roster order. Only targets with a vote appear. */
 export function tallyVotes(
   votes: Record<PlayerId, PlayerId>,
@@ -92,17 +94,4 @@ export function roundPoints(
   const points: Record<PlayerId, number> = {};
   for (const id of playerIds) points[id] = matched.has(id) ? POINTS_PER_MATCH * multiplier : 0;
   return points;
-}
-
-/** Adds `gained` into `scores`, keyed by playerId. Unknown ids in `gained` are ignored. */
-export function addPoints(
-  scores: Record<PlayerId, number>,
-  gained: Record<PlayerId, number>,
-) {
-  const next = { ...scores };
-  for (const id of Object.keys(gained)) {
-    if (next[id] === undefined) continue;
-    next[id] = (next[id] ?? 0) + (gained[id] ?? 0);
-  }
-  return next;
 }

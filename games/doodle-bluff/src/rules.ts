@@ -31,6 +31,8 @@ import {
   type DrawingSlot,
 } from "./state";
 
+export { addPoints } from "@opg/sdk";
+
 // ---------- Text ----------
 
 /** The shared comparison form: see normalizeAnswer in @opg/sdk. */
@@ -314,15 +316,6 @@ export function pointsFor(reveal: DoodleReveal, playerIds: readonly PlayerId[], 
   addTitlePoints(points, reveal.titles);
   credit(points, reveal.artistId, reveal.artistPoints);
   return points;
-}
-
-export function addPoints(scores: Record<PlayerId, number>, gained: Record<PlayerId, number>) {
-  const next = { ...scores };
-  for (const id of Object.keys(gained)) {
-    if (next[id] === undefined) continue;
-    next[id] = (next[id] ?? 0) + (gained[id] ?? 0);
-  }
-  return next;
 }
 
 // ---------- History and gallery ----------

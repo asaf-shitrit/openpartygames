@@ -13,6 +13,8 @@ import {
 import type { ChainLink, SketchState } from "./state";
 import { dealRounds, linkIdOf, TEXT_MAX_LENGTH } from "./state";
 
+export { addPoints } from "@opg/sdk";
+
 /**
  * Rules-level bound on the points in one "strokes" action, the same one Doodle Bluff uses: the
  * pad splits chunks by their serialized frame too, so this only turns a chunk that would not fit
@@ -219,15 +221,6 @@ export function pointsOnChain(state: SketchState, chain: number, perVote: number
     points[link.authorId] = current + votesOn(state, link.id) * perVote;
   }
   return points;
-}
-
-export function addPoints(scores: Record<PlayerId, number>, gained: Record<PlayerId, number>) {
-  const next = { ...scores };
-  for (const id of Object.keys(gained)) {
-    if (next[id] === undefined) continue;
-    next[id] = (next[id] ?? 0) + (gained[id] ?? 0);
-  }
-  return next;
 }
 
 // ---------- Removing a player ----------

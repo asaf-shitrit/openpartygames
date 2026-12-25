@@ -1,6 +1,7 @@
 import { z, type ZodType } from "zod";
 // Real or Nah: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 import {
+  addPoints,
   answersMatch,
   everyoneDone,
   graceDeadline,
@@ -306,16 +307,6 @@ function factPoints(reveal: RonReveal, playerIds: readonly PlayerId[], multiplie
   addTruthPoints(points, reveal.foundByIds, multiplier);
   addLiePoints(points, reveal.lies);
   return points;
-}
-
-function addPoints(
-  base: Record<PlayerId, number>,
-  gained: Record<PlayerId, number>,
-) {
-  const totals = { ...base };
-  for (const id of Object.keys(gained))
-    totals[id] = (totals[id] ?? 0) + (gained[id] ?? 0);
-  return totals;
 }
 
 function startReveal(state: RonState, ctx: Ctx): RonState {
