@@ -143,6 +143,7 @@ interface StoredResult {
   completed?: boolean;
   finishedAt?: number;
   awards?: Award[];
+  gameRemoved?: true;
 }
 
 /** Fields older snapshots never wrote, defaulted once so the view type always holds. */
@@ -166,6 +167,7 @@ export function resultSummary(stored: StoredResult): GameResultSummary {
     completed: stored.completed ?? base.winnerIds.length > 0,
     finishedAt: stored.finishedAt ?? 0,
     awards: stored.awards ?? [],
+    ...(stored.gameRemoved && { gameRemoved: stored.gameRemoved }),
   };
 }
 
@@ -670,6 +672,7 @@ class RoomImpl implements RoomCore {
 
   resumeStart(now: number): HandleResult {
     const out = newOut();
+    this.leaveRemovedGame(now, out);
     const pending = this.startingPending();
     if (!pending) return result(out);
     const def = this.gameDef(pending.gameId);
@@ -790,15 +793,28 @@ class RoomImpl implements RoomCore {
     const out = newOut();
     const p = this.getPlayer(playerId);
     if (!p) return result(out);
-    if (p.connected !== connected) {
-      p.connected = connected;
-      p.disconnectedAt = connected ? null : now;
-      out.changed = true;
-      this.ensureVip(now, out);
-      this.notifyPlayersChanged(now, out);
-    }
+    this.markConnected(p, connected, now, out);
     this.syncEmpty(now, out);
     return result(out);
+  }
+
+  /**
+   * The one place a seat goes on or offline, so the running game hears of every drop and every
+   * return. A seat already in that state changes nothing: a second tab or a replaced socket is
+   * not a return, and must not move a timer.
+   */
+  private markConnected(
+    seat: PlayerRecord,
+    connected: boolean,
+    now: number,
+    out: Out,
+  ): void {
+    if (seat.connected === connected) return;
+    seat.connected = connected;
+    seat.disconnectedAt = connected ? null : now;
+    out.changed = true;
+    this.ensureVip(now, out);
+    this.notifyPlayersChanged(now, out);
   }
 
   /** Gives the running game a chance to react to a connection flip, e.g. skip an absent speaker. */
@@ -909,6 +925,10 @@ class RoomImpl implements RoomCore {
     return now - since >= idleMs;
   }
 
+  idleAt(idleMs: number): number | null {
+    return this.emptySince === null ? null : this.emptySince + idleMs;
+  }
+
   /**
    * A lobby can always be reclaimed. So can a room past its start window: the start will
    * never complete, and every command is gated on some other phase, so an abandoned one
@@ -971,12 +991,7 @@ class RoomImpl implements RoomCore {
   private tryRejoin(token: string, now: number, out: Out): boolean {
     const existing = this.players.find((p) => p.token === token);
     if (!existing) return false;
-    if (!existing.connected) {
-      existing.connected = true;
-      existing.disconnectedAt = null;
-      out.changed = true;
-      this.ensureVip(now, out);
-    }
+    this.markConnected(existing, true, now, out);
     out.reply.push({
       t: "welcome",
       role: "player",
@@ -1038,16 +1053,13 @@ class RoomImpl implements RoomCore {
       return;
     }
     seat.token = this.newToken();
-    seat.connected = true;
-    seat.disconnectedAt = null;
+    this.markConnected(seat, true, now, out);
     out.reply.push({
       t: "welcome",
       role: "player",
       playerId: seat.id,
       token: seat.token,
     });
-    out.changed = true;
-    this.ensureVip(now, out);
     this.syncEmpty(now, out);
   }
 
@@ -1509,9 +1521,6 @@ class RoomImpl implements RoomCore {
       finishedAt: now,
       awards,
     };
-    this.phase = "lobby";
-    this.lobbyScreen = "results";
-    for (const p of this.players) p.waitingForNextGame = false;
     out.effects.push({
       type: "game-finished",
       gameId: game.gameId,
@@ -1519,9 +1528,38 @@ class RoomImpl implements RoomCore {
       durationMs: now - game.startedAt,
       completed,
     });
+    this.showResults(out);
+  }
+
+  /** Back to the lobby, on the results of the game that just stopped. */
+  private showResults(out: Out): void {
+    this.phase = "lobby";
+    this.lobbyScreen = "results";
+    for (const p of this.players) p.waitingForNextGame = false;
     this.game = null;
     this.pending = null;
     out.changed = true;
+  }
+
+  /**
+   * Leaves a running game this build does not have, because a deploy removed or renamed it.
+   * Nothing is left that could draw it, time it or end it, so the room would sit in it forever.
+   * The result says what happened rather than a one-off notice, since a deploy drops every
+   * socket and nobody is there to hear one. No "game-finished": when it really stopped is unknown.
+   */
+  private leaveRemovedGame(now: number, out: Out): void {
+    const game = this.game;
+    if (this.phase !== "in-game" || !game || this.gameDef(game.gameId)) return;
+    this.lastResult = {
+      gameId: game.gameId,
+      completed: false,
+      finishedAt: now,
+      gameRemoved: true,
+    };
+    if (!this.selectedGame()) {
+      this.selectedGameId = defaultGameId(this.games, this.sharedScreen);
+    }
+    this.showResults(out);
   }
 
   private collectScores(game: GameRuntime, def: AnyGame | undefined) {

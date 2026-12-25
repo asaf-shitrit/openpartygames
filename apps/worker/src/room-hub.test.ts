@@ -138,6 +138,26 @@ describe("RoomHub.init", () => {
     error.mockRestore();
   });
 
+  it.each([
+    ["cannot be loaded", { catalogFails: true }],
+    ["is empty", { packs: [] }],
+  ])("saves the room even when the pack catalog %s", async (_case, broken) => {
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const harness = makeHub();
+    Object.assign(harness.content, broken);
+    expect(await harness.hub.init("BCDF", "host-token")).toBe(true);
+
+    // Evicted before anyone connected: storage is all the next process has.
+    const revived = restartHub(harness);
+
+    expect(revived.hub.accepts("BCDF")).toBe(true);
+    const host = await connectHost(revived);
+    expect(host.welcome()).toEqual({ t: "welcome", role: "host" });
+    error.mockRestore();
+  });
+
   it("opens the room when its first alarm cannot be booked, and books it on the next wake", async () => {
     const error = vi
       .spyOn(console, "error")

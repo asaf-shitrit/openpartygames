@@ -6,6 +6,7 @@ import {
   type ContentLanguage,
   type ReactionId,
   type RoomInfoResponse,
+  type RoomView,
   type ServerMessage,
 } from "@opg/protocol";
 import {
@@ -21,9 +22,11 @@ import {
   type RoomEffect,
   type RoomSnapshot,
 } from "@opg/sdk";
+import { AlarmBooking, type AlarmStorage, type Wake } from "./alarm-booking";
 import { AwakeMeter, type AwakeTally } from "./awake-meter";
 import { newBudget, spend, type Budget } from "./message-budget";
 import { takeReaction, type ReactionTimes } from "./reaction-cooldown";
+import { CROWDED, MAX_SOCKETS_PER_ROOM, MAX_SOCKETS_PER_SEAT } from "./socket-limits";
 import type { MatchStats } from "./stats";
 
 /** Snapshot key inside Durable Object storage. */
@@ -40,7 +43,12 @@ export const IDLE_MS = 2 * 60 * 60 * 1000;
  * the vote, and "everyone connected has voted" closes after the first phone is back.
  */
 export const RECONNECT_GRACE_MS = 20_000;
-/** Close code sent to kicked and idle sockets. */
+/**
+ * The least time between two tries at a pack catalog that could not be read, so a database that
+ * is down is not asked again by every phone that joins.
+ */
+export const CATALOG_RETRY_MS = 5_000;
+/** Close code sent to kicked, idle and crowded-out sockets. */
 const KICK = 1000;
 
 export const ANONYMOUS_CALLER: Caller = { kind: "anonymous" };
@@ -68,6 +76,10 @@ export interface HubSocket {
   close(code: number, reason: string): void;
   caller(): Caller;
   setCaller(caller: Caller): void;
+  /** Epoch ms the socket was accepted. It outlives hibernation, as `caller` does. */
+  openedAt(): number;
+  /** Whether `close` was called here. A client that never answers it can still send frames. */
+  wasClosed(): boolean;
 }
 
 /** Every socket the adapter holds, including sockets restored after hibernation. */
@@ -80,19 +92,18 @@ export interface HubSockets {
 export interface SavedRoom extends RoomSnapshot {
   /** Missing before a room's first game, and in rooms saved before games were metered. */
   awake?: AwakeTally;
+  /** Set while the pack catalog has never been read. Missing once it has, even if it was empty. */
+  catalogUnread?: true;
 }
 
 /** The slice of Durable Object storage the hub uses. */
-export interface HubStorage {
+export interface HubStorage extends AlarmStorage {
   get(): Promise<SavedRoom | undefined>;
   put(snapshot: SavedRoom): Promise<void>;
   deleteAll(): Promise<void>;
   /** When a restored room stops waiting for phones; undefined when no wait is outstanding. */
   getGraceUntil(): Promise<number | undefined>;
   setGraceUntil(at: number | null): Promise<void>;
-  setAlarm(at: number): Promise<void>;
-  /** deleteAll() leaves an armed alarm in place, so a swept room clears it separately. */
-  deleteAlarm(): Promise<void>;
 }
 
 /** Where finished games are recorded. */
@@ -149,11 +160,11 @@ export class RoomHub {
    */
   private resumed: boolean;
   /**
-   * One frame budget per live socket. Keyed by the socket object, so a socket restored after
-   * hibernation starts fresh — that costs an attacker a reconnect, which the join route already
-   * rate limits, and costs an honest player nothing.
+   * One frame budget per seat, whatever number of sockets it speaks through, and one per socket
+   * that has not joined yet. A seat keeps its budget when its sockets close, or a reconnect
+   * would buy a new one. Hibernation forgets them all, by when any budget has long refilled.
    */
-  private readonly budgets: Map<HubSocket, Budget>;
+  private readonly budgets: Map<HubSocket | string, Budget>;
   /** Who reacted within the last cooldown. Never stored: see reaction-cooldown.ts. */
   private readonly reactionTimes: ReactionTimes;
   /**
@@ -164,6 +175,11 @@ export class RoomHub {
    */
   private reconcileAt: number | null;
   private readonly meter: AwakeMeter;
+  private readonly alarmBooking: AlarmBooking;
+  /** The room has no packs because reading them failed. Saved with it, to outlast an eviction. */
+  private catalogUnread: boolean;
+  /** When a retry last began. Not saved: a new process may try at once. */
+  private catalogTriedAt: number | null;
 
   constructor(options: HubOptions, snapshot?: SavedRoom) {
     this.options = options;
@@ -179,6 +195,9 @@ export class RoomHub {
     this.budgets = new Map();
     this.reactionTimes = new Map();
     this.reconcileAt = null;
+    this.alarmBooking = new AlarmBooking(options.storage);
+    this.catalogUnread = snapshot?.catalogUnread === true;
+    this.catalogTriedAt = null;
   }
 
   /** True when this room owns the code, so the adapter can 404 every other socket. */
@@ -190,6 +209,10 @@ export class RoomHub {
   accept(socket: HubSocket): void {
     this.options.sockets.add(socket);
     socket.setCaller(ANONYMOUS_CALLER);
+    const open = this.openSockets();
+    // Seats have a limit of their own that leaves space here, so what overflows never joined.
+    const waiting = open.filter((other) => other !== socket && seatOf(other.caller()) === null);
+    closeOldest(waiting, open.length - MAX_SOCKETS_PER_ROOM);
   }
 
   /** Answers the WebSocket upgrade for /ws/:code. */
@@ -224,6 +247,7 @@ export class RoomHub {
       contentLanguage,
     });
     this.room = room;
+    this.budgets.clear();
     // A brand-new room has no seats a crash could have stranded, so it needs no grace.
     this.resumed = true;
     this.reconcileAt = null;
@@ -232,10 +256,13 @@ export class RoomHub {
     await this.options.storage.setGraceUntil(null);
 
     const packs = await this.loadPacks();
-    const result = room.setPackCatalog(packs, this.options.now());
+    this.catalogUnread = packs === null;
+    this.catalogTriedAt = null;
+    const result = room.setPackCatalog(packs ?? [], this.options.now());
     // The snapshot comes first: once it is saved this code holds a room, and only the wake
-    // booked after it may fail without undoing the create.
-    await this.store(result);
+    // booked after it may fail without undoing the create. A new room is always saved, even when
+    // an empty catalog "changed" nothing in it: storage has never heard of this room.
+    await this.save(room);
     this.notify(result);
     await this.armFirstAlarm(code);
     await this.runEffects(result.effects);
@@ -260,7 +287,7 @@ export class RoomHub {
   }
 
   /**
-   * Charges one frame to this socket's budget.
+   * Charges one frame to this socket's seat, or to the socket itself before it has joined.
    *
    * Frames are spent before anything else looks at them: a change costs a storage write and a
    * broadcast to the whole room, so an unthrottled sender multiplies its own rate by the size
@@ -268,9 +295,10 @@ export class RoomHub {
    * per finished stroke — and stingy next to a script.
    */
   private affords(socket: HubSocket, now: number): boolean {
-    const budget = this.budgets.get(socket) ?? newBudget(now);
+    const payer = seatOf(socket.caller()) ?? socket;
+    const budget = this.budgets.get(payer) ?? newBudget(now);
     const result = spend(budget, now);
-    this.budgets.set(socket, result.budget);
+    this.budgets.set(payer, result.budget);
     if (result.warn) socket.send(RATE_LIMITED);
     return result.allowed;
   }
@@ -301,6 +329,7 @@ export class RoomHub {
     socket: HubSocket,
     raw: string | ArrayBuffer,
   ): Promise<void> {
+    if (socket.wasClosed()) return;
     const affordable = this.affords(socket, this.options.now());
     const parsed = affordable ? parseClientMessage(raw) : null;
     if (parsed?.t === "react") {
@@ -329,9 +358,39 @@ export class RoomHub {
     const result = room.handle(socket.caller(), parsed, this.options.now());
     // A welcome promotes the socket so its own view can be broadcast this round.
     for (const reply of result.reply) {
-      if (reply.t === "welcome") socket.setCaller(callerForWelcome(reply));
+      if (reply.t === "welcome") this.seat(socket, callerForWelcome(reply));
     }
     await this.apply(result, socket);
+    // Only after the answer, so a slow database never holds up a join.
+    if (wantsPacks(parsed, result)) await this.retryCatalog(room);
+  }
+
+  /**
+   * Reads the pack catalog again if it has never been read. Such a room has no packs, so it is
+   * always in the lobby and holds no choice of packs to disturb. The first answer settles it:
+   * a slower one arriving after that is dropped, since the VIP may have chosen by then.
+   */
+  private async retryCatalog(room: RoomCore): Promise<void> {
+    const now = this.options.now();
+    if (!this.catalogUnread || !this.mayRetryCatalog(now)) return;
+    this.catalogTriedAt = now;
+    const packs = await this.loadPacks();
+    if (packs === null || !this.catalogUnread || this.room !== room) return;
+    this.catalogUnread = false;
+    // Always a change worth saving: an empty catalog that was read is not read again.
+    const result = room.setPackCatalog(packs, this.options.now());
+    await this.apply({ ...result, changed: true });
+  }
+
+  private mayRetryCatalog(now: number): boolean {
+    return this.catalogTriedAt === null || now - this.catalogTriedAt >= CATALOG_RETRY_MS;
+  }
+
+  /** Gives a socket its seat, closing the seat's oldest sockets when it has too many. */
+  private seat(socket: HubSocket, caller: Caller): void {
+    socket.setCaller(caller);
+    const others = this.otherSockets(caller, socket);
+    closeOldest(others, others.length + 1 - MAX_SOCKETS_PER_SEAT);
   }
 
   /**
@@ -346,14 +405,14 @@ export class RoomHub {
     const { playerId } = caller;
     if (!room.canReact(playerId)) return;
     if (!takeReaction(this.reactionTimes, playerId, this.options.now())) return;
-    for (const socket of this.options.sockets.all()) {
+    for (const socket of this.openSockets()) {
       if (room.drawsStage(socket.caller())) socket.send({ t: "reaction", playerId, reaction });
     }
   }
 
   private async handleClose(socket: HubSocket): Promise<void> {
     await this.resumeIfNeeded();
-    // A closed socket can never spend again, and the map must not outlive the party.
+    // Only a socket that never joined has a budget of its own, and it can never spend again.
     this.budgets.delete(socket);
     const room = this.room;
     if (!room) return;
@@ -370,6 +429,7 @@ export class RoomHub {
   }
 
   private async handleAlarm(): Promise<void> {
+    this.alarmBooking.rang();
     await this.resumeIfNeeded();
     const room = this.room;
     if (!room) return;
@@ -379,13 +439,15 @@ export class RoomHub {
     if (!room.isIdleSince(now, IDLE_MS)) return;
 
     this.room = null;
-    for (const socket of this.options.sockets.all()) socket.close(KICK, "idle");
-    await this.options.storage.deleteAlarm();
+    for (const socket of this.openSockets()) socket.close(KICK, "idle");
+    // deleteAll() leaves a booked alarm in place, so a swept room clears it separately.
+    await this.alarmBooking.cancel();
     await this.options.storage.deleteAll();
   }
 
   /**
-   * Picks up a start that a restart interrupted, on whatever wakes this instance first.
+   * Picks up a start that a restart interrupted, or leaves a game that a deploy removed, on
+   * whatever wakes this instance first.
    * The flag flips before the await so two concurrent entry points cannot both re-issue
    * the load, and a room that was not starting simply produces nothing to apply.
    */
@@ -400,7 +462,11 @@ export class RoomHub {
     await this.savePartialCount(room);
     const result = room.resumeStart(now);
     if (!result.changed && result.effects.length === 0) return;
-    this.meter.startInterrupted();
+    // Only a start that goes on was interrupted. Any other result leaves the room in the lobby,
+    // where the next game's count begins whole.
+    if (result.effects.some((effect) => effect.type === "load-content")) {
+      this.meter.startInterrupted();
+    }
     await this.apply(result);
   }
 
@@ -459,6 +525,14 @@ export class RoomHub {
     return mergeResults(results);
   }
 
+  /**
+   * Every socket still in use. The runtime goes on listing one this room closed until its client
+   * answers, which a dead or hostile client never does.
+   */
+  private openSockets(): HubSocket[] {
+    return this.options.sockets.all().filter((socket) => !socket.wasClosed());
+  }
+
   private hasLiveSeat(): boolean {
     const live = this.liveCallers();
     return live.host || live.players.size > 0;
@@ -467,7 +541,7 @@ export class RoomHub {
   private liveCallers(): LiveCallers {
     const players = new Set<string>();
     let host = false;
-    for (const socket of this.options.sockets.all()) {
+    for (const socket of this.openSockets()) {
       const caller = socket.caller();
       if (caller.kind === "host") host = true;
       if (caller.kind === "player") players.add(caller.playerId);
@@ -475,22 +549,22 @@ export class RoomHub {
     return { players, host };
   }
 
-  private async loadPacks(): Promise<PackMeta[]> {
+  /** The pack catalog, or null when it could not be read. */
+  private async loadPacks(): Promise<PackMeta[] | null> {
     try {
       return await this.options.content.listPacks();
     } catch (error) {
-      // A room with no packs still plays: the VIP just sees an empty picker.
+      // The room opens without packs, and asks again: see retryCatalog.
       console.error("failed to load the pack catalog", error);
-      return [];
+      return null;
     }
   }
 
   private otherSockets(caller: Caller, exclude: HubSocket): HubSocket[] {
-    return this.options.sockets
-      .all()
-      .filter(
-        (socket) => socket !== exclude && sameCaller(socket.caller(), caller),
-      );
+    const seat = seatOf(caller);
+    return this.openSockets().filter(
+      (socket) => socket !== exclude && seatOf(socket.caller()) === seat,
+    );
   }
 
   /**
@@ -526,29 +600,21 @@ export class RoomHub {
   private broadcast(now: number): void {
     const room = this.room;
     if (!room) return;
-    const players = new Set(room.playerIds());
-    for (const socket of this.options.sockets.all()) {
-      this.sendView(socket, now, players);
+    // A second tab or TV sees what the first does, so each seat's view is built once.
+    const views = new Map<string | null, RoomView | null>();
+    for (const socket of this.openSockets()) {
+      const caller = socket.caller();
+      const seat = seatOf(caller);
+      const view = views.has(seat) ? views.get(seat) : viewFor(room, caller, now);
+      views.set(seat, view ?? null);
+      if (view) socket.send({ t: "state", view });
     }
   }
 
   /** Sends one socket its own current view, when its caller still belongs to the room. */
-  private sendView(
-    socket: HubSocket,
-    now: number,
-    players?: Set<string>,
-  ): void {
-    const room = this.room;
-    if (!room) return;
-    const caller = socket.caller();
-    if (caller.kind === "anonymous") return;
-    const ids = players ?? new Set(room.playerIds());
-    if (caller.kind === "player" && !ids.has(caller.playerId)) return;
-    const view =
-      caller.kind === "host"
-        ? room.hostView(now)
-        : room.playerView(caller.playerId, now);
-    socket.send({ t: "state", view });
+  private sendView(socket: HubSocket, now: number): void {
+    const view = this.room && viewFor(this.room, socket.caller(), now);
+    if (view) socket.send({ t: "state", view });
   }
 
   /** Effects run in order: a disconnect must not race the game start it belongs to. */
@@ -616,7 +682,7 @@ export class RoomHub {
   /** Sends one message to every socket of the named players; a player with none is skipped. */
   private sendToPlayers(playerIds: string[], message: ServerMessage): void {
     const wanted = new Set(playerIds);
-    for (const socket of this.options.sockets.all()) {
+    for (const socket of this.openSockets()) {
       const caller = socket.caller();
       if (caller.kind !== "player" || !wanted.has(caller.playerId)) continue;
       socket.send(message);
@@ -624,7 +690,8 @@ export class RoomHub {
   }
 
   private disconnectPlayer(playerId: string): void {
-    for (const socket of this.options.sockets.all()) {
+    this.budgets.delete(playerSeat(playerId));
+    for (const socket of this.openSockets()) {
       const caller = socket.caller();
       if (caller.kind !== "player" || caller.playerId !== playerId) continue;
       socket.send({ t: "kicked" });
@@ -642,6 +709,7 @@ export class RoomHub {
     return this.options.storage.put({
       ...room.snapshot(),
       awake: this.meter.saved(),
+      ...(this.catalogUnread && { catalogUnread: true }),
     });
   }
 
@@ -659,16 +727,29 @@ export class RoomHub {
     }
   }
 
-  /** Wake for the next game deadline, and at the latest two hours from now to check for idle. */
   private async armAlarm(): Promise<void> {
     const room = this.room;
     if (!room) return;
     const now = this.options.now();
-    const deadline = room.nextDeadline();
-    const wakes = [deadline, this.reconcileAt, now + IDLE_MS].filter(
-      (at) => at !== null,
-    );
-    await this.options.storage.setAlarm(Math.min(...wakes));
+    await this.alarmBooking.book(this.nextWake(room, now), now);
+  }
+
+  /**
+   * The next thing the room has to do unprompted: a deadline, the end of a restart's wait, or
+   * the idle sweep of an empty room. With none of those it still wakes within two hours, to look
+   * again. An idle time already past belongs to a room that cannot be swept yet, such as one in
+   * the middle of a game; waking for that would ring in a loop.
+   */
+  private nextWake(room: RoomCore, now: number): Wake {
+    const idleAt = room.idleAt(IDLE_MS);
+    const known = [
+      room.nextDeadline(),
+      this.reconcileAt,
+      idleAt !== null && idleAt > now ? idleAt : null,
+    ].filter((at) => at !== null);
+    const latest = now + IDLE_MS;
+    const next = Math.min(latest, ...known);
+    return { at: next, orEarlier: next === latest };
   }
 }
 
@@ -691,6 +772,12 @@ function hasWelcome(reply: ServerMessage[]): boolean {
   return reply.some((message) => message.t === "welcome");
 }
 
+/** Someone took their seat, or the VIP picked a game: a good moment to have packs to show. */
+function wantsPacks(message: RoomCommand, result: HandleResult): boolean {
+  if (message.t === "pick-game") return result.reply.length === 0;
+  return hasWelcome(result.reply);
+}
+
 function callerForWelcome(
   reply: Extract<ServerMessage, { t: "welcome" }>,
 ): Caller {
@@ -699,9 +786,29 @@ function callerForWelcome(
     : { kind: "player", playerId: reply.playerId };
 }
 
-function sameCaller(a: Caller, b: Caller): boolean {
-  if (a.kind !== b.kind) return false;
-  return (
-    a.kind !== "player" || b.kind !== "player" || a.playerId === b.playerId
-  );
+const HOST_SEAT = "host";
+
+function playerSeat(playerId: string): string {
+  return `player:${playerId}`;
+}
+
+/** Names the seat a caller speaks for, the same for all its sockets; null before it has one. */
+function seatOf(caller: Caller): string | null {
+  if (caller.kind === "player") return playerSeat(caller.playerId);
+  return caller.kind === "host" ? HOST_SEAT : null;
+}
+
+/** What this caller sees now, or null when they have no seat in the room. */
+function viewFor(room: RoomCore, caller: Caller, now: number): RoomView | null {
+  if (caller.kind === "host") return room.hostView(now);
+  if (caller.kind !== "player" || !room.playerIds().includes(caller.playerId)) return null;
+  return room.playerView(caller.playerId, now);
+}
+
+/** Closes the `count` sockets that have been open the longest; none when `count` is not positive. */
+function closeOldest(sockets: HubSocket[], count: number): void {
+  if (count <= 0 || sockets.length === 0) return;
+  const oldest = sockets.reduce((a, b) => (b.openedAt() < a.openedAt() ? b : a));
+  oldest.close(KICK, CROWDED);
+  closeOldest(sockets.filter((socket) => socket !== oldest), count - 1);
 }

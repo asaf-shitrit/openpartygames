@@ -7,9 +7,13 @@ import type {
   ServerMessage,
   RoomOptions as HouseRules,
 } from "@opg/protocol";
+import { LEFT_PLAYER_GRACE_MS } from "./grace";
 import {
+  graceTapRound,
+  TAP_ROUND_MS,
   tapGame,
   tapGameDealing,
+  tapGameGrace,
   tapGameNoTv,
   tapGamePlayersChanged,
   tapGameReacting,
@@ -1386,6 +1390,68 @@ describe("content loading", () => {
   });
 });
 
+describe("a running game this build no longer has", () => {
+  /** A room restored mid-game by a build with only `games` in it. */
+  function restoredWith(games: (typeof tapGame)[]) {
+    const h = makeRoom({ packs: [PACK_FAMILY] });
+    const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
+    startTap(h, idsOf(players));
+    joinMany(h.room, ["Late"], 0);
+    return { room: restoreRoom(h.room.snapshot(), games, () => "r1"), players };
+  }
+
+  it("goes to the results with nobody scored, crowned or left waiting", () => {
+    const { room } = restoredWith([tapGameNoTv]);
+
+    const res = room.resumeStart(5_000);
+
+    const view = room.hostView(5_000);
+    expect(res.changed).toBe(true);
+    expect(res.effects).toEqual([]);
+    expect(view.phase).toBe("lobby");
+    expect(view.lobbyScreen).toBe("results");
+    expect(view.lastResult).toEqual({
+      gameId: tapGame.id,
+      scores: {},
+      winnerIds: [],
+      completed: false,
+      finishedAt: 5_000,
+      awards: [],
+      gameRemoved: true,
+    });
+    expect(view.players.map((p) => p.crowns)).toEqual([0, 0, 0, 0]);
+    expect(view.players.some((p) => p.waitingForNextGame)).toBe(false);
+    expect(view.selectedGameId).toBe(tapGameNoTv.id);
+  });
+
+  it("still says so after another restart", () => {
+    const { room } = restoredWith([tapGameNoTv]);
+    room.resumeStart(5_000);
+
+    const again = restoreRoom(room.snapshot(), [tapGameNoTv], () => "r2");
+
+    expect(again.resumeStart(6_000).changed).toBe(false);
+    expect(again.hostView(6_000).lastResult?.gameRemoved).toBe(true);
+  });
+
+  it("can be reclaimed once everyone has left", () => {
+    const { room } = restoredWith([tapGameNoTv]);
+    room.resumeStart(5_000);
+    room.setHostConnected(false, 5_000);
+    for (const id of room.playerIds()) room.setConnected(id, false, 5_000);
+
+    expect(room.isIdleSince(5_999, 1_000)).toBe(false);
+    expect(room.isIdleSince(6_000, 1_000)).toBe(true);
+  });
+
+  it("is left alone when the build has it", () => {
+    const { room } = restoredWith([tapGame]);
+
+    expect(room.resumeStart(5_000).changed).toBe(false);
+    expect(room.hostView(5_000).phase).toBe("in-game");
+  });
+});
+
 /**
  * The window between "the VIP tapped Start" and "the content arrived" is the only time the
  * room accepts no commands at all, and the load that ends it lives outside the engine. These
@@ -2117,6 +2183,17 @@ describe("privacy", () => {
   });
 });
 
+describe("idleAt", () => {
+  it("counts from when the last screen left, and is null while one is here", () => {
+    const h = makeRoom();
+    const { playerId } = join(h.room, "Maya", 0);
+    expect(h.room.idleAt(1_000)).toBeNull();
+    h.room.setHostConnected(false, 100);
+    h.room.setConnected(playerId, false, 200);
+    expect(h.room.idleAt(1_000)).toBe(1_200);
+  });
+});
+
 describe("isIdleSince", () => {
   it("is idle only after a quiet empty lobby", () => {
     const h = makeRoom({ hostScreen: false });
@@ -2309,6 +2386,114 @@ describe("onPlayersChanged", () => {
 
     h.room.setConnected(at(ids, 0), false, 0);
     expect(h.room.hostView(0).game?.view).toEqual(before);
+  });
+});
+
+describe("the phase timer when a dropped player comes back", () => {
+  /** Maya and Leo have tapped, so the round waits for Nia alone. */
+  function waitingForNia() {
+    let told = 0;
+    const game: typeof tapGameGrace = {
+      ...tapGameGrace,
+      onPlayersChanged(state, ctx) {
+        told++;
+        return graceTapRound(state, ctx);
+      },
+    };
+    const h = makeRoom({ game, packs: [PACK_FAMILY] });
+    const [maya, leo, nia] = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
+    if (!maya || !leo || !nia) throw new Error("expected three players");
+    startTap(h, [maya.playerId], tapGameGrace.id);
+    for (const { playerId } of [maya, leo]) {
+      h.room.handle(vip(h.room, playerId), { t: "game-action", action: { type: "tap" } }, 0);
+    }
+    return {
+      h,
+      timesTold: () => told,
+      maya,
+      nia,
+      drop: () => h.room.setConnected(nia.playerId, false, h.now()),
+      comeBack: () => joinAs(h, "Nia", nia.token),
+      deadline: () => h.room.hostView(h.now()).game?.deadline,
+      round: () => h.room.hostView(h.now()).game?.view,
+    };
+  }
+
+  it("gives the original deadline back to a player who rejoins by token", () => {
+    const { h, drop, comeBack, deadline } = waitingForNia();
+    drop();
+    expect(deadline()).toBe(LEFT_PLAYER_GRACE_MS);
+
+    h.advance(1000);
+    expect(comeBack().changed).toBe(true);
+    expect(deadline()).toBe(TAP_ROUND_MS);
+    expect(h.room.nextDeadline()).toBe(TAP_ROUND_MS);
+  });
+
+  it("tells the game about one return once, however many sockets it takes", () => {
+    const { h, timesTold, nia, drop, comeBack } = waitingForNia();
+    drop();
+    expect(timesTold()).toBe(1);
+
+    comeBack();
+    expect(timesTold()).toBe(2);
+
+    expect(comeBack().changed).toBe(false);
+    expect(h.room.setConnected(nia.playerId, true, h.now()).changed).toBe(false);
+    expect(timesTold()).toBe(2);
+  });
+
+  it("keeps the short timer when someone who never left opens a second tab", () => {
+    const { h, maya, drop, deadline } = waitingForNia();
+    drop();
+    h.advance(1000);
+    joinAs(h, "Maya", maya.token);
+    expect(deadline()).toBe(LEFT_PLAYER_GRACE_MS);
+  });
+
+  it("never runs past the original deadline, however often the player drops", () => {
+    const { h, drop, comeBack, deadline } = waitingForNia();
+    for (let i = 0; i < 5; i++) {
+      drop();
+      h.advance(500);
+      comeBack();
+      expect(deadline()).toBe(TAP_ROUND_MS);
+      h.advance(500);
+    }
+  });
+
+  it("changes nothing in the next phase when the player returns after theirs ended", () => {
+    const { h, drop, comeBack, deadline, round } = waitingForNia();
+    drop();
+    h.setNow(LEFT_PLAYER_GRACE_MS);
+    h.room.tick(h.now());
+    const next = { deadline: deadline(), round: round() };
+    expect(next).toMatchObject({ deadline: LEFT_PLAYER_GRACE_MS + TAP_ROUND_MS, round: { round: 2 } });
+
+    h.advance(500);
+    comeBack();
+    expect({ deadline: deadline(), round: round() }).toEqual(next);
+  });
+
+  it("does not reopen a phase whose time ran out before the alarm closed it", () => {
+    const { h, drop, comeBack, deadline, round } = waitingForNia();
+    drop();
+    h.setNow(LEFT_PLAYER_GRACE_MS);
+    comeBack();
+    expect(deadline()).toBe(LEFT_PLAYER_GRACE_MS);
+
+    h.room.tick(h.now());
+    expect(round()).toMatchObject({ round: 2 });
+  });
+
+  it("leaves the timer alone when a seat outside the game is reclaimed by name", () => {
+    const { h, drop, deadline } = waitingForNia();
+    const late = join(h.room, "Omer", 0);
+    drop();
+    h.room.setConnected(late.playerId, false, 0);
+    h.advance(1000);
+    expect(welcomeOf(joinAs(h, "Omer").reply).playerId).toBe(late.playerId);
+    expect(deadline()).toBe(LEFT_PLAYER_GRACE_MS);
   });
 });
 

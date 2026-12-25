@@ -101,9 +101,11 @@ export class Room extends DurableObject<Env> {
   private openSocket(): OpenedSocket {
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
+    const socket = this.wrap(pair[1]);
+    socket.note({ openedAt: Date.now() });
     return {
       response: new Response(null, { status: 101, webSocket: pair[0] }),
-      socket: this.wrap(pair[1]),
+      socket,
     };
   }
 
@@ -115,6 +117,13 @@ export class Room extends DurableObject<Env> {
     this.sockets.set(ws, created);
     return created;
   }
+}
+
+/** What a socket carries through hibernation, next to its caller. */
+interface SocketNotes {
+  openedAt?: number;
+  /** Set once this server closed it, because `getWebSockets()` may list it long after. */
+  closed?: true;
 }
 
 /** Hibernatable socket: the caller (anonymous until hello/join) lives in the attachment. */
@@ -131,6 +140,7 @@ class CloudflareSocket implements HubSocket {
 
   close(code: number, reason: string): void {
     try {
+      this.note({ closed: true });
       this.socket.close(code, reason);
     } catch {
       // already closed
@@ -143,7 +153,25 @@ class CloudflareSocket implements HubSocket {
   }
 
   setCaller(caller: Caller): void {
-    this.socket.serializeAttachment(caller);
+    const { openedAt, closed } = this.notes();
+    this.socket.serializeAttachment({ ...caller, openedAt, closed });
+  }
+
+  openedAt(): number {
+    return this.notes().openedAt ?? 0;
+  }
+
+  wasClosed(): boolean {
+    return this.notes().closed === true;
+  }
+
+  note(notes: SocketNotes): void {
+    this.socket.serializeAttachment({ ...this.caller(), ...this.notes(), ...notes });
+  }
+
+  private notes(): SocketNotes {
+    const notes: SocketNotes = this.socket.deserializeAttachment() ?? {};
+    return notes;
   }
 }
 

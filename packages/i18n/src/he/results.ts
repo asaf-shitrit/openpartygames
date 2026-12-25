@@ -6,6 +6,8 @@ export const results: Dictionary["results"] = {
   // TODO: a native speaker should check this phrasing.
   gameEndedEarly: "המשחק הסתיים מוקדם, בהחלטת {vip}",
   youEndedGameEarly: "סיימתם את המשחק מוקדם",
+  gameRemoved: "המשחק הזה כבר לא זמין",
+  gameRemovedDetail: "הוא הוסר באמצע. כל הכתרים נשמרו.",
   waitingForFinalScores: "מחכים לניקוד הסופי",
   finalScores: "ניקוד סופי",
   newBadge: "חדש!",

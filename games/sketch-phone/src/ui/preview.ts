@@ -227,6 +227,10 @@ const DRAW_FOURTH = stateAt("draw", 3);
 const DRAW_HALFWAY = allSentBut(DRAW_FOURTH, [PRIYA, CHRISTABELLE, WILHELMINA]);
 const DRAW_STILL_ON = allSentBut(DRAW_FOURTH, [SAM, CHRISTABELLE, WILHELMINA]);
 const DESCRIBE_FIFTH = stateAt("describe", 4);
+/** Priya is dealt the packs' longest phrase, so her write screen has the tallest chips. */
+const WRITE_LONGEST = allSentBut(WRITE, [DOV, PRIYA, NOA]);
+/** Maya is handed Wilhelmina's drawing, the longest name a label can carry. */
+const DESCRIBE_LONGEST = allSentBut(DESCRIBE_LAST, [MAYA, SAM, CHRISTABELLE]);
 
 /** Only `voters` have voted, each for the first link that isn't theirs. */
 function voting(state: SketchState, voters: readonly PlayerId[]): SketchState {
@@ -390,6 +394,8 @@ export const sketchPhonePreviews: SketchPhonePreview[] = [
     ...phonePreview("Phone (no-TV): Sam voting, Leo's drawing picked", voting(VOTE, [MAYA, DOV, PRIYA]), SAM, true),
     steps: PICK_LEO,
   },
+  phonePreview("Phone (no-TV): Priya writing, longest phrase", WRITE_LONGEST, PRIYA, true),
+  phonePreview("Phone (no-TV): Maya describing the last link, longest name", DESCRIBE_LONGEST, MAYA, true),
 ];
 
 function isHostPreview(preview: SketchPhonePreview): preview is SketchHostPreview {

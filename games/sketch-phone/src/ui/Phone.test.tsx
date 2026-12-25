@@ -359,12 +359,16 @@ describe("the phone screens", () => {
     expect(screen.queryByText(/^Waiting for/)).toBeNull();
   });
 
-  it("counts who is done on a phone with no TV to show it", () => {
-    renderPhone("Phone (no-TV): Sam drawing round 4");
+  it.each([
+    ["Phone (no-TV): Priya writing, longest phrase", "Phone: Maya writing"],
+    ["Phone (no-TV): Sam drawing round 4", "Phone: Sam drawing round 4"],
+    ["Phone (no-TV): Maya describing the last link, longest name", "Phone: Noa describing"],
+  ])("counts who is done on a phone with no TV to show it: %s", (noTv, besideTv) => {
+    renderPhone(noTv);
     expect(screen.getByText("5 / 8")).toBeTruthy();
     cleanup();
-    renderPhone("Phone: Sam drawing round 4");
-    expect(screen.queryByText("5 / 8")).toBeNull();
+    renderPhone(besideTv);
+    expect(screen.queryByText(/^\d \/ 8$/)).toBeNull();
   });
 
   it("marks the picked link in words as well as colour", () => {

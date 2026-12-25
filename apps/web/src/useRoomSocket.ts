@@ -72,6 +72,12 @@ const PENDING_TTL_MS = 10_000;
 const PROBE_AFTER_FAILURES = 3;
 /** Close reason the Worker sends when it deletes an idle room. */
 const IDLE_CLOSE_REASON = "idle";
+/**
+ * Close reason the Worker sends when this seat, or this room, has too many sockets and the oldest
+ * makes way. Coming straight back would push out the next one, so a crowd of open tabs would
+ * take turns twice a second; at the slowest retry they stay well inside the join limit.
+ */
+const CROWDED_CLOSE_REASON = "crowded";
 const ROOM_GONE: RoomSocketError = {
   code: "room-not-found",
   message: "This room is gone.",
@@ -372,6 +378,7 @@ function handleClose(state: ConnectionState, reason: string): void {
     return;
   }
   countFailedOpen(state);
+  if (reason === CROWDED_CLOSE_REASON) state.backoff = BACKOFF_MAX_MS;
   // The retry stays booked while the check runs; a "gone" answer cancels it.
   scheduleReconnect(state);
   if (state.failedOpens >= PROBE_AFTER_FAILURES) void checkRoomStillExists(state);
