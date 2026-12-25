@@ -366,6 +366,54 @@ function VipControlsQuickRelaxedScreen() {
   );
 }
 
+/** Eight people and a game for four. No game ships that small yet, so this one is made up. */
+function VipControlsTooManyScreen() {
+  const { t } = useLocale();
+  const view = makePlayerView({
+    you: "stress-0",
+    players: stressPlayers(),
+    games: withLocalizedGames(t, { games: [makeGame({ maxPlayers: 4 })] }).games,
+    packs: MANY_PACKS,
+  });
+  return (
+    <PhoneVipControls
+      view={view}
+      onPickGame={ignore}
+      onSetPack={ignore}
+      onSetLocked={ignore}
+      onSetSharedScreen={ignore}
+      onSetOptions={ignore}
+      onKick={ignore}
+      onStartGame={ignore}
+    />
+  );
+}
+
+/** Back in the lobby after a start the room refused: the packs that are on ran short of prompts. */
+function VipControlsFewPromptsScreen() {
+  const { t } = useLocale();
+  const view = makePlayerView({
+    you: "stress-0",
+    players: stressPlayers(),
+    games: useLocalizedGames(),
+    packs: [makePack({ id: "tiny", name: "Tiny doodles", itemCount: 5 })],
+    selectedGameId: "doodle-bluff",
+  });
+  return (
+    <PhoneVipControls
+      view={view}
+      error={t.common.errorNotEnoughPrompts}
+      onPickGame={ignore}
+      onSetPack={ignore}
+      onSetLocked={ignore}
+      onSetSharedScreen={ignore}
+      onSetOptions={ignore}
+      onKick={ignore}
+      onStartGame={ignore}
+    />
+  );
+}
+
 // ---------- phone: the VIP's "Next" on a reveal ----------
 
 /** One of Most Likely To's own previews as its VIP sees it once the reveal has landed. */
@@ -1130,6 +1178,8 @@ const APP_SCREEN_COMPONENTS = {
   "lobby-no-tv": LobbyNoTvScreen,
   "vip-controls-no-tv": VipControlsNoTvScreen,
   "vip-controls-no-tv-blocked": VipControlsNoTvBlockedScreen,
+  "vip-controls-too-many": VipControlsTooManyScreen,
+  "vip-controls-few-prompts": VipControlsFewPromptsScreen,
   "tv-game-picker-no-content": TvGamePickerNoContentScreen,
   "tv-final-scores-long-winner": TvFinalScoresLongWinnerScreen,
   "tv-final-scores-early-end": TvFinalScoresEarlyEndScreen,

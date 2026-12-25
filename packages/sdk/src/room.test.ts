@@ -18,6 +18,7 @@ import {
   tapGamePlayersChanged,
   tapGameReacting,
 } from "./fixtures/tap-game";
+import { startIdOf } from "./testing";
 import type {
   Caller,
   ContentKind,
@@ -47,6 +48,10 @@ const tapWithAwards = {
     return [{ id: "high-scorer", playerIds: winners, value: top }];
   },
 };
+
+/** A game smaller than a full room. */
+const FOUR_SEATS = { ...tapGame, maxPlayers: 4 };
+const EIGHT_NAMES = ["Maya", "Leo", "Nia", "Omar", "Ava", "Ben", "Cleo", "Dov"];
 
 const HOST_TOKEN = "host-secret";
 
@@ -99,6 +104,13 @@ const CONTENT: GameContent = {
     { crew: "bread", decoy: "cake" },
     { crew: "river", decoy: "lake" },
   ],
+};
+
+/** Needs a word pair for every player, and cannot run on fewer. */
+const ONE_PAIR_EACH = {
+  ...tapGame,
+  itemsNeeded: (players: number) => players,
+  requiresAllItems: true,
 };
 
 const EMPTY_CONTENT: GameContent = { kind: "word-pairs", items: [] };
@@ -233,8 +245,8 @@ function restoreStarting(h: Harness): RoomCore {
 /** Pick the tap game as the VIP and kick off content loading. Leaves the room in "starting". */
 function startTap(h: Harness, ids: PlayerId[], gameId = tapGame.id): void {
   h.room.handle(vip(h.room, at(ids, 0)), { t: "pick-game", gameId }, h.now());
-  h.room.handle(vip(h.room, at(ids, 0)), { t: "start-game" }, h.now());
-  h.room.beginGame(CONTENT, h.now());
+  const { effects } = h.room.handle(vip(h.room, at(ids, 0)), { t: "start-game" }, h.now());
+  h.room.beginGame(CONTENT, h.now(), startIdOf(effects));
 }
 
 describe("createRoom", () => {
@@ -712,6 +724,35 @@ describe("start-game", () => {
     expect(h.room.hostView(0).phase).toBe("lobby");
   });
 
+  it("refuses to start above the game's maximum", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY], game: FOUR_SEATS });
+    const players = joinMany(h.room, EIGHT_NAMES, 0);
+    const res = h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    expect(errorCode(res.reply)).toBe("too-many-players");
+    expect(hasLoadContent(res.effects)).toBe(false);
+    expect(h.room.hostView(0).phase).toBe("lobby");
+  });
+
+  it("starts with exactly the game's maximum", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY], game: FOUR_SEATS });
+    startTap(h, idsOf(joinMany(h.room, EIGHT_NAMES.slice(0, 4), 0)));
+    expect(h.room.hostView(0).phase).toBe("in-game");
+  });
+
+  it("counts a seat that only just dropped toward the maximum, and not one long gone", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY], game: FOUR_SEATS });
+    const players = joinMany(h.room, EIGHT_NAMES.slice(0, 5), 0);
+    const first = vip(h.room, at(players, 0).playerId);
+    h.room.setConnected(at(players, 4).playerId, false, 0);
+
+    // They would still be dealt in, which would make five.
+    const early = h.room.handle(first, { t: "start-game" }, STALE_SEAT_MS - 1);
+    expect(errorCode(early.reply)).toBe("too-many-players");
+
+    const later = h.room.handle(first, { t: "start-game" }, STALE_SEAT_MS);
+    expect(hasLoadContent(later.effects)).toBe(true);
+  });
+
   it("refuses to start with no enabled packs", () => {
     const h = makeRoom({ packs: [PACK_ADULT, PACK_FACTS] });
     const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
@@ -738,6 +779,7 @@ describe("start-game", () => {
       type: "load-content",
       kind: "word-pairs" satisfies ContentKind,
       packIds: [PACK_FAMILY.id, PACK_TEEN.id],
+      startId: startIdOf(res.effects),
     });
     expect(h.room.hostView(0).phase).toBe("starting");
   });
@@ -756,6 +798,7 @@ describe("start-game", () => {
       type: "load-content",
       kind: "word-pairs" satisfies ContentKind,
       packIds: [PACK_FAMILY.id],
+      startId: startIdOf(res.effects),
     });
   });
 
@@ -774,6 +817,7 @@ describe("start-game", () => {
       type: "load-content",
       kind: "word-pairs" satisfies ContentKind,
       packIds: [PACK_FAMILY_HE.id],
+      startId: startIdOf(res.effects),
     });
   });
 
@@ -874,8 +918,8 @@ describe("no-TV mode", () => {
     };
     const h = makeRoom({ packs: [PACK_FAMILY], sharedScreen, game });
     const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
-    h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
-    h.room.beginGame(CONTENT, 0);
+    const start = h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    h.room.beginGame(CONTENT, 0, startIdOf(start.effects));
     h.room.playerView(at(players, 0).playerId, 0);
     expect(seen).toEqual([sharedScreen]);
   });
@@ -1265,20 +1309,47 @@ describe("content loading", () => {
     const h = makeRoom({ packs: [PACK_FAMILY] });
     const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
     const first = vip(h.room, at(players, 0).playerId);
-    h.room.handle(first, { t: "start-game" }, 0);
+    const start = h.room.handle(first, { t: "start-game" }, 0);
     expect(h.room.hostView(0).phase).toBe("starting");
 
-    const res = h.room.beginGame(EMPTY_CONTENT, 0);
+    const res = h.room.beginGame(EMPTY_CONTENT, 0, startIdOf(start.effects));
     expect(h.room.hostView(0).phase).toBe("lobby");
     expect(res.changed).toBe(true);
     expect(noticesOf(res.effects)[0]?.code).toBe("start-failed");
   });
 
+  it("refuses a game that needs every item when there are too few for this many players", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY], game: ONE_PAIR_EACH });
+    const players = joinMany(h.room, EIGHT_NAMES.slice(0, 5), 0);
+    const first = vip(h.room, at(players, 0).playerId);
+    const begin = () => {
+      const { effects } = h.room.handle(first, { t: "start-game" }, 0);
+      return h.room.beginGame(CONTENT, 0, startIdOf(effects));
+    };
+
+    const res = begin();
+    expect(h.room.hostView(0)).toMatchObject({ phase: "lobby", lastResult: null });
+    expect(noticesOf(res.effects)).toMatchObject([
+      { code: "not-enough-prompts", playerIds: [at(players, 0).playerId] },
+    ]);
+
+    // Four pairs are enough for four.
+    h.room.handle(first, { t: "kick", playerId: at(players, 4).playerId }, 0);
+    begin();
+    expect(h.room.hostView(0).phase).toBe("in-game");
+  });
+
+  it("plays a shorter game when the game can", () => {
+    const h = makeRoom({ packs: [PACK_FAMILY], game: { ...ONE_PAIR_EACH, requiresAllItems: false } });
+    startTap(h, idsOf(joinMany(h.room, EIGHT_NAMES, 0)));
+    expect(h.room.hostView(0).phase).toBe("in-game");
+  });
+
   it("abortStart returns to the lobby", () => {
     const h = makeRoom({ packs: [PACK_FAMILY] });
     const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
-    h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
-    h.room.abortStart(0);
+    const start = h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    h.room.abortStart(0, startIdOf(start.effects));
     expect(h.room.hostView(0).phase).toBe("lobby");
     expect(h.room.nextDeadline()).toBeNull();
   });
@@ -1286,9 +1357,9 @@ describe("content loading", () => {
   it("tells the VIP, and only the VIP, why everyone bounced back", () => {
     const h = makeRoom({ packs: [PACK_FAMILY] });
     const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
-    h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    const start = h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
 
-    const notices = noticesOf(h.room.abortStart(0).effects);
+    const notices = noticesOf(h.room.abortStart(0, startIdOf(start.effects)).effects);
 
     expect(notices).toHaveLength(1);
     expect(notices[0]?.code).toBe("start-failed");
@@ -1300,7 +1371,7 @@ describe("content loading", () => {
   it("ignores content that mismatches the pending game's kind", () => {
     const h = makeRoom({ packs: [PACK_FAMILY] });
     const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
-    h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    const start = h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
     const facts: GameContent = {
       kind: "facts",
       items: [
@@ -1314,7 +1385,7 @@ describe("content loading", () => {
         },
       ],
     };
-    h.room.beginGame(facts, 0);
+    h.room.beginGame(facts, 0, startIdOf(start.effects));
     expect(h.room.hostView(0).phase).toBe("lobby");
   });
 });
@@ -1392,6 +1463,7 @@ describe("a start that never finished", () => {
     h: Harness;
     ids: PlayerId[];
     vipId: PlayerId;
+    startId: number;
   }
 
   /** Leaves the room in "starting" at t=0, with the content load still outstanding. */
@@ -1399,15 +1471,15 @@ describe("a start that never finished", () => {
     const h = makeRoom({ packs: [PACK_FAMILY] });
     const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
     const vipId = at(players, 0).playerId;
-    h.room.handle(vip(h.room, vipId), { t: "start-game" }, 0);
+    const { effects } = h.room.handle(vip(h.room, vipId), { t: "start-game" }, 0);
     expect(h.room.hostView(0).phase).toBe("starting");
-    return { h, ids: idsOf(players), vipId };
+    return { h, ids: idsOf(players), vipId, startId: startIdOf(effects) };
   }
 
   it("goes back to the lobby when a kick during the load leaves too few players", () => {
-    const { h, ids, vipId } = startingRoom();
+    const { h, ids, vipId, startId } = startingRoom();
     h.room.handle(vip(h.room, vipId), { t: "kick", playerId: at(ids, 2) }, 0);
-    const res = h.room.beginGame(CONTENT, 0);
+    const res = h.room.beginGame(CONTENT, 0, startId);
     const view = h.room.hostView(0);
     expect(view.phase).toBe("lobby");
     expect(view.game).toBeNull();
@@ -1427,7 +1499,7 @@ describe("a start that never finished", () => {
   });
 
   it("re-issues the content load for a room restored mid-start", () => {
-    const { h } = startingRoom();
+    const { h, startId } = startingRoom();
     const restored = restoreStarting(h);
 
     const res = restored.resumeStart(1_000);
@@ -1436,8 +1508,9 @@ describe("a start that never finished", () => {
       type: "load-content",
       kind: "word-pairs" satisfies ContentKind,
       packIds: [PACK_FAMILY.id],
+      startId,
     });
-    restored.beginGame(CONTENT, 1_000);
+    restored.beginGame(CONTENT, 1_000, startId);
     expect(restored.hostView(1_000).phase).toBe("in-game");
   });
 
@@ -1548,6 +1621,45 @@ describe("a start that never finished", () => {
 
     expect(hasLoadContent(res.effects)).toBe(true);
     expect(h.room.hostView(START_TIMEOUT_MS).phase).toBe("starting");
+  });
+
+  it("ignores what an expired start loaded once the VIP has started again", () => {
+    const { h, vipId, startId } = startingRoom();
+    h.room.tick(START_TIMEOUT_MS);
+    const again = h.room.handle(vip(h.room, vipId), { t: "start-game" }, START_TIMEOUT_MS);
+    const before = h.room.snapshot();
+
+    const late = h.room.beginGame(CONTENT, START_TIMEOUT_MS, startId);
+    const lateFailure = h.room.abortStart(START_TIMEOUT_MS, startId);
+
+    for (const res of [late, lateFailure]) {
+      expect(res).toEqual({ reply: [], effects: [], changed: false });
+    }
+    expect(h.room.snapshot()).toEqual(before);
+    h.room.beginGame(CONTENT, START_TIMEOUT_MS, startIdOf(again.effects));
+    expect(h.room.hostView(START_TIMEOUT_MS).phase).toBe("in-game");
+  });
+
+  it("never gives a start the number of one from before a restart", () => {
+    const { h, vipId, startId } = startingRoom();
+    const restored = restoreStarting(h);
+    expect(startIdOf(restored.resumeStart(1_000).effects)).toBe(startId);
+
+    restored.abortStart(1_000, startId);
+    const again = restored.handle(vip(restored, vipId), { t: "start-game" }, 1_000);
+
+    expect(startIdOf(again.effects)).not.toBe(startId);
+  });
+
+  it("goes back to the lobby when the restored game now seats fewer", () => {
+    const { h, startId } = startingRoom();
+    const smaller = { ...tapGame, minPlayers: 1, maxPlayers: 2 };
+    const restored = restoreRoom(h.room.snapshot(), [smaller], () => "r1");
+
+    const res = restored.beginGame(CONTENT, 1_000, startId);
+
+    expect(restored.hostView(1_000).phase).toBe("lobby");
+    expect(noticesOf(res.effects)[0]?.code).toBe("too-many-players");
   });
 
   it("is reclaimed by the idle sweep once nobody is left and the window has passed", () => {
@@ -1759,8 +1871,8 @@ describe("waiting players", () => {
     ).toBe(false);
 
     const first = vip(h.room, at(players, 0).playerId);
-    h.room.handle(first, { t: "start-game" }, 30_000);
-    h.room.beginGame(CONTENT, 30_000);
+    const start = h.room.handle(first, { t: "start-game" }, 30_000);
+    h.room.beginGame(CONTENT, 30_000, startIdOf(start.effects));
     expect(h.room.playerView(late.playerId, 30_000).game?.view).not.toBeNull();
     expect(h.room.hostView(30_000).game?.view).toMatchObject({ tappedIds: [] });
     expect(h.room.playerIds()).toHaveLength(4);
@@ -1825,22 +1937,22 @@ describe("waiting players", () => {
   it("clears the waiting flag when an aborted start drops back to the lobby", () => {
     const h = makeRoom({ packs: [PACK_FAMILY] });
     const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
-    h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    const start = h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
     const late = join(h.room, "Late", 0);
     expect(
       h.room.hostView(0).players.find((p) => p.id === late.playerId)
         ?.waitingForNextGame,
     ).toBe(true);
 
-    h.room.abortStart(0);
+    h.room.abortStart(0, startIdOf(start.effects));
 
     // The game never began, so the lobby they land back in is one they can play from.
     expect(
       h.room.hostView(0).players.find((p) => p.id === late.playerId)
         ?.waitingForNextGame,
     ).toBe(false);
-    h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
-    h.room.beginGame(CONTENT, 0);
+    const again = h.room.handle(vip(h.room, at(players, 0).playerId), { t: "start-game" }, 0);
+    h.room.beginGame(CONTENT, 0, startIdOf(again.effects));
     expect(h.room.playerView(late.playerId, 0).game?.view).not.toBeNull();
   });
 });
@@ -2432,8 +2544,8 @@ describe("prompts already played in the room", () => {
   /** Ends whatever is running and plays the next game, as the VIP would. */
   function playNext(room: RoomCore, leader: Caller, content: GameContent = CONTENT): string[] {
     room.handle(leader, { t: "end-game" }, 0);
-    room.handle(leader, { t: "start-game" }, 0);
-    room.beginGame(content, 0);
+    const start = room.handle(leader, { t: "start-game" }, 0);
+    room.beginGame(content, 0, startIdOf(start.effects));
     return dealtIn(room);
   }
 
@@ -2475,11 +2587,11 @@ describe("prompts already played in the room", () => {
 
   it("records nothing for a start that fails", () => {
     const { room, vip: leader } = openRoom();
-    room.handle(leader, { t: "start-game" }, 0);
-    room.beginGame(EMPTY_CONTENT, 0);
+    const start = room.handle(leader, { t: "start-game" }, 0);
+    room.beginGame(EMPTY_CONTENT, 0, startIdOf(start.effects));
     expect(room.hostView(0).phase).toBe("lobby");
-    room.handle(leader, { t: "start-game" }, 0);
-    room.abortStart(0);
+    const again = room.handle(leader, { t: "start-game" }, 0);
+    room.abortStart(0, startIdOf(again.effects));
     expect(usedIn(room)).toEqual({});
   });
 

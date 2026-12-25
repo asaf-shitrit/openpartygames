@@ -332,6 +332,16 @@ const APP_SCREENS: readonly AppScreenSpec[] = [
     surface: "host",
   },
   {
+    appId: "vip-controls-too-many",
+    label: "Phone: VIP controls, more players than the game seats (8 long names)",
+    surface: "phone",
+  },
+  {
+    appId: "vip-controls-few-prompts",
+    label: "Phone: VIP controls, too few prompts for this many players (8 long names)",
+    surface: "phone",
+  },
+  {
     appId: "tv-final-scores-early-end",
     label: "TV: final scores, ended early (8 long names)",
     surface: "host",

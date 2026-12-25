@@ -186,7 +186,7 @@ export function openBotSession(options: PlaythroughOptions): BotSession {
       `start-game did not request content: ${JSON.stringify(startRes.reply)}`,
     );
   }
-  room.beginGame(options.content, 0);
+  room.beginGame(options.content, 0, startIdOf(startRes.effects));
   log.push(`started ${options.game.id} with ${options.players} players`);
   return { room, sharedScreen, playerIds, tokens, log };
 }
@@ -398,6 +398,13 @@ export function runBotPlaythrough(
 
 // ---------- Back-to-back games ----------
 
+/** Which start a "start-game" asked content for: `beginGame` and `abortStart` answer to that one. */
+export function startIdOf(effects: readonly RoomEffect[]): number {
+  const load = effects.find((effect) => effect.type === "load-content");
+  if (!load) throw new Error("the room did not ask for content");
+  return load.startId;
+}
+
 export interface GamesInARowOptions<State, Action extends z.core.util.JSONType, HostView, PlayerView, C extends GameContent> {
   game: GameDefinition<State, Action, HostView, PlayerView, C>;
   /** What the adapter loads for every start: the enabled packs, whole, as in production. */
@@ -432,8 +439,8 @@ export function startGamesInARow<State, Action extends z.core.util.JSONType, Hos
   const vip: Caller = { kind: "player", playerId: vipId };
   for (let played = 1; played < games; played++) {
     room.handle(vip, { t: "end-game" }, 0);
-    room.handle(vip, { t: "start-game" }, 0);
-    room.beginGame(content, 0);
+    const { effects } = room.handle(vip, { t: "start-game" }, 0);
+    room.beginGame(content, 0, startIdOf(effects));
     if (room.hostView(0).phase !== "in-game") throw new Error(`game ${played + 1} did not start`);
   }
   return states;
