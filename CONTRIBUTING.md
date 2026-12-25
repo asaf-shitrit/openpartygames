@@ -78,6 +78,7 @@ Every game has to keep the same rules, and one suite checks them all by playing 
 - The game goes on without whoever leaves, the VIP included, and a kicked player leaves no score behind.
 - When every phone drops, a phase that waits on two or more players keeps the time it had.
 - In such a phase, what a player sent counts once the time is up, whoever has dropped since.
+- A vote that names a player who is then kicked is not kept, and whoever cast it may vote again. A vote for something they made, such as a title on the ballot, stays, and so does a count the reveal has already shown.
 - When the last player a phase waits for is kicked, the phase ends, even if everyone else who is done is away. A phase that one player paces, such as a presenter's, may play on by its clock.
 - A room saved and restored before every move, on a fresh copy of the game's code each time, plays on exactly like one that never was and has another room beside it. Anything a game keeps in a module variable fails this.
 - The rules, the views and the helpers they share never edit a state in place.

@@ -2,7 +2,7 @@
 // room. A game joins with one `GameSafety` entry; see "The safety suite" in CONTRIBUTING.md.
 import { checkBadInput } from "./bad-input";
 import type { AnyGameSafety } from "./contract";
-import { checkDepartures, checkReturns } from "./drops";
+import { checkDepartures, checkReturns, checkVotesForKicked } from "./drops";
 import type { Rehearsal, Setting } from "./rehearsal";
 import { checkRestore } from "./restore";
 import { checkScores } from "./scores";
@@ -42,6 +42,7 @@ export const SAFETY_RULES: readonly SafetyRule[] = [
   { name: "a phase keeps its time when every phone drops", check: checkEmptied, phoneOnlyToo: false },
   { name: "what a player sent counts though phones drop", check: checkSentKept, phoneOnlyToo: false },
   { name: "a kick that leaves nobody to act ends the phase", check: checkLastKicked, phoneOnlyToo: false },
+  { name: "a vote for a kicked player is not kept", check: checkVotesForKicked, phoneOnlyToo: false },
   { name: "a restored room plays on as if never interrupted", check: checkRestore, phoneOnlyToo: true },
   { name: "the rules never edit a state in place", check: checkUntouched, phoneOnlyToo: false },
   { name: "every phase ends by itself", check: checkTimers, phoneOnlyToo: false },
