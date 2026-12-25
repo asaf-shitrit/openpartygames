@@ -7,6 +7,7 @@ import {
   MAX_STROKES_PER_DOODLE,
   normalizeAnswer,
   roundMultiplier,
+  withoutKey,
   type Doodle,
   type Stroke,
 } from "@opg/sdk";
@@ -31,7 +32,7 @@ import {
   type DrawingSlot,
 } from "./state";
 
-export { addPoints } from "@opg/sdk";
+export { addPoints, withoutKey } from "@opg/sdk";
 
 // ---------- Text ----------
 
@@ -156,19 +157,15 @@ export function currentMultiplier(state: DoodleState): number {
 
 // ---------- Removing a player ----------
 
-export function withoutKey<T>(record: Record<string, T>, key: string) {
-  const next = { ...record };
-  delete next[key];
-  return next;
-}
-
 /** Drops a drawing that is not the one currently on stage (that one stays frozen). */
 export function removeDrawing(state: DoodleState, drawingId: string): DoodleState {
   if (drawingId === state.currentDrawingId) return state;
   if (state.drawings[drawingId] === undefined) return state;
-  const drawings = { ...state.drawings };
-  delete drawings[drawingId];
-  return { ...state, drawings, drawOrder: state.drawOrder.filter((id) => id !== drawingId) };
+  return {
+    ...state,
+    drawings: withoutKey(state.drawings, drawingId),
+    drawOrder: state.drawOrder.filter((id) => id !== drawingId),
+  };
 }
 
 /** Their title stays pickable for everyone else but pays no author points. */

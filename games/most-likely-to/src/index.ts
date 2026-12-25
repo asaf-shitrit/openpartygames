@@ -1,6 +1,6 @@
 // Most Likely To: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 import { z, type ZodType } from "zod";
-import { everyoneDone, graceDeadline, inputMs, isQuick, revealMs } from "@opg/sdk";
+import { everyoneDone, graceDeadline, inputMs, isQuick, revealMs, withoutKey } from "@opg/sdk";
 import type { GameContext, GameDefinition, PhaseWait, Rng, SuperlativeContent } from "@opg/sdk";
 import type { PlayerId, RoomOptions } from "@opg/protocol";
 import { addPoints, currentMultiplier, matchedVoters, revealOutcome, roundPoints, tallyVotes } from "./rules";
@@ -214,16 +214,11 @@ export function onPlayerRemoved(
   if (!state.playerIds.includes(playerId)) return state;
 
   const playerIds = state.playerIds.filter((id) => id !== playerId);
-  const nextScores = { ...state.scores };
-  delete nextScores[playerId];
-  const pointsThisRound = { ...state.pointsThisRound };
-  delete pointsThisRound[playerId];
-
   const base: MltState = {
     ...state,
     playerIds,
-    scores: nextScores,
-    pointsThisRound,
+    scores: withoutKey(state.scores, playerId),
+    pointsThisRound: withoutKey(state.pointsThisRound, playerId),
   };
 
   if (state.phase !== "vote") return base;

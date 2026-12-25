@@ -13,3 +13,10 @@ export function addPoints(scores: Record<PlayerId, number>, gained: Record<Playe
   }
   return next;
 }
+
+/** A copy of `record` without one key: a player who left, or an answer they may give again. */
+export function withoutKey<T>(record: Record<string, T>, key: string) {
+  const next = { ...record };
+  delete next[key];
+  return next;
+}

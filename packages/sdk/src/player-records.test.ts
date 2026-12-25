@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addPoints } from "./player-records";
+import { addPoints, withoutKey } from "./player-records";
 
 describe("addPoints", () => {
   it("adds what each player gained, and leaves the scores it was given alone", () => {
@@ -14,5 +14,17 @@ describe("addPoints", () => {
 
   it("never adds a player who is not on the scoreboard", () => {
     expect(addPoints({ p1: 100 }, { p1: 50, gone: 999 })).toEqual({ p1: 150 });
+  });
+});
+
+describe("withoutKey", () => {
+  it("drops one key, and leaves the record it was given alone", () => {
+    const votes = { p1: "p2", p2: "p1" };
+    expect(withoutKey(votes, "p1")).toEqual({ p2: "p1" });
+    expect(votes).toEqual({ p1: "p2", p2: "p1" });
+  });
+
+  it("changes nothing when the key is not there", () => {
+    expect(withoutKey({ p1: 1 }, "p2")).toEqual({ p1: 1 });
   });
 });

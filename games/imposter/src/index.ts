@@ -9,6 +9,7 @@ import {
   isQuick,
   pullInDeadline,
   restoreDeadline,
+  withoutKey,
 } from "@opg/sdk";
 import type {
   GameContext,
@@ -632,10 +633,6 @@ export function onPlayerRemoved(
   if (!state.playerIds.includes(playerId)) return state;
 
   const votes = survivingVotes(state, playerId);
-  const nextScores = { ...state.scores };
-  delete nextScores[playerId];
-  const nextPoints = { ...state.pointsThisWord };
-  delete nextPoints[playerId];
 
   const base: ImposterState = {
     ...state,
@@ -646,8 +643,8 @@ export function onPlayerRemoved(
     // Once the votes are public the tally is part of the ceremony: it stays as the
     // audience saw it, and a departed voter simply stops scoring (scoreWord skips them).
     tally: isCeremony(state.phase) ? state.tally : survivingTally(state, votes),
-    scores: nextScores,
-    pointsThisWord: nextPoints,
+    scores: withoutKey(state.scores, playerId),
+    pointsThisWord: withoutKey(state.pointsThisWord, playerId),
   };
 
   const word = state.words[state.wordIndex];

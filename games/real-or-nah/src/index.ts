@@ -9,6 +9,7 @@ import {
   isQuick,
   normalizeAnswer,
   roundMultiplier,
+  withoutKey,
 } from "@opg/sdk";
 import type {
   Fact,
@@ -465,10 +466,11 @@ function acceptLie(
   playerId: PlayerId,
   cleaned: string,
 ): RonState {
-  const lies = { ...state.lies, [playerId]: cleaned };
-  const lieErrors = { ...state.lieErrors };
-  delete lieErrors[playerId];
-  return { ...state, lies, lieErrors };
+  return {
+    ...state,
+    lies: { ...state.lies, [playerId]: cleaned },
+    lieErrors: withoutKey(state.lieErrors, playerId),
+  };
 }
 
 function applyLie(
@@ -575,13 +577,6 @@ function revealAfterKick(
   };
 }
 
-/** Copies a per-player map without one player's entry. */
-function withoutPlayer<T>(record: Record<PlayerId, T>, playerId: PlayerId) {
-  const next = { ...record };
-  delete next[playerId];
-  return next;
-}
-
 /** Their lie stays pickable for everyone else but pays no author points. */
 function anonymizeOptions(
   options: RonOption[] | null,
@@ -604,19 +599,19 @@ export function onPlayerRemoved(
   if (!state.playerIds.includes(playerId)) return state;
 
   const playerIds = state.playerIds.filter((id) => id !== playerId);
-  const votes = withoutPlayer(state.votes, playerId);
+  const votes = withoutKey(state.votes, playerId);
   const options = anonymizeOptions(state.options, playerId);
   const truthId = truthOptionId(options ?? []);
   const next: RonState = {
     ...state,
     playerIds,
-    lies: withoutPlayer(state.lies, playerId),
+    lies: withoutKey(state.lies, playerId),
     autoLieIds: (state.autoLieIds ?? []).filter((id) => id !== playerId),
-    lieErrors: withoutPlayer(state.lieErrors, playerId),
+    lieErrors: withoutKey(state.lieErrors, playerId),
     votes,
     options,
-    pointsThisFact: withoutPlayer(state.pointsThisFact, playerId),
-    scores: withoutPlayer(state.scores, playerId),
+    pointsThisFact: withoutKey(state.pointsThisFact, playerId),
+    scores: withoutKey(state.scores, playerId),
     // The reveal stays as it started, apart from a departed author's own lie (see
     // revealAfterKick): its beats, fooled lists and points are frozen like `planLies`.
     reveal: revealAfterKick(

@@ -13,7 +13,7 @@ import {
 import type { ChainLink, SketchState } from "./state";
 import { dealRounds, linkIdOf, TEXT_MAX_LENGTH } from "./state";
 
-export { addPoints } from "@opg/sdk";
+export { addPoints, withoutKey } from "@opg/sdk";
 
 /**
  * Rules-level bound on the points in one "strokes" action, the same one Doodle Bluff uses: the
@@ -47,12 +47,6 @@ export function wordsAcceptable(cleaned: string): boolean {
 }
 
 // ---------- Links ----------
-
-export function withoutKey<T>(record: Record<string, T>, key: string) {
-  const next = { ...record };
-  delete next[key];
-  return next;
-}
 
 /** A link is showable once it was handed in and actually holds something. */
 export function hasContent(link: ChainLink | undefined): link is ChainLink {
