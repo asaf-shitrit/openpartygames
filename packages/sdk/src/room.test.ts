@@ -1164,11 +1164,82 @@ describe("Next on a reveal", () => {
     expect(round()).toMatchObject({ round: 3 });
   });
 
+  it("ignores a late skip-phase once player actions already ended that phase", () => {
+    const { h, ids, maya, round } = playing();
+    expect(h.room.hostView(0).game?.timerStartedAt).toBe(0);
+    // Every player finishes round 1 at t=4000, moving the game into round 2.
+    for (const id of ids) {
+      h.room.handle(vip(h.room, id), { t: "game-action", action: { type: "tap" } }, 4000);
+    }
+    expect(round()).toMatchObject({ round: 2 });
+    expect(h.room.hostView(4000).game?.timerStartedAt).toBe(4000);
+
+    // A buffered skip tapped during round 1 arrives during round 2 and must not skip round 2.
+    const late = h.room.handle(maya, { t: "skip-phase", phaseStartedAt: 0 }, 4500);
+    expect(late.changed).toBe(false);
+    expect(errorsOf(late.reply)).toEqual([]);
+    expect(round()).toMatchObject({ round: 2 });
+  });
+
+  it("still honours a skip-phase with no phaseStartedAt from an older phone", () => {
+    const { h, maya, round } = playing();
+    const res = h.room.handle(maya, { t: "skip-phase" }, 1000);
+    expect(res.changed).toBe(true);
+    expect(errorsOf(res.reply)).toEqual([]);
+    expect(round()).toMatchObject({ round: 2 });
+  });
+
   it("refuses anyone but the VIP", () => {
     const { h, ids, round } = playing();
     const res = h.room.handle(vip(h.room, at(ids, 1)), { t: "skip-phase", phaseStartedAt: 0 }, 500);
     expect(errorCode(res.reply)).toBe("not-vip");
     expect(round()).toMatchObject({ round: 1 });
+  });
+});
+
+describe("mid-game joiner who becomes VIP", () => {
+  function waitingVipRoom() {
+    const h = makeRoom({ packs: [PACK_FAMILY], game: tapGame });
+    const players = joinMany(h.room, ["Maya", "Leo", "Nia"], 0);
+    const ids = idsOf(players);
+    startTap(h, ids);
+
+    // Omar joins mid-game and waits for the next one.
+    const omarId = join(h.room, "Omar", 1000).playerId;
+
+    // Everyone playing drops off; after the VIP grace window, Omar inherits the crown.
+    for (const id of ids) h.room.setConnected(id, false, 2000);
+    h.room.tick(2000 + 60_000);
+    return { h, omarId };
+  }
+
+  it("accepts skip-phase and end-game from them without exposing game secrets", () => {
+    const { h, omarId } = waitingVipRoom();
+    const view = h.room.playerView(omarId, 62_000);
+    const omarSummary = view.players.find((p) => p.id === omarId);
+    expect(view.vipId).toBe(omarId);
+    expect(omarSummary?.isVip).toBe(true);
+    expect(omarSummary?.waitingForNextGame).toBe(true);
+    // Mid-game joiners never receive a player view (and no stage outside reaction phases).
+    expect(view.game?.view).toBeNull();
+    expect(view.game?.stage).toBeNull();
+
+    const startedAt = view.game?.timerStartedAt ?? undefined;
+    expect(h.room.hostView(62_000).game?.view).toMatchObject({ round: 2 });
+    const skip = h.room.handle(
+      { kind: "player", playerId: omarId },
+      { t: "skip-phase", phaseStartedAt: startedAt },
+      62_500,
+    );
+    expect(skip.changed).toBe(true);
+    expect(errorsOf(skip.reply)).toEqual([]);
+    expect(h.room.hostView(62_500).game?.view).toMatchObject({ round: 3 });
+
+    const end = h.room.handle({ kind: "player", playerId: omarId }, { t: "end-game" }, 63_000);
+    expect(end.changed).toBe(true);
+    expect(errorsOf(end.reply)).toEqual([]);
+    expect(h.room.hostView(63_000).phase).toBe("lobby");
+    expect(h.room.hostView(63_000).lastResult?.completed).toBe(false);
   });
 });
 
