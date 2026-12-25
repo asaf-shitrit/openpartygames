@@ -181,6 +181,8 @@ export {
 } from "./doodle/geometry";
 export type { ClientRectLike, DoodleBounds } from "./doodle/geometry";
 export { captureDuration, captureGap } from "./doodle/capture";
+export { sendStrokes, splitStrokes, strokeChunks } from "./doodle/upload";
+export type { SendStrokesParams, StrokeActions } from "./doodle/upload";
 export { paintDoodle } from "./doodle/paint";
 export type { DoodleBox, DoodleCanvasContext, DoodleUpTo } from "./doodle/paint";
 export { REPLAY_MS, replaySchedule, replayStateAt } from "./doodle/replay";

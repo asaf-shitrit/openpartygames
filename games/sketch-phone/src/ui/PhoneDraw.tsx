@@ -5,18 +5,19 @@
 // room's count when it has run ahead.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import type { ServerClock } from "@opg/ui";
+import type { ServerClock, StrokeActions } from "@opg/ui";
 import {
   Button,
   Card,
   DoodlePad,
   Icon,
   PRESSABLE_CLASS,
+  sendStrokes,
   StickyNote,
+  strokeChunks,
   useFitSquare,
 } from "@opg/ui";
-import { doodleSchema, emptyDoodle, MAX_POINTS_PER_CHUNK, type Doodle, type Stroke } from "@opg/sdk";
-import { MAX_MESSAGE_LENGTH } from "@opg/protocol";
+import { doodleSchema, emptyDoodle, type Doodle, type DoodleEdit, type Stroke } from "@opg/sdk";
 import { useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { type SketchAction, type SketchPlayerView } from "../state";
@@ -64,41 +65,17 @@ export const SQUIGGLE_DOODLE: Doodle = {
   ],
 };
 
-function frameOverhead(linkId: string, widestFrom: number): number {
-  return JSON.stringify({
-    t: "game-action",
-    action: { type: "strokes", linkId, from: widestFrom, strokes: [] },
-  }).length;
+/** The two actions that change one link's drawing in the room. */
+function strokeActions(linkId: string): StrokeActions<Extract<SketchAction, DoodleEdit>> {
+  return {
+    strokes: (from, strokes) => ({ type: "strokes", linkId, from, strokes }),
+    truncate: (from, to) => ({ type: "truncate", linkId, from, to }),
+  };
 }
 
-/**
- * Groups pending strokes into chunks that each cross the wire whole: a chunk's frame must fit
- * `MAX_MESSAGE_LENGTH` (a longer one is dropped in silence at the socket) and its points must fit
- * `MAX_POINTS_PER_CHUNK` (the rules refuse more). Both bounds are needed, in opposite directions.
- */
+/** The strokes past `from`, split as this game sends them. */
 export function pendingChunks(strokes: readonly Stroke[], from: number, linkId: string): Stroke[][] {
-  const pending = strokes.slice(from);
-  const overhead = frameOverhead(linkId, Math.max(from, strokes.length));
-  const chunks: Stroke[][] = [];
-  let current: Stroke[] = [];
-  let chars = 0;
-  let points = 0;
-  for (const stroke of pending) {
-    const strokeChars = JSON.stringify(stroke).length;
-    const strokePoints = stroke.p.length / 2;
-    const overFrame = overhead + chars + strokeChars + current.length > MAX_MESSAGE_LENGTH;
-    if (current.length > 0 && (overFrame || points + strokePoints > MAX_POINTS_PER_CHUNK)) {
-      chunks.push(current);
-      current = [];
-      chars = 0;
-      points = 0;
-    }
-    current.push(stroke);
-    chars += strokeChars;
-    points += strokePoints;
-  }
-  if (current.length > 0) chunks.push(current);
-  return chunks;
+  return strokeChunks(strokes, from, strokeActions(linkId).strokes);
 }
 
 export function mirrorKey(roomCode: string, linkId: string, startedAt: number | null): string {
@@ -140,20 +117,8 @@ interface SendChunksParams {
   canTruncate?: boolean;
 }
 
-export function sendChunks({ send, sentRef, linkId, doodle, canTruncate = false }: SendChunksParams): void {
-  const from = sentRef.current;
-  if (doodle.s.length < from) {
-    if (!canTruncate) return;
-    send({ type: "truncate", linkId, from, to: doodle.s.length });
-    sentRef.current = doodle.s.length;
-    return;
-  }
-  let cursor = from;
-  for (const chunk of pendingChunks(doodle.s, from, linkId)) {
-    send({ type: "strokes", linkId, from: cursor, strokes: chunk });
-    cursor += chunk.length;
-  }
-  sentRef.current = cursor;
+export function sendChunks({ send, sentRef, linkId, doodle, canTruncate }: SendChunksParams): void {
+  sentRef.current = sendStrokes({ send, actions: strokeActions(linkId), from: sentRef.current, doodle, canTruncate });
 }
 
 export interface PhoneDrawProps {
