@@ -500,6 +500,7 @@ People screenshot the worst drawings to send to the group chat, so since #218 a 
 | Artist kicked before their drawing is shown | Their drawings are dropped from the queue and from the gallery, and the queue refills |
 | Artist kicked during their round | The round finishes. Finders and forgers still score; the artist's points are dropped, as `onPlayerRemoved` drops their score entry. Follow MLT's frozen-reveal rule so the ceremony keeps its tiles (`games/most-likely-to/src/state.ts:43`–`:46`) |
 | Player kicked during `title` | Their accepted title is removed before the ballot is built |
+| The last player still writing or voting is kicked | The phase ends at once, even if everyone else who is done is away. Their titles are in, so the ballot opens rather than the round being skipped |
 | Player kicked during `vote` | The option stays (it is already on screen) but is **anonymized**, as Real or Nah does (`games/real-or-nah/src/index.ts:219`–`:237`). Their vote is dropped, as MLT's `survivingVotes` does (`games/most-likely-to/src/index.ts:177`–`:187`) |
 | Artist kicked during `vote`, after picking | The pick goes with them, as a kicked voter's vote does |
 | Author of the picked title kicked during `vote` | The pick stays, and the artist is not told: it would give away who wrote the title. The reveal stamps it "Written by Someone", and it credits nobody |

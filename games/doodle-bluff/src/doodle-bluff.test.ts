@@ -813,6 +813,17 @@ describe("left-player grace", () => {
     expect(back.deadline).toBe(BASE_NOW + VOTE_MS);
   });
 
+  it("title: gives the timer back when only the artist is still connected", () => {
+    const { ctx, state, artistId } = titlePhase(4);
+    const [a] = nonArtists(ctx, artistId);
+    if (a === undefined) throw new Error("need a titler");
+    const pulled = send(state, { ...ctx, connectedIds: [artistId, a] }, a, { type: "title", text: "only me" });
+    expect(pulled.deadline).toBe(BASE_NOW + LEFT_PLAYER_GRACE_MS);
+    const alone = onPlayersChanged(pulled, { ...ctx, now: BASE_NOW + 2000, connectedIds: [artistId] });
+    expect(alone.phase).toBe("title");
+    expect(alone.deadline).toBe(BASE_NOW + TITLE_MS);
+  });
+
   it("ignores connection flips in the reveal", () => {
     const ctx = makeCtx({ n: 3, seed: 3 });
     const titled = titleAsEveryNonArtist(finishAllDrawings(setup(ctx), ctx), ctx);
@@ -1054,6 +1065,11 @@ describe("onPlayerRemoved edge cases", () => {
   });
 });
 
+/** The room after `holdoutId` is kicked while only the artist is still connected. */
+function kickedWhileAway(ctx: GameContext<DrawingPromptContent>, artistId: PlayerId, holdoutId: PlayerId) {
+  return { ...ctx, players: ctx.players.filter((p) => p.id !== holdoutId), connectedIds: [artistId] };
+}
+
 describe("a kick can end the current phase early", () => {
   it("ends the draw phase when the last undone connected player is kicked", () => {
     const ctx = makeCtx({ n: 3, seed: 41 });
@@ -1095,6 +1111,35 @@ describe("a kick can end the current phase early", () => {
     const remainingPlayers = ctx.players.filter((p) => p.id !== holdout.id);
     const afterKick = onPlayerRemoved(voted, holdout.id, { ...ctx, players: remainingPlayers, connectedIds: remainingPlayers.map((p) => p.id) });
     expect(afterKick.phase).toBe("reveal");
+  });
+
+  it("opens the ballot with every title when the last titler is kicked and the others are away", () => {
+    const ctx = makeCtx({ n: 4, seed: 43 });
+    const drawn = finishAllDrawings(setup(ctx), ctx);
+    const artistId = currentArtistId(drawn);
+    const [holdout, ...others] = nonArtists(ctx, artistId);
+    if (holdout === undefined) throw new Error("need a holdout");
+    let titled = drawn;
+    for (const id of others) titled = send(titled, ctx, id, { type: "title", text: `by ${id}` });
+    const afterKick = onPlayerRemoved(titled, holdout, kickedWhileAway(ctx, artistId, holdout));
+    expect(afterKick.phase).toBe("vote");
+    expect(afterKick.currentDrawingId).toBe(drawn.currentDrawingId);
+    expect(afterKick.options?.map((o) => o.text)).toEqual(expect.arrayContaining(others.map((id) => `by ${id}`)));
+    expect(afterKick.deadline).toBe(BASE_NOW + VOTE_MS);
+  });
+
+  it("reveals when the last voter is kicked and the others are away", () => {
+    const ctx = makeCtx({ n: 4, seed: 47 });
+    const voting = titleAsEveryNonArtist(finishAllDrawings(setup(ctx), ctx), ctx);
+    const artistId = currentArtistId(voting);
+    const [holdout, ...others] = nonArtists(ctx, artistId);
+    const truth = voting.options?.find((o) => o.isTruth);
+    if (holdout === undefined || truth === undefined) throw new Error("need a holdout and a truth");
+    let voted = voting;
+    for (const id of others) voted = send(voted, ctx, id, { type: "vote", optionId: truth.id });
+    const afterKick = onPlayerRemoved(voted, holdout, kickedWhileAway(ctx, artistId, holdout));
+    expect(afterKick.phase).toBe("reveal");
+    expect(afterKick.reveal?.foundByIds).toEqual(others);
   });
 });
 
