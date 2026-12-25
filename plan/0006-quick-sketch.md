@@ -103,6 +103,7 @@ What it does not do, checked by running it on these pairs:
 | שעונחול | שעון חול | no | yes | spaces, and ן counts as נ |
 | עפרון | עיפרון | no | yes | an optional י |
 | אפניים, אופנים | אופניים | no | yes | an optional ו or י |
+| העפרון | עיפרון | no | yes | an optional י, after the ה |
 | שיר | שור | no | no | swapping ו for י is a different word |
 | ילד | לד | no | no | a ו or י at either end is never optional |
 | baloon | balloon | no | no, but close | a typo |
@@ -111,11 +112,11 @@ The new function is `guessMatches(guess, answer)`, beside `answersMatch`, and `a
 not change. Real or Nah and Doodle Bluff use it to refuse duplicates and the truth, where looser
 matching would reject honest answers. The steps, on both sides:
 
-1. `normalizeAnswer`, then fold ך ם ן ף ץ to כ מ נ פ צ, then remove spaces.
-2. Equal: a match. The ה allowance stays as it is.
-3. Otherwise it is a match when one side is the other plus extra ו or י, none of them first or last.
+1. **Fold:** `normalizeAnswer`, then ך ם ן ף ץ become כ מ נ פ צ. Then remove spaces.
+2. Equal, or one side is the other plus extra ו or י, none of them first or last: a match.
+3. Otherwise try step 2 again with a leading ה dropped from one side, as `answersMatch` does.
 
-Step 3 inserts letters and never strips them. Stripping every ו and י would turn שיר and שור into the
+Step 2 inserts letters and never strips them. Stripping every ו and י would turn שיר and שור into the
 same word. It still lets a few real pairs through, such as קר for קיר. That is harmless here: the
 player is looking at a drawing of a wall.
 
@@ -123,12 +124,16 @@ A pack item can also list `accept` spellings ("TV" for "television"). They match
 
 ### Close guesses: what they show, and to whom
 
-A wrong guess is **close** when, after the folding above, any of these is true:
+A wrong guess is **close** when either test passes against the answer *or any `accept` spelling*. Two texts
+are *alike* when they match by the rule above, are an English singular and plural, or are one typo apart
+with five letters or more in both (Imposter's rules, moved to the SDK).
 
-- it is one typo away, in a word of five letters or more (Imposter's rule, moved to the SDK);
-- it is an English singular or plural of the answer;
-- it contains the whole answer (three letters or more), or shares a whole word of three letters or
-  more with an answer of two or three words.
+- **Whole guess, spaces removed:** it is alike, or contains the whole spelling (three letters or more).
+- **Word by word, folded with the spaces kept:** a word of the guess is alike a word of the spelling,
+  both of three letters or more.
+
+So "baloon" is close for "hot air balloon", and "cooch" for "sofa" when it accepts "couch". Both would
+otherwise be shown on the TV.
 
 | Who | What they see |
 | --- | --- |
@@ -153,8 +158,9 @@ The answer is in exactly one place before `reveal`: the drawer's own `playerView
 - The canvas label on a guesser's screen says whose drawing it is, not what it shows.
 - Ink cannot carry words. `strokeSchema` lets only numbers through, and the room sends its own turn id,
   not the phone's.
-- A test builds every non-drawer view in `ready` and `sketch`, and fails if the answer or an `accept`
-  spelling appears anywhere in the JSON. The safety suite (below) checks the same by changing the answer.
+- A test builds every non-drawer view in `ready` and in `sketch`: before any guess, after a right one and
+  after a close one. It fails if the answer or an `accept` spelling is anywhere in the JSON, or the close
+  text is in any view but its writer's. The safety suite (below) checks the same by changing the answer.
 
 ## Live drawing sync
 
@@ -171,27 +177,27 @@ game state, so it makes no view, no snapshot and no alarm. Views still follow th
 one-broadcast-per-change rule. That exception goes into `CLAUDE.md` when this is built.
 
 ```ts
-// the drawer's phone -> room
-{ t: "ink", id: string, keep: number, add: Stroke[] }                       // live; relayed to screens as it is
-{ t: "ink-whole", id: string, from: number, add: Stroke[], last: boolean }  // the answer to an ask, in parts
-// room -> screens: a first picture, or a repair
+// the drawer's phone -> room. `more`: the rest of this change follows
+{ t: "ink", id: string, keep: number, add: Stroke[], more?: true }
+// room -> screens: one whole change, or the whole drawing
+{ t: "ink", id, keep, add }
 { t: "ink-full", id, doodle: Doodle }
 // room -> the drawer's phone: "send me your whole drawing; this is what I hold"
 { t: "ink-ask", id, doodle: Doodle | null }
 ```
 
-- **One rule.** The receiver cuts its list to `keep` lines, then appends `add`. That covers a new line, a
+- **Applying a change.** The receiver cuts its list to `keep` lines, then appends `add`. That covers a new line, a
   growing one, Undo and Clear (`keep: 0`). It is one pure function, `applyInk` in
   `packages/sdk/src/ink.ts`, used by the room and every screen. It answers null when `keep` is past the
   end of the list, or `chunkFits` says the caps (64 lines, 1,200 points) would break.
 - **The line being drawn is an ordinary `Stroke`.** Every 250 ms the phone runs the pad's own
   `finalizeStrokes` on the line so far and sends from the first stroke that differs from what it last
-  sent. So a live line has a finished line's schema and limits, a long one becomes several strokes while
-  the pen is still down, and lifting the pen is no special case. `DoodlePad` gets one optional prop,
-  `onLive`, which the other drawing games do not pass.
+  sent. So a live line has a finished line's schema and limits, and a long one becomes several strokes
+  while the pen is down. `DoodlePad` gets one optional prop, `onLive`; other games do not pass it.
 - **Size.** `splitStrokes` (`packages/ui/src/doodle/upload.ts`), given the empty message's length, keeps every
   message under `MAX_MESSAGE_LENGTH`. The longest single stroke makes 1,490 characters. A bigger change
-  leaves as several messages at once.
+  leaves as several messages, all but the last marked `more`. The room puts them together on the side and
+  acts once. The caps in `applyInk` are the only limit on how many there are.
 - **Parsing.** The protocol cannot import the SDK, so `add` crosses as JSON, like a game action's payload,
   and the hub parses it with `strokeSchema`.
 - **`id`** is the game's start time and the turn number (`1766600000000:3`), so it never repeats in a room.
@@ -201,26 +207,47 @@ The game says who may draw through one optional method on `GameDefinition`:
 `sketch` and closed in `reveal`. RoomCore builds the id and puts it in every game view as `inkId`. Rules
 never see a line, so they stay pure and small.
 
-### Pace, and what happens when a frame is lost
+### One rule: in step, or the whole drawing
 
-The phone paces itself at one send every 250 ms. The room has no second limit: the budget every seat
-already has (60 messages at once, then 15 a second, `message-budget.ts`) allows the short bursts a
-strict 250 ms rule would drop.
+Two kinds of link carry ink: the drawer's phone to the room, and the room to each screen. A link is *in step*
+when both ends hold the same drawing for the current `id`. In step, only changes travel. Otherwise the
+whole drawing does. One function in the hub, `settle()`, runs after every message, close and alarm:
 
-The room keeps the current drawing in memory, with the socket it came from. It asks for the whole
-drawing in three cases:
+1. If the room is not in step with the drawer's newest socket, it sends that socket an `ink-ask`, unless in
+   the last 2 s it asked *that socket* or got part of its answer. There is no timer.
+2. If the room holds the drawing, every screen that should see it and is not in step gets `ink-full`.
 
-1. it holds none for this `id`: a new turn, or the room slept or restarted;
-2. the drawer's newest socket is not the one it came from: a reconnect, a reload or a second tab;
-3. it refused a frame from the drawer while `open`: over budget, malformed, or one `applyInk` cannot fit.
+- **Room and phone.** They start out of step for each new `id`, each new drawer's socket, and each time the
+  room wakes, since the drawing is only in memory. A frame the room refuses (over budget, malformed, or one
+  `applyInk` cannot fit) puts them out of step again.
+- **The phone sends nothing until asked**, on each socket and for each turn. It answers with a change that starts
+  at `keep: 0`, which fits whatever the room holds. Out of step, the room takes nothing else.
+- **The room keeps its old drawing until the answer is complete**, then swaps it in one step. If the two are
+  the same, usual after a blip, screens hear nothing. If not, they are out of step and get `ink-full`.
+- Only the drawer's newest socket is heard, and after `open` ends only an answer to an ask.
+- Ink is handled before `resumeIfNeeded()`, as a reaction is, so a frame that wakes the room writes nothing.
 
-- While an ask is open the room ignores live frames, because the answer covers them. It asks again only
-  if 2 s pass unanswered, checked on the next message, so there is no timer.
-- The parts (at most five) are put together on the side, then replace the drawing in one step, and
-  screens get the result as one `ink-full`. If nothing changed, usual after a blip, nothing is sent.
-  **No screen goes blank for a resend.**
-- Only the drawer's newest socket is heard. A live frame for another `id`, or after `open` ends, is
-  dropped. An `ink-whole` counts only while an ask is open, in `reveal` too.
+Each turn starts with one ask, sent right after the turn's first `state` and before any stroke, so the room
+never has to tell a new turn from a wake. The phone paces itself at one send every 250 ms. The room adds no
+limit of its own: every seat's budget (60 messages at once, then 15 a second, `message-budget.ts`) allows
+the bursts a strict one would drop.
+
+The test cases, for `apps/worker/src/room-hub.ink.test.ts`. A throwaway model of the rule passed 8,000 random
+runs of drops, reloads, sleeps, restarts and lost frames, with the same drawing on every screen at the end.
+
+| Case | What must happen |
+| --- | --- |
+| The drawer blips and drew nothing meanwhile | Screens are sent nothing |
+| The drawer blips and drew, undid or cleared | One `ink-full`, with no empty one before it |
+| The drawer reconnects again while an ask is open | The new socket is asked at once |
+| The drawer reloads, or opens a new tab with no copy | The pad opens with the drawing, and the next stroke adds to it |
+| A frame is refused, or an answer stops halfway | Asked again, and every screen ends the same |
+| The room slept in `sketch`, or in a 14 s relaxed `reveal`, then a TV reloads or a late joiner arrives | The phone is asked, and the screen gets the picture |
+| The room restarts mid-turn (`restartHub`) or wakes (`wakeHub`) | The drawing comes back from the phone, never the last turn's |
+| Someone joined mid-game, in both kinds of room | The picture at `reveal`, nothing before |
+| A drawing within the caps that splits into six messages | Taken whole |
+| Ink from anyone else, for another turn, or after the close | Reaches nobody |
+| An ink frame is what wakes the room | No storage write |
 
 ### How a screen gets the drawing
 
@@ -228,9 +255,8 @@ drawing in three cases:
 phone-only room, and, in both kinds of room, a mid-game joiner once `reveal` opens the stage to them.
 RoomCore answers this with `seesInk(caller)`. Other phones in a TV room say "Look up" and get none.
 
-**When.** After every `state` it sends, the hub sends `ink-full` to each of those sockets that has not had
-this drawing yet. That covers a reload, a reconnect and the late joiner. Live frames follow in order on
-the same socket, so no sequence number is needed.
+**When.** `settle()` decides, as above. Live changes follow `ink-full` in order on the same socket, so no
+sequence number is needed.
 
 **In the UI.** `useRoomSocket` keeps the drawing beside its reactions, and `Host`, `Phone` and `Watch` get
 it as one new prop in `packages/ui/src/game-ui.ts`:
@@ -239,12 +265,15 @@ it as one new prop in `packages/ui/src/game-ui.ts`:
 interface InkFeed {
   read(): Doodle | null;                       // null unless it belongs to this view's inkId
   subscribe(onChange: () => void): () => void; // so a frame repaints the canvas, not the screen
-  draw(strokes: readonly Stroke[]): void;      // the drawer's phone: paces, splits, answers asks
+  draw(strokes: readonly Stroke[]): void;      // the drawer's phone: paces, splits, answers asks in any phase
 }
 ```
 
 `LiveDoodleView` in `@opg/ui` reads it and plays each change out over the next 250 ms. Because `read`
 checks the id, the last turn's drawing cannot appear in a new one. Previews pass a still feed.
+
+**The drawer's pad** reads its starting drawing only when it mounts, so it mounts (keyed by `inkId`) once `read()`
+has one, on the first ask. That is the phone's own copy, or the one in the ask, or an empty one.
 
 ### The interval, with sizes
 
@@ -257,11 +286,11 @@ each (45 s of ink in a 75 s turn), pointer at 120 Hz. At 60 and 240 Hz the avera
 | **250 ms** | **200** | **170 B** | **254 B** | **33 KB** | about half a second behind the pen |
 | 500 ms | 100 | 177 B | 254 B | 17 KB | the line arrives in lumps |
 
-**Proposed: 250 ms.** Sending the growing line again each time costs about twice the bytes of sending only
-its new points. It removes a second kind of line, with its own limits, checks and repairs. A turn sends
-33 KB with a TV and about 230 KB in a full phone-only room, 1.8 MB over eight turns; one Doodle Bluff
-game sends about 7.6 MB. `ink-full` is about 4 KB for this drawing and 15 KB at the caps. One dense line for
-the whole turn, the heaviest case measured, is about 540 messages, each under 3 KB.
+**Proposed: 250 ms.** Sending the growing line again each time costs about twice the bytes of only its new
+points, but avoids a second kind of line. A full phone-only room sends about 230 KB a turn, 1.8 MB over
+eight turns; one Doodle Bluff game sends about 7.6 MB. `ink-full` is about 4 KB for this drawing and 15 KB at
+the caps. One dense line for the whole turn, the heaviest case measured, is about 540 messages, each under
+3 KB.
 
 ### What it costs
 
@@ -287,35 +316,28 @@ the figure in Cloudflare's own example. The guess count is an estimate.
 | Duration at 10 ms a message | 2.7 GB-s | 3.0 GB-s | 7.4 GB-s | 15.6 GB-s |
 | **A month at 9,000 games** | **$0.15** | **$0.15** | **$0.30** | **$0.75** |
 
-9,000 games is the platform's cap of 150 rooms a day with two games each, all Quick Sketch. "As fast as
-allowed" spends the whole budget, 60 + 15 × 75 messages a turn. At a relaxed pace that is 17,475 a game and
-**$1.20 a month, the worst case**, under the $5 to $10 target. Rows and duration stay inside the free
-amounts throughout. (A script that ignores the budget is refused, but Cloudflare still counts what it
-sends, as in any game.)
+9,000 games is the cap of 150 rooms a day with two games each. "As fast as allowed" is 60 + 15 × 75 messages
+a turn. At a relaxed pace that is 17,475 a game and **$1.20 a month, the worst case**, on top of the $5 Workers
+plan and under the $5 to $10 target. Rows and duration stay inside the free amounts throughout. (Cloudflare also counts what a script sends past the budget, as in any game.)
 
-The earlier estimate, $12.50, assumed an object that can never sleep. That is the price of a mistake, since
-the first GB-s past 400,000 bills a whole million. Two rules keep it away, and slice 1 checks both:
-nothing on the server uses `setTimeout`, which would stop the object hibernating, and a message takes well
-under 160 ms to handle, where the first column would start to bill.
+The earlier estimate, $12.50, assumed an object that can never sleep. It is still what the first GB-s past
+400,000 costs, since that bills a whole million. Nothing on the server may use `setTimeout`, which would
+stop the object hibernating. And the time per message has a limit: about **160 ms** in the first column, but
+only **19.5 ms** in the worst case, twice the 10 ms assumed. Slice 1 measures it.
 
 A self-hoster on the free plan hits 100,000 rows a day first, at about 200 games.
 
 ### What is kept, and what that gives up
 
 **Ink is never stored.** The drawer's phone holds the drawing, in memory and in `sessionStorage`
-(`writeDoodleMirror`, `restoreDoodleMirror`, keyed by `inkId`), and the room can always ask for it. So there
-is nothing to clear, to match to a turn, or to load when the room wakes. Turn, scores and tries are in
-the room snapshot, as in every game. Nothing goes to D1.
+(`writeDoodleMirror` and `readDoodleMirror`, keyed by `inkId`), and the room can always ask for it. So there is
+nothing to clear, to match to a turn, or to load when the room wakes. Ink also skips the queue `useRoomSocket`
+keeps for a closed socket. Turn, scores and tries are in the room snapshot, as in every game. Nothing goes to D1.
 
-- **The drawer's phone drops.** Ink skips the queue `useRoomSocket` keeps for a closed socket. On return
-  the room asks, and the phone sends everything. With no copy of its own (a new tab), it starts from
-  the drawing in the ask.
-- **The room restarts or sleeps, or a screen drops.** Open screens keep their picture until the next
-  `ink-full`.
-
-**What this gives up:** a screen *reloaded* after a restart, while the drawer is also away, shows empty paper
-until they return or the turn ends. Storing the drawing would fix only that, for one more storage key,
-about 250 rows a game, and rules for clearing it.
+**What this gives up:** if the room sleeps or restarts, a screen reloaded while the drawer is away shows empty
+paper until they return or the turn ends. A drawer who comes back in a new tab just then starts from empty
+paper. Storing the drawing would fix only that, for one more storage key, about 250 rows a game, and rules
+for clearing it.
 
 ## State and views
 
@@ -349,21 +371,17 @@ interface Guesser { status: "guessing" | "close" | "got-it"; lastGuess: string |
 `heaviest` and `waitsInFull` are not needed. The suite itself needs three small additions:
 
 - **A bot that can be right.** Bots see only their own view, which never holds the answer, so none would
-  score. An optional `move(state, playerId, rng)` in the entry stands in for the game's `bot`, and sends
-  wrong, close and right guesses.
+  score. An optional `move(state, playerId, rng)` in the entry stands in for the game's `bot`: a wrong guess,
+  a close one, then the right one. The suite's clock moves 250 ms a step, so the 700 ms gap passes.
 - **Drawing counts as something to do.** The drawer's bot sends no action, so the suite would call them idle
   and fail the grace when they drop. `drops.ts` treats the player `ink` names as busy while it is `open`.
 - **A rule for ink**, for any game with `ink`: at every moment `seesInk` is true only for a screen that holds
   the stage and never for the drawer, who is a player in the game. A restored room answers the same.
   `inkId` is in the views, so the secrecy and restart rules already compare it.
 
-The suite drives RoomCore, so `apps/worker/src/room-hub.ink.test.ts` tests the messages themselves:
-
-- Ink from anyone but the drawer, for another turn, or after the close reaches nobody. Only `seesInk`
-  sockets get any, and a late joiner gets the picture at the reveal and not before.
-- A lost frame, a blip and a second tab end with the same drawing on every screen, never an empty one.
-- After `restartHub` and after `wakeHub` the drawing comes back from the phone, and the last turn's never does.
-- A drawing at its caps fits.
+The game's own `bot` makes one guess a turn, then waits. `BotPlaythrough` moves its clock only when no bot has
+a move, so one that kept guessing would be refused by the gap until the run gave up. The suite drives
+RoomCore, so the messages themselves are tested in the hub, by the cases under "One rule".
 
 ## Content (P2)
 
@@ -404,16 +422,19 @@ These packs, and the D1 seed, come with the build and are not part of this chang
 
 ## Build order
 
-1. Ink: the protocol messages, `applyInk`, `ink` and `seesInk` in RoomCore, the hub relay with its tests,
-   `onLive`, `InkFeed` and `LiveDoodleView`, and a live pad behind `/dev`. Measure latency, bytes and
-   milliseconds per message on a deployed Worker, and check that the room still sleeps, before going on.
+1. Ink: the protocol messages, `applyInk`, `ink` and `seesInk` in RoomCore, `settle()` with the cases above,
+   `onLive`, `InkFeed` and `LiveDoodleView`. No game has `ink` yet, so a small fixture game drives the tests.
+   To measure, the same fixture goes on a separate throwaway Worker with a script as the drawer, since
+   merging deploys to production. Read milliseconds per message from Cloudflare's metrics (a Worker's own
+   clock stands still while code runs), and check that the room sleeps, before going on.
 2. `guessMatches` and "close" in the SDK, with the table above as its tests.
 3. The content kind, its validation, and English and Hebrew starter packs.
 4. The three safety suite additions, each with a planted mistake it catches (`safety.test.ts`).
-5. `games/quick-sketch/`: rules, views, bots, its safety entry, the secrecy test, playthroughs at 3, 5 and 8
-   players, and scoring at both paces.
-6. The screens, `Watch`, previews and copy in both languages; then point each `design/canvas.json` entry at
-   its preview. A browser test with two phones and a TV covers the live drawing, a reload and a late joiner.
+5. The game, in one pull request: `scripts/game-registry.test.ts` fails while `games/quick-sketch/` lacks its
+   screens, landing entry, previews or copy. Rules, views, bot, safety entry and secrecy test come first, with
+   playthroughs at 3, 5 and 8 players and scoring at both paces. Then the screens, `Watch`, previews and copy
+   in both languages, with each `design/canvas.json` entry pointed at its preview. A browser test with two
+   phones and a TV covers the live drawing, a reload and a late joiner.
 
 ## Edge cases
 
