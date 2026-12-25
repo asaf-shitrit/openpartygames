@@ -21,7 +21,7 @@ export const results: Dictionary["results"] = {
   awardAnnounce: "פרס {title} הולך ל{names}.",
   youWinCrown: "זכיתם בכתר!",
   crownWins: "{name} זוכה בכתר!",
-  crownShares: "{names} חולקים בכתר!",
+  crownShares: "כתר משותף ל{names}!",
   crownTie: "תיקו של {count} על הכתר!",
   finishedPlace: "סיימתם {place}",
   finishedPlaceWithScore: "סיימתם {place} עם {score}",
