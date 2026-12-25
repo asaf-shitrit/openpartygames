@@ -50,17 +50,23 @@ killed and restarted mid-game (every page shows "Reconnecting…" and the game c
 same phone open in two tabs, duplicate names in any case, blank names, over-long names and lies
 (cut to the limit), duplicate lies, and a landscape phone.
 
-Open findings, not fixed here:
+Findings, open unless marked fixed:
 
-1. **A phone that stops responding without closing its socket holds the room up.** The Worker
-   answers the client's 25s `ping` with an auto-response but never checks when a socket last
-   pinged, so a backgrounded tab (Playwright: CDP `Page.setWebLifecycleState` frozen) or a phone
-   whose network dropped (`context.setOffline(true)`) still counts as connected. Every phase then
-   waits out its full timer instead of the 8s left-player grace: a Most Likely To vote closed
-   after ~38s instead of ~16s. In Imposter it is worse: if that phone is the speaker, the clue
-   turn has no timer, only `CLUE_STALL_MS`, so the table waits 120s per turn unless the VIP
-   skips. A fix would close sockets whose `getWebSocketAutoResponseTimestamp` is older than about
-   two ping intervals, from the Room's alarm.
+1. **Fixed: a phone that stopped responding without closing its socket held the room up.** The
+   Worker answers the client's 25s `ping` without waking the room, and nothing checked when a
+   socket last sent one, so a frozen tab or
+   a phone whose network dropped (`context.setOffline(true)`) still counted as connected. Every
+   phase waited out its full timer, and an Imposter clue turn its whole 120s.
+   Now a player nobody has heard from for 70s counts as gone while a game is running
+   (`apps/worker/src/silence.ts` explains the limit), and the usual 8s left-player grace follows.
+   A frozen speaker holds the table for 53 to 78s, once; later turns skip them until they are
+   back. Phases shorter than about a minute can still run to their own end the first time.
+   If every player is silent nobody is dropped, and nothing is checked in the lobby.
+   Covered by `apps/worker/src/room-hub.silence.test.ts` and, on the real runtime,
+   `e2e/api/silence.test.ts`. To freeze a page in Playwright use CDP `Debugger.pause`: in headless
+   Chromium `Page.setWebLifecycleState` leaves a visible page's timers running, so it goes on
+   pinging and is rightly kept. Not yet tried on real phones: a locked iPhone, a locked Android
+   phone, and a phone walking out of Wi-Fi range.
 2. **The VIP closing their tab in the lobby leaves nobody able to start a game for 60s.** The
    crown waits out `VIP_GRACE_MS` in the lobby just as it does mid-game, and the TV keeps naming
    the missing VIP. A shorter grace while no game is running would help rooms get going.
