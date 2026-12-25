@@ -3,6 +3,7 @@
 import { z } from "zod";
 import type { PlayerId } from "@opg/protocol";
 import { everyoneDone, onlyAbsentLeft, pullInDeadline, restoreDeadline, type GraceRestore, type PhaseWait } from "../grace";
+import { survivingVotes, withoutKey } from "../player-records";
 import { fullestStrokes, type GameSafety } from "../safety";
 import type { GameContext, GameDefinition, Rng, WordPairContent } from "../types";
 
@@ -25,6 +26,7 @@ export type Flaw =
   | "hurries an empty room"
   | "loses the picks of whoever is away"
   | "waits on after a kick while others are away"
+  | "keeps a vote for a kicked player"
   | "keeps a Set in its state"
   | "keeps a Set no screen shows"
   | "has a reveal without a clock"
@@ -57,6 +59,8 @@ interface PickState {
   round: number;
   words: { right: string; options: string[] }[];
   picks: Record<PlayerId, string>;
+  /** Who each player backs to be right: a vote for a player, worth nothing. */
+  backed: Record<PlayerId, PlayerId>;
   paid: Record<PlayerId, number>;
   scores: Record<PlayerId, number>;
   over: boolean;
@@ -71,22 +75,25 @@ interface PickState {
   hint?: string;
 }
 
-interface PickView {
-  phase: PickPhase;
-  totals: Record<PlayerId, number>;
-  options: string[];
-  pickedIds: PlayerId[];
-  picks: Record<PlayerId, string> | null;
-  answer: string | null;
-  extra: string;
-}
+const pickViewSchema = z.object({
+  phase: z.enum(["pick", "reveal", "encore"]),
+  totals: z.record(z.string(), z.number()),
+  options: z.array(z.string()),
+  pickedIds: z.array(z.string()),
+  picks: z.record(z.string(), z.string()).nullable(),
+  answer: z.string().nullable(),
+  extra: z.string(),
+});
+type PickView = z.infer<typeof pickViewSchema>;
 
-interface PickPlayerView extends PickView {
-  myPick: string | null;
-  myPoints: number | null;
-}
+const pickPlayerViewSchema = pickViewSchema.extend({
+  myPick: z.string().nullable(),
+  myBacked: z.string().nullable(),
+  myPoints: z.number().nullable(),
+});
+type PickPlayerView = z.infer<typeof pickPlayerViewSchema>;
 
-type PickAction = { type: "pick"; choice: string } | { type: "scribble"; ink: string };
+type PickAction = { type: "pick"; choice: string } | { type: "back"; target: PlayerId } | { type: "scribble"; ink: string };
 type PickGame = GameDefinition<PickState, PickAction, PickView, PickPlayerView, WordPairContent>;
 export type PickSafety = GameSafety<PickState, PickAction, PickView, PickPlayerView, WordPairContent>;
 
@@ -96,6 +103,13 @@ function wordOf(state: PickState): { right: string; options: string[] } {
 
 function without<T>(record: Record<PlayerId, T>, playerId: PlayerId): Record<PlayerId, T> {
   return Object.fromEntries(Object.entries(record).filter(([id]) => id !== playerId));
+}
+
+/** Once a round, while the picks are open, a player may back another. */
+function back(state: PickState, playerId: PlayerId, target: PlayerId): PickState {
+  const known = [playerId, target].every((id) => Object.hasOwn(state.scores, id));
+  if (state.phase !== "pick" || !known || state.backed[playerId] !== undefined) return state;
+  return { ...state, backed: { ...state.backed, [playerId]: target } };
 }
 
 /** The pick game, with one mistake in it when `flaw` names one. */
@@ -184,7 +198,7 @@ function pickGame(flaw?: Flaw): PickGame {
         .slice(0, ROUNDS)
         .map(({ crew, decoy }) => ({ right: crew, options: ctx.rng.shuffle([crew, decoy]) }));
       const scores = Object.fromEntries(ctx.players.map(({ id }) => [id, 0]));
-      const state: PickState = { phase: "pick", round: 0, words, picks: {}, paid: {}, scores, over: false, deadline: ctx.now + PICK_MS };
+      const state: PickState = { phase: "pick", round: 0, words, picks: {}, backed: {}, paid: {}, scores, over: false, deadline: ctx.now + PICK_MS };
       if (has("keeps a Set in its state") || has("keeps a Set no screen shows")) state.seen = new Set(["one"]);
       if (has("deals a hint it does not list")) state.hint = ctx.rng.pick(ctx.content.items).decoy;
       if (has("saves too much")) state.ballast = "漢".repeat(700_000);
@@ -192,10 +206,12 @@ function pickGame(flaw?: Flaw): PickGame {
     },
     actionSchema: z.union([
       z.object({ type: z.literal("pick"), choice: z.string().max(100) }),
+      z.object({ type: z.literal("back"), target: z.string().max(100) }),
       z.object({ type: z.literal("scribble"), ink: z.string().max(4000) }),
     ]),
     onAction(state, playerId, action, ctx) {
       if (action.type === "scribble") return scribble(state, action.ink, playerId === ctx.vipId);
+      if (action.type === "back") return back(state, playerId, action.target);
       if (!accepts(state, playerId, action.choice)) {
         if (has("marks its state on a pick it refuses")) state.ballast = "marked";
         return state;
@@ -215,11 +231,12 @@ function pickGame(flaw?: Flaw): PickGame {
         const scores = Object.fromEntries(Object.entries(state.scores).map(([id, score]) => [id, score + extra]));
         return { ...state, scores, over: true, deadline: null };
       }
-      return { ...state, phase: "pick", round, picks: {}, paid: {}, deadline: ctx.now + PICK_MS };
+      return { ...state, phase: "pick", round, picks: {}, backed: {}, paid: {}, deadline: ctx.now + PICK_MS };
     },
     onPlayerRemoved(state, playerId, ctx) {
       const scores = has("keeps a kicked player's score") ? state.scores : without(state.scores, playerId);
-      const next = revealWhenDone({ ...state, scores, picks: without(state.picks, playerId), paid: without(state.paid, playerId) }, ctx);
+      const backed = has("keeps a vote for a kicked player") ? withoutKey(state.backed, playerId) : survivingVotes(state.backed, playerId);
+      const next = revealWhenDone({ ...state, scores, backed, picks: without(state.picks, playerId), paid: without(state.paid, playerId) }, ctx);
       if (has("reworks the points after a kick")) return { ...next, paid: {} };
       return has("stops its clock on a kick") ? { ...next, deadline: null } : next;
     },
@@ -240,6 +257,7 @@ function pickGame(flaw?: Flaw): PickGame {
       ...hostView(state),
       totals: has("shows phones the old totals") && state.phase === "reveal" ? {} : state.scores,
       myPick: state.picks[playerId] ?? null,
+      myBacked: state.backed[playerId] ?? null,
       myPoints: state.phase === "reveal" ? (state.paid[playerId] ?? 0) : null,
     }),
     isOver: (state) => state.over,
@@ -256,7 +274,8 @@ export function pickSafety(flaw?: Flaw): PickSafety {
   const entry: PickSafety = {
     game,
     phases: flaw === "has a phase no one reaches" ? ["pick", "reveal", "encore"] : ["pick", "reveal"],
-    actions: { pick: { shownIn: ["reveal"] }, scribble: "open" },
+    screens: { host: pickViewSchema, player: pickPlayerViewSchema },
+    actions: { pick: { shownIn: ["reveal"] }, back: "open", scribble: "open" },
     dealt: {
       "the right answer": {
         change: (state) =>
@@ -274,7 +293,11 @@ export function pickSafety(flaw?: Flaw): PickSafety {
     points: (view) => view.myPoints,
   };
   if (flaw === "has an action no one plays") return entry;
-  entry.rarely = (view, rng, isVip) => (isVip && view.phase === "pick" ? { type: "scribble", ink: `line ${rng.int(1000)}` } : null);
+  entry.rarely = (view, rng, isVip) => {
+    if (view.phase !== "pick") return null;
+    if (isVip && rng.int(2) === 0) return { type: "scribble", ink: `line ${rng.int(1000)}` };
+    return view.myBacked === null ? { type: "back", target: rng.pick(Object.keys(view.totals)) } : null;
+  };
   if (flaw !== "has a bot that sends too much") return entry;
   // Four thousand characters are the most the schema takes, and more than one frame carries.
   const ink = JSON.stringify(fullestStrokes(0)).padEnd(4000, "x").slice(0, 4000);

@@ -31,6 +31,7 @@ const LEAVES = "the game goes on without whoever leaves";
 const EMPTIED = "a phase keeps its time when every phone drops";
 const KEPT = "what a player sent counts though phones drop";
 const KICKED = "a kick that leaves nobody to act ends the phase";
+const VOTES = "a vote for a kicked player is not kept";
 const RESTORES = "a restored room plays on as if never interrupted";
 const TIMERS = "every phase ends by itself";
 const BAD_INPUT = "bad input changes nothing";
@@ -50,6 +51,7 @@ const PLANTED: ReadonlyArray<[flaw: Flaw, rule: string, says: string]> = [
   ["hurries an empty room", EMPTIED, "every phone drops: the phase had 30s left and now has 8s left"],
   ["loses the picks of whoever is away", KEPT, '"pick" is sent and every phone drops: once the time is up the TV\'s `pick'],
   ["waits on after a kick while others are away", KICKED, "the last player to act is kicked: the phase goes on"],
+  ["keeps a vote for a kicked player", VOTES, '"back" names a player who is then kicked: `game.view.myBacked` still counts it'],
   ["keeps a Set in its state", RESTORES, 'a room restored in "pick" plays on differently: `game.view.extra` on the TV'],
   ["keeps a Set no screen shows", RESTORES, "`game.state.ballast` in the saved room"],
   ["has a reveal without a clock", TIMERS, 'with nobody playing, the game got stuck in "reveal"'],
@@ -116,9 +118,10 @@ describe("the safety suite", () => {
   });
 
   it("says when a game gets stuck before a restored room could differ", () => {
-    expect(verdict(() => pickSafety("has a reveal without a clock"), RESTORES)).toEqual([
-      'a room restored in "reveal" plays on differently: it gets stuck',
-    ]);
+    // Once for each game the bots tried.
+    expect(new Set(verdict(() => pickSafety("has a reveal without a clock"), RESTORES))).toEqual(
+      new Set(['a room restored in "reveal" plays on differently: it gets stuck']),
+    );
   });
 
   it("cannot vouch for a module without fresh copies of it", () => {

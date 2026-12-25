@@ -3,8 +3,10 @@ import type { WordPairContent } from "@opg/sdk";
 import type { GameSafety } from "@opg/sdk/safety";
 import { imposter } from "../index";
 import {
-  imposterPhaseSchema,
   MAX_GUESS_LENGTH,
+  imposterHostViewSchema,
+  imposterPhaseSchema,
+  imposterPlayerViewSchema,
   type ImposterAction,
   type ImposterHostView,
   type ImposterPhase,
@@ -33,6 +35,7 @@ function otherSuspect(state: ImposterState): string {
 export const imposterSafety: GameSafety<ImposterState, ImposterAction, ImposterHostView, ImposterPlayerView, WordPairContent> = {
   game: imposter,
   phases: imposterPhaseSchema.options,
+  screens: { host: imposterHostViewSchema, player: imposterPlayerViewSchema },
   actions: {
     done: "open",
     "open-vote": "open",

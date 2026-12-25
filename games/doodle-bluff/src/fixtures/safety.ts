@@ -4,7 +4,9 @@ import { fullestStrokes, type GameSafety } from "@opg/sdk/safety";
 import { doodleBluff } from "../index";
 import { anonymizeAuthor } from "../rules";
 import {
+  doodleHostViewSchema,
   doodlePhaseSchema,
+  doodlePlayerViewSchema,
   type DoodleAction,
   type DoodleHostView,
   type DoodleOption,
@@ -69,6 +71,7 @@ function flipped(option: DoodleOption): DoodleOption {
 export const doodleBluffSafety: GameSafety<DoodleState, DoodleAction, DoodleHostView, DoodlePlayerView, DrawingPromptContent> = {
   game: doodleBluff,
   phases: doodlePhaseSchema.options,
+  screens: { host: doodleHostViewSchema, player: doodlePlayerViewSchema },
   actions: {
     strokes: { shownIn: ["title", "vote", "reveal", "gallery"] },
     truncate: "open",

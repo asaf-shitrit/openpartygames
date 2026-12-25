@@ -4,8 +4,10 @@ import { fullestStrokes, type GameSafety } from "@opg/sdk/safety";
 import { sketchPhone } from "../index";
 import { chainLinks } from "../rules";
 import {
-  sketchPhaseSchema,
   TEXT_MAX_LENGTH,
+  sketchHostViewSchema,
+  sketchPhaseSchema,
+  sketchPlayerViewSchema,
   type ChainLink,
   type SketchAction,
   type SketchHostView,
@@ -67,6 +69,7 @@ const LINK = {
 export const sketchPhoneSafety: GameSafety<SketchState, SketchAction, SketchHostView, SketchPlayerView, DrawingPromptContent> = {
   game: sketchPhone,
   phases: sketchPhaseSchema.options,
+  screens: { host: sketchHostViewSchema, player: sketchPlayerViewSchema },
   actions: {
     words: LINK,
     strokes: LINK,
