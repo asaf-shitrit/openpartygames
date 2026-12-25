@@ -1,28 +1,8 @@
 // End-of-game awards for Real or Nah. Pure and deterministic: derived only from
 // state.history (one entry per fact whose reveal was left) and the current roster.
 import type { Award, PlayerId } from "@opg/protocol";
+import { topAward } from "@opg/sdk";
 import type { RonFactRecord, RonState } from "./types";
-
-/** The award for the top count(s) at or above threshold, or null when nobody qualifies. */
-function topAward(
-  id: string,
-  counts: Record<PlayerId, number>,
-  threshold: number,
-): Award | null {
-  let top = 0;
-  let leaders: PlayerId[] = [];
-  for (const playerId of Object.keys(counts)) {
-    const value = counts[playerId] ?? 0;
-    if (value < threshold) continue;
-    if (value > top) {
-      top = value;
-      leaders = [playerId];
-    } else if (value === top) {
-      leaders.push(playerId);
-    }
-  }
-  return leaders.length > 0 ? { id, playerIds: leaders, value: top } : null;
-}
 
 /** Total people fooled, and the best single lie's fooled count, per author. */
 function tallyLies(
