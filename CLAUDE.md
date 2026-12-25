@@ -35,11 +35,11 @@ Reviewing a diff: apply every rule in `CODING_STANDARDS.md`.
 ## Architecture
 
 - `packages/protocol`: wire types and `parseClientMessage`. Contract; change only deliberately.
-- `packages/sdk`: Game SDK types (contract), seeded rng, `RoomCore` (pure room engine), testing harness with bot playthroughs.
+- `packages/sdk`: Game SDK types (contract), seeded rng, `RoomCore` (pure room engine), the rules games share (`grace.ts`, `player-records.ts`, `awards.ts`, `doodle-edit.ts`), testing harness with bot playthroughs.
 - `games/<id>`: `src/index.ts` exports a pure `GameDefinition`; `src/ui/` exports `GameUi` Host/Phone components.
 - `apps/worker`: Worker routes + `Room` Durable Object adapter around RoomCore; D1 migrations.
 - `apps/web`: host stage (1920×1080 scaled) and phone UI.
-- `packages/ui`: Doodle Notebook UI kit.
+- `packages/ui`: Doodle Notebook UI kit, and the drawing pad with its upload (`src/doodle/`).
 - `packages/i18n`: `LocaleProvider`, the `en`/`he` dictionaries, and the plural helpers.
 - `packs/`: JSON content packs, validated in CI.
 
@@ -47,6 +47,7 @@ Reviewing a diff: apply every rule in `CODING_STANDARDS.md`.
 
 - TypeScript strict, ESM, no default exports except React route components. Workspace packages export `src/*.ts` directly.
 - Games and RoomCore are pure and deterministic: no `Date.now()`, `Math.random()`, timers or I/O. Use `ctx.now` and `ctx.rng`. State must be plain JSON. `scripts/purity.test.ts` scans the SDK, the protocol and every game's rules for these and fails `pnpm test` on a violation.
+- Before writing a helper in a game, look for it in "Shared helpers" in `CONTRIBUTING.md`: ending a phase early, scores, a player leaving, awards and drawings are in `@opg/sdk` and `@opg/ui`. Never copy one from another game.
 - A player's view never contains another player's secrets.
 - Every game in `GAMES` keeps the rules of the shared safety suite (`packages/sdk/src/safety/`, run by `apps/worker/src/game-safety.test.ts`): secrets, returns, departures, restores, timers, bad input, scores, sizes. A new game joins with one entry; see "The safety suite" in `CONTRIBUTING.md`.
 - Don't add or upgrade dependencies without asking.

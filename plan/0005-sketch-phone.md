@@ -104,7 +104,7 @@ State is plain JSON. Every link stores its chain, step, kind, author, and its co
 a words link, a doodle for a drawing link. Nothing else is derived at send time.
 
 - One view broadcast per change, as everywhere else.
-- A `strokes` action is chunked by the phone (the shared pad's `pendingChunks`), and the rules
+- A `strokes` action is chunked by the phone (`sendStrokes` in `@opg/ui`), and the rules
   accept a chunk only when its `from` is exactly the link's current stroke count, so a stale or
   replayed chunk is a no-op.
 - The replay reveals links one at a time: the host view carries only the links revealed so far,
