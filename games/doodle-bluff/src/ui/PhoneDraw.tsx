@@ -4,7 +4,7 @@
 //
 // The cursor per drawing is where the room's own copy ends, and it is the whole correctness
 // story here, because the rules append a chunk only when its `from` is exactly that number and
-// drop it in silence otherwise (src/index.ts, applyStrokes). Two things follow, and both were
+// drop it in silence otherwise (@opg/sdk, editDoodle). Two things follow, and both were
 // wrong before:
 //
 //   - a fresh mount has to start from `view.myStrokeCounts`, not from nothing. A phone that
@@ -15,7 +15,7 @@
 //   - the cursor moves on the room's ack and on what we send, never on the pad's stroke count.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, MutableRefObject } from "react";
-import type { ServerClock } from "@opg/ui";
+import type { ServerClock, StrokeActions } from "@opg/ui";
 import {
   Button,
   Card,
@@ -23,17 +23,21 @@ import {
   Icon,
   PINNED_BAR_STYLE,
   PRESSABLE_CLASS,
+  readDoodleMirror,
+  restoreDoodleMirror,
   SR_ONLY,
+  sendStrokes,
+  SQUIGGLE_DOODLE,
   StickyNote,
+  strokeChunks,
   useFitSquare,
   usePinnedBarScrollPadding,
+  writeDoodleMirror,
 } from "@opg/ui";
-import { doodleSchema, emptyDoodle, type Doodle, type Stroke } from "@opg/sdk";
-import { MAX_MESSAGE_LENGTH } from "@opg/protocol";
+import { emptyDoodle, type Doodle, type DoodleEdit, type Stroke } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import {
-  MAX_POINTS_PER_CHUNK,
   type DoodleAction,
   type DoodlePlayerPrompt,
   type DoodlePlayerView,
@@ -57,61 +61,19 @@ const BAR_STYLE: CSSProperties = {
   padding: "8px 18px 12px",
 };
 
-/** A small, fixed drawing well over MIN_STROKES, for players who can't or don't want to draw. */
-export const SQUIGGLE_DOODLE: Doodle = {
-  v: 1,
-  s: [
-    { c: 0, d: 420, g: 0, p: [200, 500, 120, -80, 120, 80, 120, -80, 120, 80, 120, -80] },
-    { c: 0, d: 260, g: 120, p: [860, 300, -60, 120, -60, -120, -60, 120] },
-  ],
-};
+export { SQUIGGLE_DOODLE } from "@opg/ui";
 
-/**
- * How many characters the frame around one "strokes" action takes with an empty stroke list: the
- * `game-action` wrapper the socket serializes, the drawing id and the cursor. `widestFrom` is the
- * largest cursor the chunks built from this call can carry, so no chunk's own digits outgrow it.
- */
-function strokesFrameOverhead(drawingId: string, widestFrom: number): number {
-  return JSON.stringify({
-    t: "game-action",
-    action: { type: "strokes", drawingId, from: widestFrom, strokes: [] },
-  }).length;
+/** The two actions that change one drawing in the room. */
+function strokeActions(drawingId: string): StrokeActions<Extract<DoodleAction, DoodleEdit>> {
+  return {
+    strokes: (from, strokes) => ({ type: "strokes", drawingId, from, strokes }),
+    truncate: (from, to) => ({ type: "truncate", drawingId, from, to }),
+  };
 }
 
-/**
- * Groups pending strokes into "strokes" chunks that each cross the wire whole, by the serialized
- * frame rather than by point count. Two bounds: a chunk's frame must fit `MAX_MESSAGE_LENGTH`
- * (`parseClientMessage` drops a longer one in silence, which is how a dense scribble froze the
- * drawing for the rest of the phase) and its points must fit `MAX_POINTS_PER_CHUNK` (the rules
- * refuse more). Both are needed, in opposite directions: 400 dense points serialize past the
- * frame, and 400 one-pixel points pass the frame and fail the rules.
- */
+/** The strokes past `from`, split as this game sends them. */
 export function pendingChunks(strokes: readonly Stroke[], from: number, drawingId: string): Stroke[][] {
-  const pending = strokes.slice(from);
-  const overhead = strokesFrameOverhead(drawingId, Math.max(from, strokes.length));
-  const chunks: Stroke[][] = [];
-  let current: Stroke[] = [];
-  let chars = 0;
-  let points = 0;
-  for (const stroke of pending) {
-    const strokeChars = JSON.stringify(stroke).length;
-    const strokePoints = stroke.p.length / 2;
-    // `current.length` is the comma between this stroke and the ones already in the chunk.
-    const overFrame = overhead + chars + strokeChars + current.length > MAX_MESSAGE_LENGTH;
-    if (current.length > 0 && (overFrame || points + strokePoints > MAX_POINTS_PER_CHUNK)) {
-      chunks.push(current);
-      current = [];
-      chars = 0;
-      points = 0;
-    }
-    // A stroke always goes in, even alone and over a bound: it cannot be split, and one stroke at
-    // MAX_POINTS_PER_STROKE is far under the frame cap, so the rules' own stroke caps keep this safe.
-    current.push(stroke);
-    chars += strokeChars;
-    points += strokePoints;
-  }
-  if (current.length > 0) chunks.push(current);
-  return chunks;
+  return strokeChunks(strokes, from, strokeActions(drawingId).strokes);
 }
 
 /** drawingId -> how many of its strokes the room is believed to hold. */
@@ -141,77 +103,31 @@ export function storageKey(code: string, drawingId: string): string {
   return `opg:doodle:${code}:${drawingId}`;
 }
 
-/** Best-effort read of a mirrored doodle; null on any parse, validation or access failure
- * (private window, or a shape from an older encoding). sessionStorage is client-controlled,
- * so it is parsed with the same zod schema the server uses for a "strokes" action. */
 export function readMirror(code: string, drawingId: string): Doodle | null {
-  try {
-    const raw = window.sessionStorage.getItem(storageKey(code, drawingId));
-    if (raw === null) return null;
-    const result = doodleSchema.safeParse(JSON.parse(raw));
-    return result.success ? result.data : null;
-  } catch {
-    return null;
-  }
+  return readDoodleMirror(storageKey(code, drawingId));
 }
 
-function writeMirror(code: string, drawingId: string, doodle: Doodle): void {
-  try {
-    window.sessionStorage.setItem(storageKey(code, drawingId), JSON.stringify(doodle));
-  } catch {
-    // private window, or storage full: the drawing still lives in phone state until submit.
-  }
-}
-
-/** The mirrored drawing a remounting pad picks up again: one holding at least everything the
- * room has already accepted. The mirror is written before its strokes go out, so a mirror level
- * with the ack is that same drawing — the ordinary case, and the one a "strictly ahead" test
- * used to throw away, remounting the pad blank — and one ahead of it is that drawing plus
- * whatever the blip swallowed. Only a mirror behind the ack is some older, shorter version of
- * the drawing, and picking that up would put the pad and the room permanently out of step. */
 export function restoreMirror(code: string, drawingId: string, ackCount: number): Doodle | undefined {
-  const mirrored = readMirror(code, drawingId);
-  return mirrored !== null && mirrored.s.length >= ackCount ? mirrored : undefined;
+  return restoreDoodleMirror(storageKey(code, drawingId), ackCount);
 }
 
-/**
- * `canTruncate` decides what a pad holding fewer strokes than the cursor means (issue #37).
- * Defaults to false, the pre-existing behaviour: leave the cursor on the room's count and send
- * nothing, because this function also runs on every mount-time resync, where a short pad usually
- * means a lost mirror, not a real undo — shrinking there would throw away strokes the artist
- * never chose to remove. `commitDrawingChange`, the one caller that fires from a live pad edit
- * (a finished stroke, an undo or a clear — see DoodlePad's own `onChange` contract), passes
- * `true` once the pad's starting point is known to be at least as complete as the room's; see
- * `OneDrawing`'s `canTruncate`.
- */
 interface SendChunksParams {
   send: (action: DoodleAction) => void;
   sentRef: MutableRefObject<SentCursors>;
   drawingId: string;
   doodle: Doodle;
+  /**
+   * Left false on every mount-time resync, where a short pad usually means a lost mirror and not
+   * an undo. `commitDrawingChange` passes `true` for a live pad edit, once the pad's starting point
+   * is known to be at least as complete as the room's; see `OneDrawing`'s `canTruncate`.
+   */
   canTruncate?: boolean;
 }
 
-function sendChunks({ send, sentRef, drawingId, doodle, canTruncate = false }: SendChunksParams): void {
+function sendChunks({ send, sentRef, drawingId, doodle, canTruncate }: SendChunksParams): void {
   const from = sentRef.current[drawingId] ?? 0;
-  if (doodle.s.length < from) {
-    if (!canTruncate) return;
-    // A real shrink: undo or clear. `from` doubles as the CAS the rules check against, exactly
-    // like an append's — a stale truncate this phone builds against a count the room has since
-    // moved past is a no-op there, never a rewrite.
-    send({ type: "truncate", drawingId, from, to: doodle.s.length });
-    sentRef.current = { ...sentRef.current, [drawingId]: doodle.s.length };
-    return;
-  }
-  let cursor = from;
-  for (const chunk of pendingChunks(doodle.s, from, drawingId)) {
-    send({ type: "strokes", drawingId, from: cursor, strokes: chunk });
-    cursor += chunk.length;
-  }
-  // `cursor`, not the pad's stroke count: with nothing to send the cursor must stay where the
-  // room is. Setting it from the pad is how a remounted pad talked the cursor back down to its
-  // own blank state and started sending into a void.
-  sentRef.current = { ...sentRef.current, [drawingId]: cursor };
+  const sent = sendStrokes({ send, actions: strokeActions(drawingId), from, doodle, canTruncate });
+  sentRef.current = { ...sentRef.current, [drawingId]: sent };
 }
 
 export interface PhoneDrawProps {
@@ -258,7 +174,7 @@ export function commitDrawingChange({
   send,
   canTruncate = false,
 }: CommitDrawingChangeParams): void {
-  writeMirror(roomCode, drawingId, doodle);
+  writeDoodleMirror(storageKey(roomCode, drawingId), doodle);
   sendChunks({ send, sentRef, drawingId, doodle, canTruncate });
 }
 

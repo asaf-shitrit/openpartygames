@@ -1,19 +1,22 @@
 import { z, type ZodType } from "zod";
 // Real or Nah: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 import {
+  addPoints,
   answersMatch,
+  everyoneDone,
+  graceDeadline,
   inputMs,
   isQuick,
   normalizeAnswer,
-  pullInDeadline,
-  restoreDeadline,
   roundMultiplier,
+  withoutKey,
 } from "@opg/sdk";
 import type {
   Fact,
   FactContent,
   GameContext,
   GameDefinition,
+  PhaseWait,
   Rng,
 } from "@opg/sdk";
 import type { PlayerId, RoomOptions } from "@opg/protocol";
@@ -307,16 +310,6 @@ function factPoints(reveal: RonReveal, playerIds: readonly PlayerId[], multiplie
   return points;
 }
 
-function addPoints(
-  base: Record<PlayerId, number>,
-  gained: Record<PlayerId, number>,
-) {
-  const totals = { ...base };
-  for (const id of Object.keys(gained))
-    totals[id] = (totals[id] ?? 0) + (gained[id] ?? 0);
-  return totals;
-}
-
 function startReveal(state: RonState, ctx: Ctx): RonState {
   const pointsMultiplier = currentMultiplier(state);
   const computed = computeReveal(state, pointsMultiplier);
@@ -399,15 +392,10 @@ function isDone(state: RonState, playerId: PlayerId): boolean {
   return !canPick(state, playerId) || state.votes[playerId] !== undefined;
 }
 
-function connectedPlayers(state: RonState, ctx: Ctx): PlayerId[] {
-  return ctx.connectedIds.filter((id) => state.playerIds.includes(id));
-}
-
-/** Everyone connected is done, and someone who is not connected is not (yet). */
-function onlyAbsentPlayersLeft(state: RonState, ctx: Ctx): boolean {
-  const connected = connectedPlayers(state, ctx);
-  if (connected.length === 0) return false;
-  return connected.every((id) => isDone(state, id));
+/** Who the write or vote phase waits for; null in a reveal, which waits for nobody. */
+function phaseWait(state: RonState): PhaseWait | null {
+  if (state.phase !== "write" && state.phase !== "vote") return null;
+  return { playerIds: state.playerIds, isDone: (id) => isDone(state, id) };
 }
 
 /**
@@ -416,16 +404,10 @@ function onlyAbsentPlayersLeft(state: RonState, ctx: Ctx): boolean {
  * it pulls the deadline in to LEFT_PLAYER_GRACE_MS, so a returning player can still count.
  */
 function settlePhase(state: RonState, ctx: Ctx): RonState {
-  if (state.phase !== "write" && state.phase !== "vote") return state;
-  const everyoneDone =
-    state.playerIds.length > 0 &&
-    state.playerIds.every((id) => isDone(state, id));
-  if (everyoneDone)
-    return state.phase === "write"
-      ? startVote(state, ctx)
-      : startReveal(state, ctx);
-  if (onlyAbsentPlayersLeft(state, ctx)) return pullInDeadline(state, ctx.now);
-  return restoreDeadline(state, ctx.now);
+  const wait = phaseWait(state);
+  if (wait === null) return state;
+  if (!everyoneDone(wait)) return graceDeadline(state, wait, ctx);
+  return state.phase === "write" ? startVote(state, ctx) : startReveal(state, ctx);
 }
 
 // ---------- Actions ----------
@@ -484,10 +466,11 @@ function acceptLie(
   playerId: PlayerId,
   cleaned: string,
 ): RonState {
-  const lies = { ...state.lies, [playerId]: cleaned };
-  const lieErrors = { ...state.lieErrors };
-  delete lieErrors[playerId];
-  return { ...state, lies, lieErrors };
+  return {
+    ...state,
+    lies: { ...state.lies, [playerId]: cleaned },
+    lieErrors: withoutKey(state.lieErrors, playerId),
+  };
 }
 
 function applyLie(
@@ -594,13 +577,6 @@ function revealAfterKick(
   };
 }
 
-/** Copies a per-player map without one player's entry. */
-function withoutPlayer<T>(record: Record<PlayerId, T>, playerId: PlayerId) {
-  const next = { ...record };
-  delete next[playerId];
-  return next;
-}
-
 /** Their lie stays pickable for everyone else but pays no author points. */
 function anonymizeOptions(
   options: RonOption[] | null,
@@ -623,19 +599,19 @@ export function onPlayerRemoved(
   if (!state.playerIds.includes(playerId)) return state;
 
   const playerIds = state.playerIds.filter((id) => id !== playerId);
-  const votes = withoutPlayer(state.votes, playerId);
+  const votes = withoutKey(state.votes, playerId);
   const options = anonymizeOptions(state.options, playerId);
   const truthId = truthOptionId(options ?? []);
   const next: RonState = {
     ...state,
     playerIds,
-    lies: withoutPlayer(state.lies, playerId),
+    lies: withoutKey(state.lies, playerId),
     autoLieIds: (state.autoLieIds ?? []).filter((id) => id !== playerId),
-    lieErrors: withoutPlayer(state.lieErrors, playerId),
+    lieErrors: withoutKey(state.lieErrors, playerId),
     votes,
     options,
-    pointsThisFact: withoutPlayer(state.pointsThisFact, playerId),
-    scores: withoutPlayer(state.scores, playerId),
+    pointsThisFact: withoutKey(state.pointsThisFact, playerId),
+    scores: withoutKey(state.scores, playerId),
     // The reveal stays as it started, apart from a departed author's own lie (see
     // revealAfterKick): its beats, fooled lists and points are frozen like `planLies`.
     reveal: revealAfterKick(
@@ -650,10 +626,8 @@ export function onPlayerRemoved(
 /** A connection flip can leave only absent players to act: start the grace clock. */
 export function onPlayersChanged(state: RonState, ctx: Ctx): RonState {
   if (state.finished) return state;
-  if (state.phase !== "write" && state.phase !== "vote") return state;
-  return onlyAbsentPlayersLeft(state, ctx)
-    ? pullInDeadline(state, ctx.now)
-    : restoreDeadline(state, ctx.now);
+  const wait = phaseWait(state);
+  return wait === null ? state : graceDeadline(state, wait, ctx);
 }
 
 export function isOver(state: RonState): boolean {

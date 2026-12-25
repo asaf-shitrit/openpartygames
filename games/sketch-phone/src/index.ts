@@ -7,21 +7,23 @@
 // never break a replay.
 import {
   chainHeldBy,
+  everyoneDone,
+  graceDeadline,
   inputMs,
   pullInDeadline,
   restoreDeadline,
   wordsEndingChainLength,
   type GameContext,
   type GameDefinition,
+  type PhaseWait,
   type Rng,
   type DrawingPromptContent,
 } from "@opg/sdk";
-import { emptyDoodle, type Doodle, type Stroke } from "@opg/sdk";
+import { editDoodle, emptyDoodle } from "@opg/sdk";
 import type { PlayerId } from "@opg/protocol";
 import {
   addPoints,
   chainLinks,
-  chunkFits,
   cleanWords,
   chainOwner,
   currentChain,
@@ -309,8 +311,9 @@ function mayVote(state: SketchState, playerId: PlayerId): boolean {
   return votableLinks(state, playerId).length > 0;
 }
 
-function allVoted(state: SketchState, ids: readonly PlayerId[]): boolean {
-  return ids.every((id) => !mayVote(state, id) || state.votes[id] !== undefined);
+/** The vote waits for everyone with a link to vote for. */
+function voteWait(state: SketchState): PhaseWait {
+  return { playerIds: state.playerIds, isDone: (id) => !mayVote(state, id) || state.votes[id] !== undefined };
 }
 
 function closeVote(state: SketchState, ctx: Ctx): SketchState {
@@ -327,9 +330,11 @@ function closeVote(state: SketchState, ctx: Ctx): SketchState {
 }
 
 function settleVote(state: SketchState, ctx: Ctx): SketchState {
-  if (allVoted(state, state.playerIds)) return closeVote(state, ctx);
-  const connected = state.playerIds.filter((id) => ctx.connectedIds.includes(id));
-  return allVoted(state, connected) ? pullInDeadline(state, ctx.now) : restoreDeadline(state, ctx.now);
+  const wait = voteWait(state);
+  if (everyoneDone(wait)) return closeVote(state, ctx);
+  // With every phone gone this vote goes on the grace; the rounds get their timer back instead.
+  if (!state.playerIds.some((id) => ctx.connectedIds.includes(id))) return pullInDeadline(state, ctx.now);
+  return graceDeadline(state, wait, ctx);
 }
 
 /** Records a vote and closes the vote when the room is done. */
@@ -361,35 +366,17 @@ function applyWords(state: SketchState, playerId: PlayerId, text: string, ctx: C
   return settleRound(next, ctx);
 }
 
-function appendStrokes(doodle: Doodle, strokes: readonly Stroke[]): Doodle {
-  return { v: 1, s: [...doodle.s, ...strokes] };
-}
-
-function applyStrokes(
+/** Strokes added, undone or cleared on the player's own drawing, until they hand it in. */
+function applyEdit(
   state: SketchState,
   playerId: PlayerId,
-  action: { linkId: string; from: number; strokes: Stroke[] },
+  action: Extract<SketchAction, { type: "strokes" | "truncate" }>,
 ): SketchState {
   if (state.phase !== "draw") return state;
   const link = myLinkOf(state, playerId);
   if (link === null || link.done || link.id !== action.linkId) return state;
-  if (action.from !== link.doodle.s.length || !chunkFits(link.doodle, action.strokes)) return state;
-  return { ...state, links: { ...state.links, [link.id]: { ...link, doodle: appendStrokes(link.doodle, action.strokes) } } };
-}
-
-function applyTruncate(
-  state: SketchState,
-  playerId: PlayerId,
-  action: { linkId: string; from: number; to: number },
-): SketchState {
-  if (state.phase !== "draw") return state;
-  const link = myLinkOf(state, playerId);
-  if (link === null || link.done || link.id !== action.linkId) return state;
-  if (action.from !== link.doodle.s.length || action.to >= action.from) return state;
-  return {
-    ...state,
-    links: { ...state.links, [link.id]: { ...link, doodle: { v: 1, s: link.doodle.s.slice(0, action.to) } } },
-  };
+  const doodle = editDoodle(link.doodle, action);
+  return doodle === null ? state : { ...state, links: { ...state.links, [link.id]: { ...link, doodle } } };
 }
 
 function applyDone(state: SketchState, playerId: PlayerId, linkId: string, ctx: Ctx): SketchState {
@@ -559,9 +546,8 @@ export function onAction(
     case "words":
       return applyWords(state, playerId, action.text, ctx);
     case "strokes":
-      return applyStrokes(state, playerId, action);
     case "truncate":
-      return applyTruncate(state, playerId, action);
+      return applyEdit(state, playerId, action);
     case "done":
       return applyDone(state, playerId, action.linkId, ctx);
     case "next-link":

@@ -47,6 +47,26 @@ A game is one pure, deterministic rule module plus React UI.
 - Reactions are **opt-in** too: `canReact(state)` on the `GameDefinition`, true only on phases where nobody has anything to do but watch. Those are also the phases a mid-game joiner sees, so export a `Watch` component from `src/ui/` that draws the host view at phone size.
 - Phones are silent with no shared screen, so **every audio cue needs a visual equivalent** there, and a verdict needs a visible change large enough to read with no sound and no buzz — iOS Safari has no Vibration API, so an iPhone gets neither.
 
+### Shared helpers
+
+Use these instead of copying them from another game. The rules are in `@opg/sdk`, and the drawing UI in `@opg/ui`.
+
+| For | Use |
+| --- | --- |
+| Ending a phase early | `everyoneDone(wait)` to close it, otherwise `graceDeadline(state, wait, ctx)`, which gives players who dropped a short grace. `wait` is a `PhaseWait`: who the phase waits for, and when each of them is done. Call `graceDeadline` from `onPlayersChanged` too |
+| A turn that waits for one player | `pullInDeadline` while they are away, `restoreDeadline` when they are back |
+| Room options | `inputMs`, `revealMs` and `isQuick` |
+| Scores | `addPoints`, and `roundMultiplier` for a doubled final round |
+| A player leaving | `withoutKey` for each per-player record, `survivingVotes` for votes between players |
+| Awards | `topAward(id, counts, threshold)` |
+| Comparing typed answers | `answersMatch` and `normalizeAnswer` |
+| Passing work around the table | `chainHeldBy` and the rest of `chain.ts` |
+| A drawing in the rules | `doodleSchema` and `strokeSchema` to parse it, `editDoodle` for strokes, undo and clear. The game still checks whose drawing it is |
+| Drawing on the phone | `DoodlePad`; `sendStrokes` to upload what the room does not have; `writeDoodleMirror` and `restoreDoodleMirror` to survive a reload; `SQUIGGLE_DOODLE` for a player who can't draw |
+| Splitting strokes for another kind of message | `splitStrokes(strokes, frameLength)` |
+
+`games/most-likely-to/` shows the phase, score and award helpers in the least code, and `games/sketch-phone/` the drawing ones. If a rule in your game differs on purpose, keep the difference in your game and say why there.
+
 ### The safety suite
 
 Every game has to keep the same rules, and one suite checks them all by playing each game with its own bots through the real room engine. It runs at the smallest, a middle and the largest player count, and again with phones only for a game with `noTv`:

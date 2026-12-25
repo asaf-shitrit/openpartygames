@@ -3,17 +3,13 @@
 import type { PlayerId } from "@opg/protocol";
 import {
   answersMatch,
-  MAX_POINTS_PER_DOODLE,
-  MAX_STROKES_PER_DOODLE,
   normalizeAnswer,
   roundMultiplier,
-  type Doodle,
-  type Stroke,
+  withoutKey,
 } from "@opg/sdk";
 import {
   DRAWING_SLOTS,
   drawingIdOf,
-  MAX_POINTS_PER_CHUNK,
   MIN_OPTIONS,
   MIN_STROKES,
   POINTS_PER_FOOL,
@@ -30,6 +26,8 @@ import {
   type DoodleTitleError,
   type DrawingSlot,
 } from "./state";
+
+export { addPoints, chunkFits, totalPoints, withoutKey } from "@opg/sdk";
 
 // ---------- Text ----------
 
@@ -99,18 +97,6 @@ export function doneDrawingCount(state: DoodleState, playerId: PlayerId): number
   return drawingIdsOf(state, playerId).filter((id) => state.drawings[id]?.done === true).length;
 }
 
-export function totalPoints(strokes: readonly Stroke[]): number {
-  return strokes.reduce((sum, s) => sum + s.p.length / 2, 0);
-}
-
-/** Whether appending `chunk` to `existing` stays within every doodle cap. */
-export function chunkFits(existing: Doodle, chunk: readonly Stroke[]): boolean {
-  if (totalPoints(chunk) > MAX_POINTS_PER_CHUNK) return false;
-  if (existing.s.length + chunk.length > MAX_STROKES_PER_DOODLE) return false;
-  if (totalPoints(existing.s) + totalPoints(chunk) > MAX_POINTS_PER_DOODLE) return false;
-  return true;
-}
-
 // ---------- Shown-drawing queue ----------
 
 /** Round-robin candidate order: every player's first drawing, then every second one that was dealt. */
@@ -159,19 +145,15 @@ export function currentMultiplier(state: DoodleState): number {
 
 // ---------- Removing a player ----------
 
-export function withoutKey<T>(record: Record<string, T>, key: string) {
-  const next = { ...record };
-  delete next[key];
-  return next;
-}
-
 /** Drops a drawing that is not the one currently on stage (that one stays frozen). */
 export function removeDrawing(state: DoodleState, drawingId: string): DoodleState {
   if (drawingId === state.currentDrawingId) return state;
   if (state.drawings[drawingId] === undefined) return state;
-  const drawings = { ...state.drawings };
-  delete drawings[drawingId];
-  return { ...state, drawings, drawOrder: state.drawOrder.filter((id) => id !== drawingId) };
+  return {
+    ...state,
+    drawings: withoutKey(state.drawings, drawingId),
+    drawOrder: state.drawOrder.filter((id) => id !== drawingId),
+  };
 }
 
 /** Their title stays pickable for everyone else but pays no author points. */
@@ -316,15 +298,6 @@ export function pointsFor(reveal: DoodleReveal, playerIds: readonly PlayerId[], 
   addTitlePoints(points, reveal.titles);
   credit(points, reveal.artistId, reveal.artistPoints);
   return points;
-}
-
-export function addPoints(scores: Record<PlayerId, number>, gained: Record<PlayerId, number>) {
-  const next = { ...scores };
-  for (const id of Object.keys(gained)) {
-    if (next[id] === undefined) continue;
-    next[id] = (next[id] ?? 0) + (gained[id] ?? 0);
-  }
-  return next;
 }
 
 // ---------- History and gallery ----------

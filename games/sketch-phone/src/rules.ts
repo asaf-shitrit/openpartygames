@@ -1,28 +1,11 @@
 // Pure helpers for Sketch Phone. Nothing here touches GameContext, so the phase arithmetic is
 // unit-testable without a clock or an rng; transitions that need `ctx` live in index.ts.
 import type { PlayerId } from "@opg/protocol";
-import { MAX_POINTS_PER_DOODLE, MAX_STROKES_PER_DOODLE, type Doodle, type Stroke } from "@opg/sdk";
+import { everyoneDone, onlyAbsentLeft as onlyAbsentLeftIn, type PhaseWait } from "@opg/sdk";
 import type { ChainLink, SketchState } from "./state";
 import { dealRounds, linkIdOf, TEXT_MAX_LENGTH } from "./state";
 
-/**
- * Rules-level bound on the points in one "strokes" action, the same one Doodle Bluff uses: the
- * pad splits chunks by their serialized frame too, so this only turns a chunk that would not fit
- * anyway into a no-op instead of a blown cap.
- */
-export const MAX_POINTS_PER_CHUNK = 400;
-
-export function totalPoints(strokes: readonly Stroke[]): number {
-  return strokes.reduce((sum, s) => sum + s.p.length / 2, 0);
-}
-
-/** Whether appending `chunk` to `existing` stays within every doodle cap. */
-export function chunkFits(existing: Doodle, chunk: readonly Stroke[]): boolean {
-  if (totalPoints(chunk) > MAX_POINTS_PER_CHUNK) return false;
-  if (existing.s.length + chunk.length > MAX_STROKES_PER_DOODLE) return false;
-  if (totalPoints(existing.s) + totalPoints(chunk) > MAX_POINTS_PER_DOODLE) return false;
-  return true;
-}
+export { addPoints, chunkFits, withoutKey } from "@opg/sdk";
 
 // ---------- Words ----------
 
@@ -37,12 +20,6 @@ export function wordsAcceptable(cleaned: string): boolean {
 }
 
 // ---------- Links ----------
-
-export function withoutKey<T>(record: Record<string, T>, key: string) {
-  const next = { ...record };
-  delete next[key];
-  return next;
-}
 
 /** A link is showable once it was handed in and actually holds something. */
 export function hasContent(link: ChainLink | undefined): link is ChainLink {
@@ -93,20 +70,24 @@ export function canWork(state: SketchState, playerId: PlayerId): boolean {
   return link.step === 0 || inputOf(state, link) !== null;
 }
 
+/** A round waits for every link: a player is done once they handed theirs in, or have none to hand in. */
+function roundWait(state: SketchState): PhaseWait {
+  return { playerIds: state.playerIds, isDone: (id) => state.doneIds[id] === true || !canWork(state, id) };
+}
+
 /** Everyone who is done: handed in, or nothing left to hand in. */
 export function doneIds(state: SketchState): PlayerId[] {
-  return state.playerIds.filter((id) => state.doneIds[id] === true || !canWork(state, id));
+  return state.playerIds.filter(roundWait(state).isDone);
 }
 
 /** Every player has finished the current round. */
 export function roundComplete(state: SketchState): boolean {
-  return state.playerIds.every((id) => state.doneIds[id] === true || !canWork(state, id));
+  return everyoneDone(roundWait(state));
 }
 
 /** Whether only players who are not connected are still holding the round up. */
 export function onlyAbsentLeft(state: SketchState, connectedIds: readonly PlayerId[]): boolean {
-  const connected = state.playerIds.filter((id) => connectedIds.includes(id));
-  return connected.length > 0 && connected.every((id) => state.doneIds[id] === true || !canWork(state, id));
+  return onlyAbsentLeftIn(roundWait(state), connectedIds);
 }
 
 // ---------- A chain and its replay ----------
@@ -207,15 +188,6 @@ export function pointsOnChain(state: SketchState, chain: number, perVote: number
     points[link.authorId] = current + votesOn(state, link.id) * perVote;
   }
   return points;
-}
-
-export function addPoints(scores: Record<PlayerId, number>, gained: Record<PlayerId, number>) {
-  const next = { ...scores };
-  for (const id of Object.keys(gained)) {
-    if (next[id] === undefined) continue;
-    next[id] = (next[id] ?? 0) + (gained[id] ?? 0);
-  }
-  return next;
 }
 
 // ---------- Removing a player ----------

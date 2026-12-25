@@ -2,6 +2,7 @@
 // collected and the current roster. Nobody who left the room keeps an award.
 import type { Award, PlayerId } from "@opg/protocol";
 import { MAX_AWARDS } from "@opg/protocol";
+import { topAward } from "@opg/sdk";
 import type { ChainLink, SketchState } from "./state";
 import { votesOn } from "./rules";
 
@@ -33,30 +34,9 @@ function countsOf(tally: Tally, state: SketchState) {
   return counts;
 }
 
-/** Everyone holding the highest count, and that count; empty when nobody reached the minimum. */
-function leadersOf(counts: Record<PlayerId, number>) {
-  let top = 0;
-  let leaders: PlayerId[] = [];
-  for (const [playerId, value] of Object.entries(counts)) {
-    if (value < THRESHOLD) continue;
-    if (value === top) leaders.push(playerId);
-    if (value > top) {
-      top = value;
-      leaders = [playerId];
-    }
-  }
-  return { top, leaders };
-}
-
-function topAward(tally: Tally, state: SketchState): Award | null {
-  const { top, leaders } = leadersOf(countsOf(tally, state));
-  if (leaders.length === 0) return null;
-  return { id: tally.id, playerIds: leaders, value: top };
-}
-
 /** Best first, capped at MAX_AWARDS like every award list the platform draws. */
 export function sketchPhoneAwards(state: SketchState): Award[] {
-  return TALLIES.map((tally) => topAward(tally, state))
+  return TALLIES.map((tally) => topAward(tally.id, countsOf(tally, state), THRESHOLD))
     .filter((award): award is Award => award !== null)
     .slice(0, MAX_AWARDS);
 }

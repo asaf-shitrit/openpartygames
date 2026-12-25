@@ -1,8 +1,8 @@
 // Doodle Bluff: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 // The write -> vote -> reveal spine is real-or-nah's, almost unchanged (plan/0003-doodle-bluff.md);
 // what's new is the draw phase up front, the chunked stroke submit, and the artist's own score.
-import { emptyDoodle, inputMs, isQuick, pullInDeadline, restoreDeadline, revealMs } from "@opg/sdk";
-import type { DrawingPrompt, DrawingPromptContent, GameContext, GameDefinition, Rng } from "@opg/sdk";
+import { editDoodle, emptyDoodle, everyoneDone, graceDeadline, inputMs, isQuick, revealMs } from "@opg/sdk";
+import type { DrawingPrompt, DrawingPromptContent, GameContext, GameDefinition, PhaseWait, Rng } from "@opg/sdk";
 import type { PlayerId, RoomOptions } from "@opg/protocol";
 import { doodleBluffAwards } from "./awards";
 import { botDoodle } from "./bot";
@@ -11,7 +11,6 @@ import {
   anonymizeAuthor,
   candidateOrder,
   canVoteOption,
-  chunkFits,
   cleanTitle,
   computeReveal,
   currentMultiplier,
@@ -172,18 +171,9 @@ export function setup(ctx: Ctx): DoodleState {
 
 // ---------- Draw phase ----------
 
-function allConnectedDrawingsDone(state: DoodleState, ctx: Ctx): boolean {
-  const connected = ctx.connectedIds.filter((id) => state.playerIds.includes(id));
-  if (connected.length === 0) return false;
-  return connected.every((id) => isDoneDrawing(state, id));
-}
-
-/**
- * The draw phase's grace clock: pulled in to LEFT_PLAYER_GRACE_MS while only disconnected
- * drawers are missing, and given back when a drawer who is not done is connected again.
- */
-function graceDraw(state: DoodleState, ctx: Ctx): DoodleState {
-  return allConnectedDrawingsDone(state, ctx) ? pullInDeadline(state, ctx.now) : restoreDeadline(state, ctx.now);
+/** The draw phase waits for every drawing each player was dealt. */
+function drawWait(state: DoodleState): PhaseWait {
+  return { playerIds: state.playerIds, isDone: (id) => isDoneDrawing(state, id) };
 }
 
 /**
@@ -193,42 +183,21 @@ function graceDraw(state: DoodleState, ctx: Ctx): DoodleState {
  */
 function settleDraw(state: DoodleState, ctx: Ctx): DoodleState {
   if (state.phase !== "draw") return state;
-  if (state.playerIds.length > 0 && state.playerIds.every((id) => isDoneDrawing(state, id))) return endDraw(state, ctx);
-  return graceDraw(state, ctx);
+  const wait = drawWait(state);
+  return everyoneDone(wait) ? endDraw(state, ctx) : graceDeadline(state, wait, ctx);
 }
 
-function applyStrokes(
+/** Strokes added, undone or cleared on the player's own drawing, until they hand it in. */
+function applyEdit(
   state: DoodleState,
   playerId: PlayerId,
-  action: Extract<DoodleAction, { type: "strokes" }>,
+  action: Extract<DoodleAction, { type: "strokes" | "truncate" }>,
 ): DoodleState {
   if (state.phase !== "draw") return state;
   const drawing = state.drawings[action.drawingId];
   if (drawing === undefined || drawing.artistId !== playerId || drawing.done) return state;
-  if (action.from !== drawing.doodle.s.length) return state;
-  if (!chunkFits(drawing.doodle, action.strokes)) return state;
-  const doodle = { v: 1 as const, s: [...drawing.doodle.s, ...action.strokes] };
-  return { ...state, drawings: { ...state.drawings, [action.drawingId]: { ...drawing, doodle } } };
-}
-
-/**
- * The shrinking counterpart to `applyStrokes`, for undo and clear (issue #37). Gated by the same
- * exact-count check as an append: `from` must be the drawing's current stroke count, so a stale
- * or replayed truncate — the room already moved past the count it was built against, whether by
- * a later append or a later truncate — is silently dropped rather than reapplied. `to` must be
- * strictly less than `from`; anything else isn't a truncate and is left to "strokes" to express.
- */
-function applyTruncate(
-  state: DoodleState,
-  playerId: PlayerId,
-  action: Extract<DoodleAction, { type: "truncate" }>,
-): DoodleState {
-  if (state.phase !== "draw") return state;
-  const drawing = state.drawings[action.drawingId];
-  if (drawing === undefined || drawing.artistId !== playerId || drawing.done) return state;
-  if (action.from !== drawing.doodle.s.length) return state;
-  if (action.to >= action.from) return state;
-  const doodle = { v: 1 as const, s: drawing.doodle.s.slice(0, action.to) };
+  const doodle = editDoodle(drawing.doodle, action);
+  if (doodle === null) return state;
   return { ...state, drawings: { ...state.drawings, [action.drawingId]: { ...drawing, doodle } } };
 }
 
@@ -352,19 +321,18 @@ function isDone(state: DoodleState, playerId: PlayerId): boolean {
   return !canVoteOption(state.options, playerId) || state.votes[playerId] !== undefined;
 }
 
-/** The non-artists of the title or vote on stage and which of them are connected, or null when there is nobody to wait for. */
-function roundPlayers(state: DoodleState, ctx: Ctx): { others: PlayerId[]; connected: PlayerId[] } | null {
+/**
+ * The title or vote on stage waits for its non-artists. Null when there is nobody to wait for,
+ * and while none of them is connected: the clock then stays as it stands, neither pulled in nor
+ * given back, and the phase does not end early.
+ */
+function roundWait(state: DoodleState, ctx: Ctx): PhaseWait | null {
   if (state.phase !== "title" && state.phase !== "vote") return null;
   const drawing = state.currentDrawingId === null ? undefined : state.drawings[state.currentDrawingId];
   if (drawing === undefined) return null;
   const others = nonArtistIds(state, drawing.artistId);
-  const connected = others.filter((id) => ctx.connectedIds.includes(id));
-  return connected.length === 0 ? null : { others, connected };
-}
-
-/** The title or vote's grace clock, as {@link graceDraw} is the draw phase's. */
-function graceRound(state: DoodleState, connected: readonly PlayerId[], ctx: Ctx): DoodleState {
-  return connected.every((id) => isDone(state, id)) ? pullInDeadline(state, ctx.now) : restoreDeadline(state, ctx.now);
+  if (!others.some((id) => ctx.connectedIds.includes(id))) return null;
+  return { playerIds: others, isDone: (id) => isDone(state, id) };
 }
 
 function closeRound(state: DoodleState, ctx: Ctx): DoodleState {
@@ -378,10 +346,9 @@ function closeRound(state: DoodleState, ctx: Ctx): DoodleState {
  * server restart does not start this clock: the worker keeps seats "connected" for 20s after one.
  */
 function settleRound(state: DoodleState, ctx: Ctx): DoodleState {
-  const round = roundPlayers(state, ctx);
-  if (round === null) return state;
-  if (round.others.every((id) => isDone(state, id))) return closeRound(state, ctx);
-  return graceRound(state, round.connected, ctx);
+  const wait = roundWait(state, ctx);
+  if (wait === null) return state;
+  return everyoneDone(wait) ? closeRound(state, ctx) : graceDeadline(state, wait, ctx);
 }
 
 function applyVote(state: DoodleState, playerId: PlayerId, optionId: string, ctx: Ctx): DoodleState {
@@ -454,8 +421,7 @@ function endGallery(state: DoodleState): DoodleState {
 
 export function onAction(state: DoodleState, playerId: PlayerId, action: DoodleAction, ctx: Ctx): DoodleState {
   if (state.finished) return state;
-  if (action.type === "strokes") return applyStrokes(state, playerId, action);
-  if (action.type === "truncate") return applyTruncate(state, playerId, action);
+  if (action.type === "strokes" || action.type === "truncate") return applyEdit(state, playerId, action);
   if (action.type === "doodle-done") return applyDoodleDone(state, playerId, action.drawingId, ctx);
   if (action.type === "title") return applyTitle(state, playerId, action.text, ctx);
   if (action.type === "artist-pick") return applyArtistPick(state, playerId, action.optionId);
@@ -498,9 +464,8 @@ function advanceIfReady(state: DoodleState, ctx: Ctx): DoodleState {
  * comes back before it runs out gets the rest of the phase's original timer back.
  */
 export function onPlayersChanged(state: DoodleState, ctx: Ctx): DoodleState {
-  if (state.phase === "draw") return graceDraw(state, ctx);
-  const round = roundPlayers(state, ctx);
-  return round === null ? state : graceRound(state, round.connected, ctx);
+  const wait = state.phase === "draw" ? drawWait(state) : roundWait(state, ctx);
+  return wait === null ? state : graceDeadline(state, wait, ctx);
 }
 
 /**

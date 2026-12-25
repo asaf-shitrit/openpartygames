@@ -179,7 +179,7 @@ goes into `CLAUDE.md` when this is built.
   sends the line twice, but every screen then holds exactly what the drawer's pad holds.
 - `keep` above the list's length, or `at` that doesn't match, means something was missed. The room answers
   `ink-resync` and the phone sends its whole drawing from `keep: 0`, split by the existing
-  `pendingChunks` rule.
+  `splitStrokes` rule (`@opg/ui`).
 
 The fold is one pure function, `applyInk`, in `packages/sdk/src/ink.ts`. The room and every screen use
 it. The existing caps (64 lines, 1,200 points) apply to the result.
@@ -206,7 +206,7 @@ instead of jumping. It also leaves room in the socket's message budget (60 at on
 
 Against the 4,096-character cap (`MAX_MESSAGE_LENGTH`): a frame holds at most 128 tail points. With every number at
 its longest that is 1,597 characters, and a single finished line at its cap is 1,607. More than one finished
-line in a frame goes through `pendingChunks`, which measures. The cap does not move. `ink-full` is
+line in a frame goes through `splitStrokes`, which measures. The cap does not move. `ink-full` is
 about 3.2 KB for this drawing and about 9.2 KB at the caps (plan 0003's measurement). It travels from the room to a screen, where the
 cap does not apply.
 
