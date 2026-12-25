@@ -181,6 +181,7 @@ export {
 } from "./doodle/geometry";
 export type { ClientRectLike, DoodleBounds } from "./doodle/geometry";
 export { captureDuration, captureGap } from "./doodle/capture";
+export { readDoodleMirror, restoreDoodleMirror, writeDoodleMirror } from "./doodle/mirror";
 export { sendStrokes, splitStrokes, strokeChunks } from "./doodle/upload";
 export type { SendStrokesParams, StrokeActions } from "./doodle/upload";
 export { paintDoodle } from "./doodle/paint";

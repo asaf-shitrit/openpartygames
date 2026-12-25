@@ -23,14 +23,17 @@ import {
   Icon,
   PINNED_BAR_STYLE,
   PRESSABLE_CLASS,
+  readDoodleMirror,
+  restoreDoodleMirror,
   SR_ONLY,
   sendStrokes,
   StickyNote,
   strokeChunks,
   useFitSquare,
   usePinnedBarScrollPadding,
+  writeDoodleMirror,
 } from "@opg/ui";
-import { doodleSchema, emptyDoodle, type Doodle, type DoodleEdit, type Stroke } from "@opg/sdk";
+import { emptyDoodle, type Doodle, type DoodleEdit, type Stroke } from "@opg/sdk";
 import { format, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import {
@@ -106,37 +109,12 @@ export function storageKey(code: string, drawingId: string): string {
   return `opg:doodle:${code}:${drawingId}`;
 }
 
-/** Best-effort read of a mirrored doodle; null on any parse, validation or access failure
- * (private window, or a shape from an older encoding). sessionStorage is client-controlled,
- * so it is parsed with the same zod schema the server uses for a "strokes" action. */
 export function readMirror(code: string, drawingId: string): Doodle | null {
-  try {
-    const raw = window.sessionStorage.getItem(storageKey(code, drawingId));
-    if (raw === null) return null;
-    const result = doodleSchema.safeParse(JSON.parse(raw));
-    return result.success ? result.data : null;
-  } catch {
-    return null;
-  }
+  return readDoodleMirror(storageKey(code, drawingId));
 }
 
-function writeMirror(code: string, drawingId: string, doodle: Doodle): void {
-  try {
-    window.sessionStorage.setItem(storageKey(code, drawingId), JSON.stringify(doodle));
-  } catch {
-    // private window, or storage full: the drawing still lives in phone state until submit.
-  }
-}
-
-/** The mirrored drawing a remounting pad picks up again: one holding at least everything the
- * room has already accepted. The mirror is written before its strokes go out, so a mirror level
- * with the ack is that same drawing — the ordinary case, and the one a "strictly ahead" test
- * used to throw away, remounting the pad blank — and one ahead of it is that drawing plus
- * whatever the blip swallowed. Only a mirror behind the ack is some older, shorter version of
- * the drawing, and picking that up would put the pad and the room permanently out of step. */
 export function restoreMirror(code: string, drawingId: string, ackCount: number): Doodle | undefined {
-  const mirrored = readMirror(code, drawingId);
-  return mirrored !== null && mirrored.s.length >= ackCount ? mirrored : undefined;
+  return restoreDoodleMirror(storageKey(code, drawingId), ackCount);
 }
 
 interface SendChunksParams {
@@ -202,7 +180,7 @@ export function commitDrawingChange({
   send,
   canTruncate = false,
 }: CommitDrawingChangeParams): void {
-  writeMirror(roomCode, drawingId, doodle);
+  writeDoodleMirror(storageKey(roomCode, drawingId), doodle);
   sendChunks({ send, sentRef, drawingId, doodle, canTruncate });
 }
 

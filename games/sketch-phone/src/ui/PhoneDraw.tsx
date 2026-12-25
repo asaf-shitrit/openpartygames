@@ -12,12 +12,14 @@ import {
   DoodlePad,
   Icon,
   PRESSABLE_CLASS,
+  restoreDoodleMirror,
   sendStrokes,
   StickyNote,
   strokeChunks,
   useFitSquare,
+  writeDoodleMirror,
 } from "@opg/ui";
-import { doodleSchema, emptyDoodle, type Doodle, type DoodleEdit, type Stroke } from "@opg/sdk";
+import { emptyDoodle, type Doodle, type DoodleEdit, type Stroke } from "@opg/sdk";
 import { useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { type SketchAction, type SketchPlayerView } from "../state";
@@ -82,32 +84,7 @@ export function mirrorKey(roomCode: string, linkId: string, startedAt: number | 
   return `opg:sketch:${roomCode}:${startedAt ?? 0}:${linkId}`;
 }
 
-function readMirror(key: string): Doodle | null {
-  try {
-    const raw = window.sessionStorage.getItem(key);
-    if (raw === null) return null;
-    const result = doodleSchema.safeParse(JSON.parse(raw));
-    return result.success ? result.data : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeMirror(key: string, doodle: Doodle): void {
-  try {
-    window.sessionStorage.setItem(key, JSON.stringify(doodle));
-  } catch {
-    // private window, or storage full: the drawing still lives in phone state until submit.
-  }
-}
-
-/** The mirror to pick up again: one holding at least everything the room accepted. Behind the
- * room's count means some older, shorter version of the drawing, and would put pad and room out
- * of step for good. */
-export function restoreMirror(key: string, ackCount: number): Doodle | undefined {
-  const mirrored = readMirror(key);
-  return mirrored !== null && mirrored.s.length >= ackCount ? mirrored : undefined;
-}
+export { restoreDoodleMirror as restoreMirror } from "@opg/ui";
 
 interface SendChunksParams {
   send: (action: SketchAction) => void;
@@ -162,7 +139,7 @@ function DrawPad({ view, roomCode, startedAt, clock, send, linkId }: PhoneDrawPr
   const [controlsSlot, setControlsSlot] = useState<HTMLElement | null>(null);
   const key = mirrorKey(roomCode, linkId, view.gameStartedAt ?? startedAt);
   const [{ initialDoodle, canTruncate }] = useState(() => {
-    const restored = restoreMirror(key, ack);
+    const restored = restoreDoodleMirror(key, ack);
     return { initialDoodle: restored, canTruncate: ack === 0 || restored !== undefined };
   });
   const [sentRef] = useState<{ current: number }>({ current: ack });
@@ -178,7 +155,7 @@ function DrawPad({ view, roomCode, startedAt, clock, send, linkId }: PhoneDrawPr
   const onChange = useCallback(
     (doodle: Doodle) => {
       latestRef.current = doodle;
-      writeMirror(key, doodle);
+      writeDoodleMirror(key, doodle);
       sendChunks({ send, sentRef, linkId, doodle, canTruncate });
     },
     [canTruncate, key, linkId, send, sentRef],
@@ -187,7 +164,7 @@ function DrawPad({ view, roomCode, startedAt, clock, send, linkId }: PhoneDrawPr
   const onSquiggle = useCallback(() => {
     sendChunks({ send, sentRef, linkId, doodle: emptyDoodle(), canTruncate: true });
     latestRef.current = SQUIGGLE_DOODLE;
-    writeMirror(key, SQUIGGLE_DOODLE);
+    writeDoodleMirror(key, SQUIGGLE_DOODLE);
     sendChunks({ send, sentRef, linkId, doodle: SQUIGGLE_DOODLE, canTruncate: true });
     send({ type: "done", linkId });
   }, [key, linkId, send, sentRef]);
