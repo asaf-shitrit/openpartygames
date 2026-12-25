@@ -64,6 +64,7 @@ export const imposterSafety: GameSafety<ImposterState, ImposterAction, ImposterH
     },
   },
   points: (view) => view.myPoints,
-  // The table waits out all 25 seconds for an imposter whose phone is gone, as the game stands today.
+  // The table waits out all 25 seconds for an imposter whose phone is gone. The maintainer chose on
+  // 2026-12-24 to keep it that way, so an imposter who dropped can come back for their last guess.
   waitsInFull: ["last-chance"],
 };
