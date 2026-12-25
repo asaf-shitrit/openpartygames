@@ -1,7 +1,15 @@
 // Pure helpers for Sketch Phone. Nothing here touches GameContext, so the phase arithmetic is
 // unit-testable without a clock or an rng; transitions that need `ctx` live in index.ts.
 import type { PlayerId } from "@opg/protocol";
-import { MAX_POINTS_PER_DOODLE, MAX_STROKES_PER_DOODLE, type Doodle, type Stroke } from "@opg/sdk";
+import {
+  everyoneDone,
+  MAX_POINTS_PER_DOODLE,
+  MAX_STROKES_PER_DOODLE,
+  onlyAbsentLeft as onlyAbsentLeftIn,
+  type Doodle,
+  type PhaseWait,
+  type Stroke,
+} from "@opg/sdk";
 import type { ChainLink, SketchState } from "./state";
 import { dealRounds, linkIdOf, TEXT_MAX_LENGTH } from "./state";
 
@@ -93,20 +101,24 @@ export function canWork(state: SketchState, playerId: PlayerId): boolean {
   return link.step === 0 || inputOf(state, link) !== null;
 }
 
+/** A round waits for every link: a player is done once they handed theirs in, or have none to hand in. */
+function roundWait(state: SketchState): PhaseWait {
+  return { playerIds: state.playerIds, isDone: (id) => state.doneIds[id] === true || !canWork(state, id) };
+}
+
 /** Everyone who is done: handed in, or nothing left to hand in. */
 export function doneIds(state: SketchState): PlayerId[] {
-  return state.playerIds.filter((id) => state.doneIds[id] === true || !canWork(state, id));
+  return state.playerIds.filter(roundWait(state).isDone);
 }
 
 /** Every player has finished the current round. */
 export function roundComplete(state: SketchState): boolean {
-  return state.playerIds.every((id) => state.doneIds[id] === true || !canWork(state, id));
+  return everyoneDone(roundWait(state));
 }
 
 /** Whether only players who are not connected are still holding the round up. */
 export function onlyAbsentLeft(state: SketchState, connectedIds: readonly PlayerId[]): boolean {
-  const connected = state.playerIds.filter((id) => connectedIds.includes(id));
-  return connected.length > 0 && connected.every((id) => state.doneIds[id] === true || !canWork(state, id));
+  return onlyAbsentLeftIn(roundWait(state), connectedIds);
 }
 
 // ---------- A chain and its replay ----------

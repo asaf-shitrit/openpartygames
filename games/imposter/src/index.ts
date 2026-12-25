@@ -1,9 +1,18 @@
 import { z, type ZodType } from "zod";
 // Imposter: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { contentItemId, inputMs, isQuick, pullInDeadline, restoreDeadline } from "@opg/sdk";
+import {
+  contentItemId,
+  everyoneDone,
+  graceDeadline,
+  inputMs,
+  isQuick,
+  pullInDeadline,
+  restoreDeadline,
+} from "@opg/sdk";
 import type {
   GameContext,
   GameDefinition,
+  PhaseWait,
   Rng,
   WordPairContent,
 } from "@opg/sdk";
@@ -392,12 +401,9 @@ function advanceSpeaker(state: ImposterState, ctx: Ctx): ImposterState {
   return startTurn({ ...state, doneSpeakerIds }, next, ctx);
 }
 
-function allConnectedVoted(state: ImposterState, ctx: Ctx): boolean {
-  const connected = ctx.connectedIds.filter((id) =>
-    state.playerIds.includes(id),
-  );
-  if (connected.length === 0) return false;
-  return connected.every((id) => state.votes[id] !== undefined);
+/** The vote waits for a vote from every player. */
+function voteWait(state: ImposterState): PhaseWait {
+  return { playerIds: state.playerIds, isDone: (id) => state.votes[id] !== undefined };
 }
 
 /**
@@ -406,12 +412,8 @@ function allConnectedVoted(state: ImposterState, ctx: Ctx): boolean {
  * deadline in to LEFT_PLAYER_GRACE_MS instead, so a returning player can still count.
  */
 function settleVote(state: ImposterState, ctx: Ctx): ImposterState {
-  const everyoneVoted =
-    state.playerIds.length > 0 &&
-    state.playerIds.every((id) => state.votes[id] !== undefined);
-  if (everyoneVoted) return startReveal(state, ctx);
-  if (allConnectedVoted(state, ctx)) return pullInDeadline(state, ctx.now);
-  return restoreDeadline(state, ctx.now);
+  const wait = voteWait(state);
+  return everyoneDone(wait) ? startReveal(state, ctx) : graceDeadline(state, wait, ctx);
 }
 
 // ---------- GameDefinition hooks ----------
@@ -690,10 +692,7 @@ function graceClueTurn(state: ImposterState, ctx: Ctx): ImposterState {
  */
 export function onPlayersChanged(state: ImposterState, ctx: Ctx): ImposterState {
   if (state.finished) return state;
-  if (state.phase === "vote")
-    return allConnectedVoted(state, ctx)
-      ? pullInDeadline(state, ctx.now)
-      : restoreDeadline(state, ctx.now);
+  if (state.phase === "vote") return graceDeadline(state, voteWait(state), ctx);
   if (state.phase !== "clues") return state;
   return graceClueTurn(state, ctx);
 }

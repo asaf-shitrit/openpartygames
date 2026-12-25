@@ -2,11 +2,11 @@ import { z, type ZodType } from "zod";
 // Real or Nah: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 import {
   answersMatch,
+  everyoneDone,
+  graceDeadline,
   inputMs,
   isQuick,
   normalizeAnswer,
-  pullInDeadline,
-  restoreDeadline,
   roundMultiplier,
 } from "@opg/sdk";
 import type {
@@ -14,6 +14,7 @@ import type {
   FactContent,
   GameContext,
   GameDefinition,
+  PhaseWait,
   Rng,
 } from "@opg/sdk";
 import type { PlayerId, RoomOptions } from "@opg/protocol";
@@ -399,15 +400,10 @@ function isDone(state: RonState, playerId: PlayerId): boolean {
   return !canPick(state, playerId) || state.votes[playerId] !== undefined;
 }
 
-function connectedPlayers(state: RonState, ctx: Ctx): PlayerId[] {
-  return ctx.connectedIds.filter((id) => state.playerIds.includes(id));
-}
-
-/** Everyone connected is done, and someone who is not connected is not (yet). */
-function onlyAbsentPlayersLeft(state: RonState, ctx: Ctx): boolean {
-  const connected = connectedPlayers(state, ctx);
-  if (connected.length === 0) return false;
-  return connected.every((id) => isDone(state, id));
+/** Who the write or vote phase waits for; null in a reveal, which waits for nobody. */
+function phaseWait(state: RonState): PhaseWait | null {
+  if (state.phase !== "write" && state.phase !== "vote") return null;
+  return { playerIds: state.playerIds, isDone: (id) => isDone(state, id) };
 }
 
 /**
@@ -416,16 +412,10 @@ function onlyAbsentPlayersLeft(state: RonState, ctx: Ctx): boolean {
  * it pulls the deadline in to LEFT_PLAYER_GRACE_MS, so a returning player can still count.
  */
 function settlePhase(state: RonState, ctx: Ctx): RonState {
-  if (state.phase !== "write" && state.phase !== "vote") return state;
-  const everyoneDone =
-    state.playerIds.length > 0 &&
-    state.playerIds.every((id) => isDone(state, id));
-  if (everyoneDone)
-    return state.phase === "write"
-      ? startVote(state, ctx)
-      : startReveal(state, ctx);
-  if (onlyAbsentPlayersLeft(state, ctx)) return pullInDeadline(state, ctx.now);
-  return restoreDeadline(state, ctx.now);
+  const wait = phaseWait(state);
+  if (wait === null) return state;
+  if (!everyoneDone(wait)) return graceDeadline(state, wait, ctx);
+  return state.phase === "write" ? startVote(state, ctx) : startReveal(state, ctx);
 }
 
 // ---------- Actions ----------
@@ -650,10 +640,8 @@ export function onPlayerRemoved(
 /** A connection flip can leave only absent players to act: start the grace clock. */
 export function onPlayersChanged(state: RonState, ctx: Ctx): RonState {
   if (state.finished) return state;
-  if (state.phase !== "write" && state.phase !== "vote") return state;
-  return onlyAbsentPlayersLeft(state, ctx)
-    ? pullInDeadline(state, ctx.now)
-    : restoreDeadline(state, ctx.now);
+  const wait = phaseWait(state);
+  return wait === null ? state : graceDeadline(state, wait, ctx);
 }
 
 export function isOver(state: RonState): boolean {

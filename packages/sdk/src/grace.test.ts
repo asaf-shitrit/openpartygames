@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { LEFT_PLAYER_GRACE_MS, pullInDeadline, restoreDeadline } from "./grace";
+import {
+  everyoneDone,
+  graceDeadline,
+  LEFT_PLAYER_GRACE_MS,
+  onlyAbsentLeft,
+  pullInDeadline,
+  restoreDeadline,
+  type PhaseWait,
+} from "./grace";
 
 describe("pullInDeadline", () => {
   it("shortens a far deadline to now plus the grace", () => {
@@ -55,5 +63,57 @@ describe("restoreDeadline", () => {
     const pulled = pullInDeadline({ deadline: 100_000 }, 1_000);
     const next = { ...pulled, deadline: 200_000 };
     expect(restoreDeadline(next, 2_000)).toBe(next);
+  });
+});
+
+/** A phase waiting for p1, p2 and p3, of whom `done` have acted. */
+function waitFor(...done: string[]): PhaseWait {
+  return { playerIds: ["p1", "p2", "p3"], isDone: (id) => done.includes(id) };
+}
+
+describe("everyoneDone", () => {
+  it("is true only once every player waited for is done", () => {
+    expect(everyoneDone(waitFor("p1", "p2"))).toBe(false);
+    expect(everyoneDone(waitFor("p1", "p2", "p3"))).toBe(true);
+  });
+
+  it("is false when there is nobody to wait for", () => {
+    expect(everyoneDone({ playerIds: [], isDone: () => true })).toBe(false);
+  });
+});
+
+describe("onlyAbsentLeft", () => {
+  it("is true once everyone connected is done", () => {
+    expect(onlyAbsentLeft(waitFor("p1"), ["p1", "p2"])).toBe(false);
+    expect(onlyAbsentLeft(waitFor("p1", "p2"), ["p1", "p2"])).toBe(true);
+  });
+
+  it("does not count a connected player the phase is not waiting for", () => {
+    expect(onlyAbsentLeft(waitFor("p1"), ["p1", "artist"])).toBe(true);
+    expect(onlyAbsentLeft(waitFor("p1"), ["artist"])).toBe(false);
+  });
+
+  it("is false when nobody is connected", () => {
+    expect(onlyAbsentLeft(waitFor("p1", "p2", "p3"), [])).toBe(false);
+  });
+});
+
+describe("graceDeadline", () => {
+  const phase = { deadline: 100_000 };
+
+  it("pulls the deadline in while only an absent player is missing", () => {
+    const pulled = graceDeadline(phase, waitFor("p1", "p2"), { now: 1_000, connectedIds: ["p1", "p2"] });
+    expect(pulled.deadline).toBe(1_000 + LEFT_PLAYER_GRACE_MS);
+  });
+
+  it("gives it back once that player is connected again", () => {
+    const wait = waitFor("p1", "p2");
+    const pulled = graceDeadline(phase, wait, { now: 1_000, connectedIds: ["p1", "p2"] });
+    const back = graceDeadline(pulled, wait, { now: 2_000, connectedIds: ["p1", "p2", "p3"] });
+    expect(back.deadline).toBe(100_000);
+  });
+
+  it("returns the same object while a connected player is still busy", () => {
+    expect(graceDeadline(phase, waitFor("p1"), { now: 1_000, connectedIds: ["p1", "p2"] })).toBe(phase);
   });
 });
