@@ -46,3 +46,5 @@ export {
   TICK_MS,
 } from "./doodle";
 export type { Doodle, GridPoint, InkIndex, Stroke } from "./doodle";
+export { chunkFits, editDoodle, MAX_POINTS_PER_CHUNK, totalPoints } from "./doodle-edit";
+export type { DoodleEdit } from "./doodle-edit";

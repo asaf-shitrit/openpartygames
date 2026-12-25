@@ -1,38 +1,11 @@
 // Pure helpers for Sketch Phone. Nothing here touches GameContext, so the phase arithmetic is
 // unit-testable without a clock or an rng; transitions that need `ctx` live in index.ts.
 import type { PlayerId } from "@opg/protocol";
-import {
-  everyoneDone,
-  MAX_POINTS_PER_DOODLE,
-  MAX_STROKES_PER_DOODLE,
-  onlyAbsentLeft as onlyAbsentLeftIn,
-  type Doodle,
-  type PhaseWait,
-  type Stroke,
-} from "@opg/sdk";
+import { everyoneDone, onlyAbsentLeft as onlyAbsentLeftIn, type PhaseWait } from "@opg/sdk";
 import type { ChainLink, SketchState } from "./state";
 import { dealRounds, linkIdOf, TEXT_MAX_LENGTH } from "./state";
 
-export { addPoints, withoutKey } from "@opg/sdk";
-
-/**
- * Rules-level bound on the points in one "strokes" action, the same one Doodle Bluff uses: the
- * pad splits chunks by their serialized frame too, so this only turns a chunk that would not fit
- * anyway into a no-op instead of a blown cap.
- */
-export const MAX_POINTS_PER_CHUNK = 400;
-
-export function totalPoints(strokes: readonly Stroke[]): number {
-  return strokes.reduce((sum, s) => sum + s.p.length / 2, 0);
-}
-
-/** Whether appending `chunk` to `existing` stays within every doodle cap. */
-export function chunkFits(existing: Doodle, chunk: readonly Stroke[]): boolean {
-  if (totalPoints(chunk) > MAX_POINTS_PER_CHUNK) return false;
-  if (existing.s.length + chunk.length > MAX_STROKES_PER_DOODLE) return false;
-  if (totalPoints(existing.s) + totalPoints(chunk) > MAX_POINTS_PER_DOODLE) return false;
-  return true;
-}
+export { addPoints, chunkFits, withoutKey } from "@opg/sdk";
 
 // ---------- Words ----------
 

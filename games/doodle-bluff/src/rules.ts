@@ -3,18 +3,13 @@
 import type { PlayerId } from "@opg/protocol";
 import {
   answersMatch,
-  MAX_POINTS_PER_DOODLE,
-  MAX_STROKES_PER_DOODLE,
   normalizeAnswer,
   roundMultiplier,
   withoutKey,
-  type Doodle,
-  type Stroke,
 } from "@opg/sdk";
 import {
   DRAWING_SLOTS,
   drawingIdOf,
-  MAX_POINTS_PER_CHUNK,
   MIN_OPTIONS,
   MIN_STROKES,
   POINTS_PER_FOOL,
@@ -32,7 +27,7 @@ import {
   type DrawingSlot,
 } from "./state";
 
-export { addPoints, withoutKey } from "@opg/sdk";
+export { addPoints, chunkFits, totalPoints, withoutKey } from "@opg/sdk";
 
 // ---------- Text ----------
 
@@ -95,18 +90,6 @@ export function doneDrawingIds(state: DoodleState): PlayerId[] {
 /** How many of a player's drawings are finished. The TV shows this for the whole draw phase. */
 export function doneDrawingCount(state: DoodleState, playerId: PlayerId): number {
   return drawingIdsOf(state, playerId).filter((id) => state.drawings[id]?.done === true).length;
-}
-
-export function totalPoints(strokes: readonly Stroke[]): number {
-  return strokes.reduce((sum, s) => sum + s.p.length / 2, 0);
-}
-
-/** Whether appending `chunk` to `existing` stays within every doodle cap. */
-export function chunkFits(existing: Doodle, chunk: readonly Stroke[]): boolean {
-  if (totalPoints(chunk) > MAX_POINTS_PER_CHUNK) return false;
-  if (existing.s.length + chunk.length > MAX_STROKES_PER_DOODLE) return false;
-  if (totalPoints(existing.s) + totalPoints(chunk) > MAX_POINTS_PER_DOODLE) return false;
-  return true;
 }
 
 // ---------- Shown-drawing queue ----------

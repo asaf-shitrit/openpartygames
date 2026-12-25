@@ -10,6 +10,7 @@ import {
   MAX_STROKES_PER_DOODLE,
   STROKE_MS_CAP,
   TICK_MS,
+  totalPoints,
 } from "@opg/sdk";
 
 function quantizeAndCap(ms: number, cap: number): number {
@@ -42,14 +43,9 @@ export function finalizeStroke(
   };
 }
 
-/** Points a doodle already holds across all its strokes. */
-function pointsIn(strokes: readonly Stroke[]): number {
-  return strokes.reduce((sum, stroke) => sum + stroke.p.length / 2, 0);
-}
-
 /** True when the room would refuse any further stroke: the stroke or the point cap is spent. */
 export function doodleIsFull(strokes: readonly Stroke[]): boolean {
-  return strokes.length >= MAX_STROKES_PER_DOODLE || pointsIn(strokes) >= MAX_POINTS_PER_DOODLE;
+  return strokes.length >= MAX_STROKES_PER_DOODLE || totalPoints(strokes) >= MAX_POINTS_PER_DOODLE;
 }
 
 /**
@@ -84,7 +80,7 @@ export function finalizeStrokes(trail: RawTrail, existing: readonly Stroke[]): S
   const simplified = simplifyStroke(points);
   const segments = simplified.length - 1;
   let strokesLeft = MAX_STROKES_PER_DOODLE - existing.length;
-  let pointsLeft = MAX_POINTS_PER_DOODLE - pointsIn(existing);
+  let pointsLeft = MAX_POINTS_PER_DOODLE - totalPoints(existing);
   const out: Stroke[] = [];
   for (const piece of splitTrail(simplified)) {
     if (strokesLeft <= 0 || pointsLeft <= 0) break;

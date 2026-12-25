@@ -15,12 +15,11 @@ import {
   StickyNote,
   useFitSquare,
 } from "@opg/ui";
-import { doodleSchema, emptyDoodle, type Doodle, type Stroke } from "@opg/sdk";
+import { doodleSchema, emptyDoodle, MAX_POINTS_PER_CHUNK, type Doodle, type Stroke } from "@opg/sdk";
 import { MAX_MESSAGE_LENGTH } from "@opg/protocol";
 import { useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { type SketchAction, type SketchPlayerView } from "../state";
-import { MAX_POINTS_PER_CHUNK } from "../rules";
 
 const TAP_TARGET = 44;
 const PAD_MAX = 320;

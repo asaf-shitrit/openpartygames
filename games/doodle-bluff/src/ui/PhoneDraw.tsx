@@ -4,7 +4,7 @@
 //
 // The cursor per drawing is where the room's own copy ends, and it is the whole correctness
 // story here, because the rules append a chunk only when its `from` is exactly that number and
-// drop it in silence otherwise (src/index.ts, applyStrokes). Two things follow, and both were
+// drop it in silence otherwise (@opg/sdk, editDoodle). Two things follow, and both were
 // wrong before:
 //
 //   - a fresh mount has to start from `view.myStrokeCounts`, not from nothing. A phone that

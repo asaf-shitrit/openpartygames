@@ -1,7 +1,7 @@
 // Doodle Bluff: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
 // The write -> vote -> reveal spine is real-or-nah's, almost unchanged (plan/0003-doodle-bluff.md);
 // what's new is the draw phase up front, the chunked stroke submit, and the artist's own score.
-import { emptyDoodle, everyoneDone, graceDeadline, inputMs, isQuick, revealMs } from "@opg/sdk";
+import { editDoodle, emptyDoodle, everyoneDone, graceDeadline, inputMs, isQuick, revealMs } from "@opg/sdk";
 import type { DrawingPrompt, DrawingPromptContent, GameContext, GameDefinition, PhaseWait, Rng } from "@opg/sdk";
 import type { PlayerId, RoomOptions } from "@opg/protocol";
 import { doodleBluffAwards } from "./awards";
@@ -11,7 +11,6 @@ import {
   anonymizeAuthor,
   candidateOrder,
   canVoteOption,
-  chunkFits,
   cleanTitle,
   computeReveal,
   currentMultiplier,
@@ -188,38 +187,17 @@ function settleDraw(state: DoodleState, ctx: Ctx): DoodleState {
   return everyoneDone(wait) ? endDraw(state, ctx) : graceDeadline(state, wait, ctx);
 }
 
-function applyStrokes(
+/** Strokes added, undone or cleared on the player's own drawing, until they hand it in. */
+function applyEdit(
   state: DoodleState,
   playerId: PlayerId,
-  action: Extract<DoodleAction, { type: "strokes" }>,
+  action: Extract<DoodleAction, { type: "strokes" | "truncate" }>,
 ): DoodleState {
   if (state.phase !== "draw") return state;
   const drawing = state.drawings[action.drawingId];
   if (drawing === undefined || drawing.artistId !== playerId || drawing.done) return state;
-  if (action.from !== drawing.doodle.s.length) return state;
-  if (!chunkFits(drawing.doodle, action.strokes)) return state;
-  const doodle = { v: 1 as const, s: [...drawing.doodle.s, ...action.strokes] };
-  return { ...state, drawings: { ...state.drawings, [action.drawingId]: { ...drawing, doodle } } };
-}
-
-/**
- * The shrinking counterpart to `applyStrokes`, for undo and clear (issue #37). Gated by the same
- * exact-count check as an append: `from` must be the drawing's current stroke count, so a stale
- * or replayed truncate — the room already moved past the count it was built against, whether by
- * a later append or a later truncate — is silently dropped rather than reapplied. `to` must be
- * strictly less than `from`; anything else isn't a truncate and is left to "strokes" to express.
- */
-function applyTruncate(
-  state: DoodleState,
-  playerId: PlayerId,
-  action: Extract<DoodleAction, { type: "truncate" }>,
-): DoodleState {
-  if (state.phase !== "draw") return state;
-  const drawing = state.drawings[action.drawingId];
-  if (drawing === undefined || drawing.artistId !== playerId || drawing.done) return state;
-  if (action.from !== drawing.doodle.s.length) return state;
-  if (action.to >= action.from) return state;
-  const doodle = { v: 1 as const, s: drawing.doodle.s.slice(0, action.to) };
+  const doodle = editDoodle(drawing.doodle, action);
+  if (doodle === null) return state;
   return { ...state, drawings: { ...state.drawings, [action.drawingId]: { ...drawing, doodle } } };
 }
 
@@ -443,8 +421,7 @@ function endGallery(state: DoodleState): DoodleState {
 
 export function onAction(state: DoodleState, playerId: PlayerId, action: DoodleAction, ctx: Ctx): DoodleState {
   if (state.finished) return state;
-  if (action.type === "strokes") return applyStrokes(state, playerId, action);
-  if (action.type === "truncate") return applyTruncate(state, playerId, action);
+  if (action.type === "strokes" || action.type === "truncate") return applyEdit(state, playerId, action);
   if (action.type === "doodle-done") return applyDoodleDone(state, playerId, action.drawingId, ctx);
   if (action.type === "title") return applyTitle(state, playerId, action.text, ctx);
   if (action.type === "artist-pick") return applyArtistPick(state, playerId, action.optionId);
