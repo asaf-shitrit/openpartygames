@@ -39,19 +39,24 @@ export function cleanTitle(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
+/**
+ * Whether two titles would read as the same option on the ballot. Emoji-only and
+ * punctuation-only titles normalize to ""; two of them are different titles unless the text is
+ * identical (#147).
+ */
+function sameTitle(a: string, b: string): boolean {
+  if (normalizeTitle(a) === "") return a === b;
+  return answersMatch(a, b);
+}
+
 function isTruthTitle(promptText: string, cleaned: string): boolean {
-  return answersMatch(cleaned, promptText);
+  return sameTitle(cleaned, promptText);
 }
 
 function isDuplicateTitle(existing: Record<PlayerId, string>, playerId: PlayerId, cleaned: string): boolean {
-  const normalized = normalizeTitle(cleaned);
-  // Emoji-only and punctuation-only titles normalize to "" and are not
-  // duplicates of one another unless the cleaned text is identical (#147).
   return Object.keys(existing).some((otherId) => {
-    if (otherId === playerId) return false;
     const other = existing[otherId];
-    if (other === undefined) return false;
-    return normalized === "" ? other === cleaned : normalizeTitle(other) === normalized;
+    return otherId !== playerId && other !== undefined && sameTitle(other, cleaned);
   });
 }
 
@@ -194,12 +199,9 @@ export function topUpWithHouseTitles(
   shuffledHouseTitles: readonly string[],
 ): OptionEntry[] {
   const out = [...entries];
-  const seen = out.map((e) => normalizeTitle(e.text));
   for (const house of shuffledHouseTitles) {
     if (out.length >= MIN_OPTIONS) break;
-    const normalized = normalizeTitle(house);
-    if (seen.includes(normalized)) continue;
-    seen.push(normalized);
+    if (out.some((entry) => sameTitle(entry.text, house))) continue;
     out.push({ text: house, authorId: null, isTruth: false, isHouse: true });
   }
   return out;
