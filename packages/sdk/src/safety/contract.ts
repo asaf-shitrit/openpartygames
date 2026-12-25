@@ -42,6 +42,8 @@ export interface GameSafety<
   game: GameDefinition<State, Action, HostView, PlayerView, C>;
   /** Every phase. The suite fails when its bots cannot reach one, so none goes untested. */
   phases: readonly State["phase"][];
+  /** What the web app parses each view with. A view that fails is a screen the player cannot see. */
+  screens: { host: z.ZodType<HostView>; player: z.ZodType<PlayerView> };
   /** Every action, and when its content may show. A new action does not compile without an entry. */
   actions: { [T in Action["type"]]: ActionSecrecy<PlayerView> };
   /** Every secret the game deals, named as it should read in a failure. */
@@ -58,6 +60,16 @@ export interface GameSafety<
    * send more than a line of text needs one; the others are measured with their own bot.
    */
   heaviest?(view: PlayerView, rng: Rng): Action | null;
+  /**
+   * What a player can send that the bot never does, such as an undo, or null when there is no such
+   * move now. The suite mixes these into the bots' games and fails while any action goes unplayed.
+   */
+  rarely?(view: PlayerView, rng: Rng, isVip: boolean): Action | null;
+  /**
+   * Fields of the state the game deals at random that anyone may know early, as a failure names
+   * them (`replayOrder.*`). Any other it deals and the TV does not show yet has to be in `dealt`.
+   */
+  harmless?: readonly string[];
 }
 
 /** An action as it travels: JSON with a type. */

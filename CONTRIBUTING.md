@@ -71,27 +71,65 @@ Use these instead of copying them from another game. The rules are in `@opg/sdk`
 
 Every game has to keep the same rules, and one suite checks them all by playing each game with its own bots through the real room engine. It runs at the smallest, a middle and the largest player count, and again with phones only for a game with `noTv`:
 
+- Every action the game accepts gets played, so none goes unchecked.
 - What a player sends, and what the game deals, reaches no other screen before its reveal, a late joiner's included.
-- A player who drops and comes back finds their seat, their screen and the phase's original deadline.
+- Every secret the game deals is listed in its entry.
+- A player who drops and comes back finds their seat, their screen, the phase's original deadline and the timer bar as they left it.
 - The game goes on without whoever leaves, the VIP included, and a kicked player leaves no score behind.
-- A room saved and restored before every move plays on exactly like one that never was.
+- When every phone drops, a phase that waits on two or more players keeps the time it had.
+- In such a phase, what a player sent counts once the time is up, whoever has dropped since.
+- A vote that names a player who is then kicked is not kept, and whoever cast it may vote again. A vote for something they made, such as a title on the ballot, stays, and so does a count the reveal has already shown.
+- When the last player a phase waits for is kicked, the phase ends, even if everyone else who is done is away. A phase that one player paces, such as a presenter's, may play on by its clock.
+- A room saved and restored before every move, on a fresh copy of the game's code each time, plays on exactly like one that never was and has another room beside it. Anything a game keeps in a module variable fails this.
+- The rules, the views and the helpers they share never edit a state in place.
 - Every phase ends by itself, and every game finishes, even with every phone gone.
-- Malformed, late, repeated and misplaced actions change nothing and never throw.
+- Malformed, late, repeated and misplaced actions change nothing and never throw, and neither does an action from a player whose move it is not.
 - Points land only as a reveal begins, match what each phone shows, and add up to the final scores.
 - Every message and the saved room stay under their limits in the heaviest game the rules allow.
 
 To join, a new game provides one file, `games/<id>/src/fixtures/safety.ts`, exporting a `GameSafety` entry:
 
 - `game`, and `phases`: all of them. The suite fails if the bot cannot reach one.
+- `screens`: the schemas the web app parses the host's and the player's views with.
 - `actions`: for each action, `"open"` or the phases that show it.
-- `dealt`: for each secret the game deals, how to change it in the state and who may know it.
+- `dealt`: for each secret the game deals, how to change it in the state and who may know it. Change everything that gives the secret away: a fact's other spellings, decoys and source as well as its answer.
 - `points`: the points a phone shows for the reveal on stage.
 - `heaviest`, only if players send more than a line of text: a bot that sends as much as the rules accept.
+- `rarely`, only if the bot leaves an action out: a move such as an undo, or one that is the VIP's alone.
+- `harmless`, only if the game deals something hidden that is no secret, such as the order of play.
 - `waitsInFull`, only if a phase should run its whole time for a player who dropped.
 
-The views must carry `phase` and `totals`. Export the file as `./safety` in the game's `package.json` and add the entry to `SAFETY` in `apps/worker/src/game-safety.test.ts`; a game in `GAMES` without one fails there. `games/most-likely-to/` has the shortest entry. The suite only checks the secrets you list in `dealt`, so list every one.
+The views must carry `phase` and `totals`. Export the file as `./safety` in the game's `package.json` and add the entry to `SAFETY` in `apps/worker/src/fixtures/safety-entries.ts`; a game in `GAMES` without one fails the suite. `games/most-likely-to/` has the shortest entry.
+
+The suite finds a secret you forgot by dealing the same game with other dice: a field that comes out differently, and that the TV does not show before the first reveal, has to be in `dealt` or `harmless`. It cannot find one that no dice decided, such as a role that goes by seat, or one the TV already shows by mistake. It names a field once for every item that has it (`facts.*.answer`), so list the item on stage as well as those to come.
+
+Then run `pnpm saved-rooms` once and commit the file it adds; see the next section.
+
+`scripts/shipped-packs.test.ts` then plays every game in one room, one after another, on the packs we ship in each language. A new game is in it as soon as it is in `GAMES`, and needs packs in both.
 
 Run it with `cd apps/worker && pnpm exec vitest run src/game-safety.test.ts`, and one game with `-t "<id>, "`. A failure names the moment and the field.
+
+### Changing what a room saves
+
+Merging to main deploys, and a deploy restarts every room. Each game in progress goes on from what the release before it saved, so **new code has to open what older code wrote**. `scripts/saved-rooms.test.ts` checks this with rooms that released code really saved, in `apps/worker/saved-rooms/<game>/`: the lobby, a start, every phase and the results, with a TV, on phones alone and with a player gone. Today's code has to open each one, keep its scores and choices, draw every screen, and play the game to its end.
+
+What a room saves is your game's state, and the fields `RoomCore` keeps around it. To change it:
+
+| Change | How |
+| --- | --- |
+| Add a field | Make it optional and give it a default where you read it (`state.lap ?? 1`). Say in its comment that older saves lack it |
+| Remove a field | Just stop reading it |
+| Rename a field, or change its type or meaning | Add a new field under a new name, and read the old one when the new one is missing. Never give an old name a new meaning |
+| Make an optional field required | Wait until the last saved room without it is gone (below), then drop the default |
+| Remove a phase | In two releases. First stop entering it, but keep its deadline, its actions and its screens, so a room that is in it can leave. Delete it once the last saved room in it is gone |
+
+When you change what is saved, the test says so and asks for `pnpm saved-rooms`. It adds a file with the next number, saved by your code, and leaves the older ones as they are. Commit it with your change.
+
+- **If an older room fails, fix the code, not the file.** People may be playing that room when you merge. The command puts back any file from main that was changed or removed, and CI refuses a pull request that does either (`pnpm saved-rooms --check`).
+- An old file goes a week after the one that replaced it reached main, since by then no live room can be on it. The command removes it when you next run it, whatever you are working on. That is when code that was only there for older rooms can go too.
+- If a merge from main conflicts in `apps/worker/saved-rooms/`, finish the merge with either side and run the command again.
+
+The test compares fields, their types and keywords such as phases. It cannot tell when a number starts to mean something else, which is why that needs a new name. It also does not cover what the Worker stores beside the room, such as the grace window (`apps/worker/src/room-hub.ts`), so keep new fields there optional as well.
 
 Required tests for a game:
 

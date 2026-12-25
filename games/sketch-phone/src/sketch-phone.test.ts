@@ -674,6 +674,25 @@ describe("a phone that blinks off and back", () => {
     expect(back.phase).toBe("vote");
     expect(back.deadline).toBe(original);
   });
+
+  it("leaves the vote its whole timer when every phone drops at once", () => {
+    const ctx = makeCtx(3);
+    const state = playOut(setup(ctx), ctx, (s) => s.phase === "vote");
+    expect(changed(state, { ...ctx, connectedIds: [] })).toBe(state);
+  });
+
+  it("gives the vote its timer back when the rest of the room drops during a grace", () => {
+    const ctx = makeCtx(3);
+    const state = playOut(setup(ctx), ctx, (s) => s.phase === "vote");
+    const here = { ...ctx, connectedIds: ["p1"] };
+    const choice = votableLinks(state, "p1")[0];
+    if (choice === undefined) throw new Error("expected a link to vote for");
+    const pulled = onAction(state, "p1", { type: "vote", linkId: choice.id }, here);
+    expect(pulled.deadline).toBe(ctx.now + LEFT_PLAYER_GRACE_MS);
+    const empty = changed(pulled, { ...ctx, now: ctx.now + 2000, connectedIds: [] });
+    expect(empty.phase).toBe("vote");
+    expect(empty.deadline).toBe(state.deadline);
+  });
 });
 
 describe("a presenter who is not there", () => {

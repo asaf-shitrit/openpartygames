@@ -20,6 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # `pnpm saved-rooms --check` compares with main, and reads when each file got there.
+          fetch-depth: 0
       # The pnpm version comes from packageManager in package.json.
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
@@ -27,6 +30,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm saved-rooms --check
       - run: pnpm validate:packs
       - run: pnpm lint
       - run: pnpm typecheck
