@@ -42,6 +42,8 @@ export interface GameSafety<
   game: GameDefinition<State, Action, HostView, PlayerView, C>;
   /** Every phase. The suite fails when its bots cannot reach one, so none goes untested. */
   phases: readonly State["phase"][];
+  /** What the web app parses each view with. A view that fails is a screen the player cannot see. */
+  screens: { host: z.ZodType<HostView>; player: z.ZodType<PlayerView> };
   /** Every action, and when its content may show. A new action does not compile without an entry. */
   actions: { [T in Action["type"]]: ActionSecrecy<PlayerView> };
   /** Every secret the game deals, named as it should read in a failure. */

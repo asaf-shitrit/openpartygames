@@ -75,21 +75,23 @@ interface PickState {
   hint?: string;
 }
 
-interface PickView {
-  phase: PickPhase;
-  totals: Record<PlayerId, number>;
-  options: string[];
-  pickedIds: PlayerId[];
-  picks: Record<PlayerId, string> | null;
-  answer: string | null;
-  extra: string;
-}
+const pickViewSchema = z.object({
+  phase: z.enum(["pick", "reveal", "encore"]),
+  totals: z.record(z.string(), z.number()),
+  options: z.array(z.string()),
+  pickedIds: z.array(z.string()),
+  picks: z.record(z.string(), z.string()).nullable(),
+  answer: z.string().nullable(),
+  extra: z.string(),
+});
+type PickView = z.infer<typeof pickViewSchema>;
 
-interface PickPlayerView extends PickView {
-  myPick: string | null;
-  myBacked: PlayerId | null;
-  myPoints: number | null;
-}
+const pickPlayerViewSchema = pickViewSchema.extend({
+  myPick: z.string().nullable(),
+  myBacked: z.string().nullable(),
+  myPoints: z.number().nullable(),
+});
+type PickPlayerView = z.infer<typeof pickPlayerViewSchema>;
 
 type PickAction = { type: "pick"; choice: string } | { type: "back"; target: PlayerId } | { type: "scribble"; ink: string };
 type PickGame = GameDefinition<PickState, PickAction, PickView, PickPlayerView, WordPairContent>;
@@ -272,6 +274,7 @@ export function pickSafety(flaw?: Flaw): PickSafety {
   const entry: PickSafety = {
     game,
     phases: flaw === "has a phase no one reaches" ? ["pick", "reveal", "encore"] : ["pick", "reveal"],
+    screens: { host: pickViewSchema, player: pickPlayerViewSchema },
     actions: { pick: { shownIn: ["reveal"] }, back: "open", scribble: "open" },
     dealt: {
       "the right answer": {

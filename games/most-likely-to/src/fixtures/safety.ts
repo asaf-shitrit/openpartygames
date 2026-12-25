@@ -2,11 +2,12 @@
 import type { SuperlativeContent } from "@opg/sdk";
 import type { GameSafety } from "@opg/sdk/safety";
 import { mostLikelyTo } from "../index";
-import { mltPhaseSchema, type MltAction, type MltHostView, type MltPlayerView, type MltState } from "../state";
+import { mltHostViewSchema, mltPhaseSchema, mltPlayerViewSchema, type MltAction, type MltHostView, type MltPlayerView, type MltState } from "../state";
 
 export const mostLikelyToSafety: GameSafety<MltState, MltAction, MltHostView, MltPlayerView, SuperlativeContent> = {
   game: mostLikelyTo,
   phases: mltPhaseSchema.options,
+  screens: { host: mltHostViewSchema, player: mltPlayerViewSchema },
   actions: { vote: { shownIn: ["reveal"] } },
   dealt: {
     "a prompt still to come": {

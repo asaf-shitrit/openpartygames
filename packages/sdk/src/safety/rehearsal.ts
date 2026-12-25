@@ -27,6 +27,10 @@ export interface Setting {
   copies: readonly AnyGameSafety[];
   players: number;
   sharedScreen: boolean;
+  /** How many items to deal from, when fewer than usual will do. */
+  items?: number;
+  /** The length and pace the VIP chose, when not the usual. */
+  options?: Partial<RoomOptions>;
 }
 
 /** One move of a rehearsed game, and the room just before it. */
@@ -75,11 +79,11 @@ export function takenIn(games: readonly RehearsedGame[]): TakenBeat[] {
 }
 
 /** What every room of the suite is dealt from. */
-export function contentFor({ safety }: Setting): GameContent {
-  return sampleContent(safety.game.contentKind, ITEMS);
+export function contentFor({ safety, items = ITEMS }: Setting): GameContent {
+  return sampleContent(safety.game.contentKind, items);
 }
 
-export function openTable(setting: Setting, seed: number, options?: Partial<RoomOptions>): Table {
+export function openTable(setting: Setting, seed: number, options = setting.options): Table {
   const { safety, players, sharedScreen } = setting;
   const content = contentFor(setting);
   return Table.open({ safety, players, sharedScreen, seed, content, options });

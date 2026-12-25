@@ -15,8 +15,8 @@ import {
 import { z } from "zod";
 import { createRng, restoreRng, type SeededRng } from "../rng";
 import { restoreRoom } from "../room";
-import { blink, openBotSession, type Blink } from "../testing";
-import type { Caller, GameContent, HandleResult, RoomCommand, RoomCore } from "../types";
+import { blink, openBotSession, seatBots, startIdOf, type Blink } from "../testing";
+import type { Caller, GameContent, HandleResult, RoomCommand, RoomCore, RoomSnapshot } from "../types";
 import type { AnyGameSafety, SafeView, WireAction } from "./contract";
 
 /** How long a bot takes over one action. */
@@ -62,6 +62,7 @@ export interface Played extends Move {
 /** A room frozen at one moment, to come back to as often as a rule likes. */
 export interface SavedTable {
   safety: AnyGameSafety;
+  version: RoomSnapshot["version"];
   data: string;
   clock: number;
   bots: number;
@@ -99,7 +100,7 @@ export class Table {
     this.roster = [...saved.roster];
     this.lateId = saved.lateId;
     this.tokens = new Map(saved.tokens);
-    this.room = live ?? this.restored(saved.data);
+    this.room = live ?? this.restored(saved);
   }
 
   /**
@@ -112,8 +113,14 @@ export class Table {
     const seat = late === null ? null : seatOf(late.reply);
     if (seat !== null) tokens.set(seat.playerId, seat.token);
     const bots = createRng((options.seed ^ 0x9e3779b9) >>> 0).state();
-    const saved = { safety, data: room.snapshot().data, clock: 0, bots, roster, lateId: seat?.playerId ?? null, tokens };
+    const saved = { safety, ...room.snapshot(), clock: 0, bots, roster, lateId: seat?.playerId ?? null, tokens };
     return new Table(saved, room);
+  }
+
+  /** A room whose players have joined and picked the game, and not started it. */
+  static lobby({ safety, ...options }: TableOptions): Table {
+    const { room, playerIds: roster, tokens } = seatBots({ ...options, game: safety.game });
+    return new Table({ safety, ...room.snapshot(), clock: 0, bots: createRng(options.seed).state(), roster, lateId: null, tokens }, room);
   }
 
   static load(saved: SavedTable): Table {
@@ -123,7 +130,7 @@ export class Table {
   save(): SavedTable {
     return {
       safety: this.safety,
-      data: this.room.snapshot().data,
+      ...this.room.snapshot(),
       clock: this.clock,
       bots: this.bots.state(),
       roster: [...this.roster],
@@ -151,11 +158,11 @@ export class Table {
   restart(code: AnyGameSafety = this.game): void {
     this.shown = null;
     this.game = code;
-    this.room = this.restored(this.room.snapshot().data);
+    this.room = this.restored(this.room.snapshot());
   }
 
-  private restored(data: string): RoomCore {
-    return restoreRoom({ version: 1, data }, [this.safety.game], () => `new-tok-${this.newTokens++}`);
+  private restored({ version, data }: RoomSnapshot): RoomCore {
+    return restoreRoom({ version, data }, [this.safety.game], () => `new-tok-${this.newTokens++}`);
   }
 
   // ---------- What the room says ----------
@@ -304,6 +311,29 @@ export class Table {
   kick(playerId: PlayerId): HandleResult {
     this.roster = this.roster.filter((id) => id !== playerId);
     return this.command({ kind: "player", playerId: this.vipId ?? "" }, { t: "kick", playerId });
+  }
+
+  // ---------- Starting a game ----------
+
+  /** The VIP taps Start. Returns the number of the start, which now waits for its content. */
+  askToStart(): number {
+    const { reply, effects } = this.command({ kind: "player", playerId: this.vipId ?? "" }, { t: "start-game" });
+    if (reply.length > 0) throw new Error(`the room would not start: ${JSON.stringify(reply)}`);
+    return startIdOf(effects);
+  }
+
+  /** What the Worker does first with a room it brought back: a start it was in the middle of goes on. */
+  resume(content: GameContent): void {
+    this.shown = null;
+    const { effects } = this.room.resumeStart(this.clock);
+    if (effects.length > 0) this.begin(content, startIdOf(effects));
+  }
+
+  /** The content of a start arrives, and everyone who is not waiting for the next game is dealt in. */
+  begin(content: GameContent, startId: number): void {
+    this.shown = null;
+    this.room.beginGame(content, this.clock, startId);
+    this.roster = this.tv().players.filter((player) => !player.waitingForNextGame).map((player) => player.id);
   }
 
   // ---------- Playing on ----------

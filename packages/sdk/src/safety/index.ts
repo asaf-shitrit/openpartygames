@@ -14,6 +14,8 @@ import { checkUntouched } from "./untouched";
 import { checkEmptied, checkLastKicked, checkSentKept } from "./waits";
 
 export type { ActionSecrecy, AnyGameSafety, DealtSecret, GameSafety, SafeView, SecretAction, WireAction } from "./contract";
+export { changedFields, keptRoomsSchema, openKept, roomsToKeep } from "./releases";
+export type { KeptRoom } from "./releases";
 export { rehearse } from "./rehearsal";
 export type { Rehearsal, Setting } from "./rehearsal";
 export { fullestStrokes, MAX_SAVED_ROOM_BYTES, MAX_VIEW_BYTES, measure } from "./size";

@@ -2,7 +2,7 @@
 import type { Fact, FactContent } from "@opg/sdk";
 import type { GameSafety } from "@opg/sdk/safety";
 import { realOrNah } from "../index";
-import { ronPhaseSchema, type RonAction, type RonHostView, type RonOption, type RonPlayerView, type RonState } from "../types";
+import { ronHostViewSchema, ronPhaseSchema, ronPlayerViewSchema, type RonAction, type RonHostView, type RonOption, type RonPlayerView, type RonState } from "../types";
 
 /** A fact with everything but its prompt changed: each of these gives the answer away, or a decoy for one. */
 function withoutTruth(fact: Fact): Fact {
@@ -39,6 +39,7 @@ function flipped(option: RonOption): RonOption {
 export const realOrNahSafety: GameSafety<RonState, RonAction, RonHostView, RonPlayerView, FactContent> = {
   game: realOrNah,
   phases: ronPhaseSchema.options,
+  screens: { host: ronHostViewSchema, player: ronPlayerViewSchema },
   actions: {
     lie: { shownIn: ["vote", "reveal"] },
     // Its text is the game's own decoy, and `whose lie the game wrote` below covers the rest.

@@ -4,6 +4,7 @@
 // table does not know, so the entry has to list it as a secret or say that it is harmless.
 import type { PlayerId } from "@opg/protocol";
 import type { AnyGameSafety } from "./contract";
+import { nameOf } from "./diff";
 import { openTable, spread, type Beat, type Rehearsal, type Setting } from "./rehearsal";
 import { Table, type Json, type SavedTable } from "./table";
 
@@ -24,11 +25,6 @@ function leavesOf(state: State): Leaves {
   };
   visit({ ...state }, "");
   return leaves;
-}
-
-/** A field's name for every item that has it: a key with a digit in it is an index or an id. */
-function nameOf(path: string): string {
-  return path.replace(/[^.]*\d[^.]*/g, "*");
 }
 
 /** The names of the fields that differ between two states. */
