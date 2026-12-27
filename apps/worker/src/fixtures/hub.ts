@@ -70,14 +70,25 @@ export class FakeSocket implements HubSocket {
   readonly sent: ServerMessage[] = [];
   closed: { code: number; reason: string } | null = null;
   private current: Caller = { kind: "anonymous" };
+  private lastHeard: number;
 
   constructor(
     private readonly registry?: FakeSockets,
     private readonly opened = 0,
-  ) {}
+  ) {
+    this.lastHeard = opened;
+  }
 
   openedAt(): number {
     return this.opened;
+  }
+
+  heardAt(): number {
+    return this.lastHeard;
+  }
+
+  heard(at: number): void {
+    this.lastHeard = at;
   }
 
   wasClosed(): boolean {

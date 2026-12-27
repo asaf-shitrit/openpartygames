@@ -320,6 +320,8 @@ export interface RoomCore {
   hostView(now: number): HostRoomView;
   playerView(playerId: PlayerId, now: number): PlayerRoomView;
   playerIds(): PlayerId[];
+  /** Connected players dealt into the running game, whom it may be waiting for; none in the lobby. */
+  playingIds(): PlayerId[];
   snapshot(): RoomSnapshot;
   /**
    * No host or player connected since the given time, and nothing left that could still

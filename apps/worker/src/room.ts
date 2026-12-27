@@ -17,6 +17,7 @@ import {
   type SavedRoom,
   type StatsRecorder,
 } from "./room-hub";
+import { lastHeard } from "./silence";
 import { recordMatch } from "./stats";
 
 function randomSeed(): number {
@@ -113,7 +114,9 @@ export class Room extends DurableObject<Env> {
   private wrap(ws: WebSocket): CloudflareSocket {
     const existing = this.sockets.get(ws);
     if (existing) return existing;
-    const created = new CloudflareSocket(ws);
+    const created = new CloudflareSocket(ws, () =>
+      this.ctx.getWebSocketAutoResponseTimestamp(ws),
+    );
     this.sockets.set(ws, created);
     return created;
   }
@@ -122,13 +125,22 @@ export class Room extends DurableObject<Env> {
 /** What a socket carries through hibernation, next to its caller. */
 interface SocketNotes {
   openedAt?: number;
+  /** Epoch ms of its newest frame that reached the room, which a ping does not. */
+  frameAt?: number;
   /** Set once this server closed it, because `getWebSockets()` may list it long after. */
   closed?: true;
 }
 
 /** Hibernatable socket: the caller (anonymous until hello/join) lives in the attachment. */
 class CloudflareSocket implements HubSocket {
-  constructor(private readonly socket: WebSocket) {}
+  constructor(
+    private readonly socket: WebSocket,
+    /**
+     * When the runtime last answered its ping. It keeps that with the socket, not with the room,
+     * so pings answered while the room slept count too.
+     */
+    private readonly lastPing: () => Date | null,
+  ) {}
 
   send(message: ServerMessage): void {
     try {
@@ -153,12 +165,20 @@ class CloudflareSocket implements HubSocket {
   }
 
   setCaller(caller: Caller): void {
-    const { openedAt, closed } = this.notes();
-    this.socket.serializeAttachment({ ...caller, openedAt, closed });
+    const { openedAt, frameAt, closed } = this.notes();
+    this.socket.serializeAttachment({ ...caller, openedAt, frameAt, closed });
   }
 
   openedAt(): number {
     return this.notes().openedAt ?? 0;
+  }
+
+  heardAt(): number {
+    return lastHeard(this.openedAt(), this.notes().frameAt, this.lastPing());
+  }
+
+  heard(at: number): void {
+    this.note({ frameAt: at });
   }
 
   wasClosed(): boolean {

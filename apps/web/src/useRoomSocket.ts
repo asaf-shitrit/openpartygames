@@ -1,7 +1,7 @@
 // WebSocket room connection: hello/join, reconnect backoff, ping, latest view.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { ERROR_CODES, REACTIONS } from "@opg/protocol";
+import { ERROR_CODES, PING_EVERY_MS, REACTIONS } from "@opg/protocol";
 import type {
   ClientMessage,
   ErrorCode,
@@ -54,7 +54,6 @@ export interface RoomSocket {
   clearError: () => void;
 }
 
-const PING_MS = 25_000;
 const BACKOFF_START_MS = 500;
 const BACKOFF_MAX_MS = 5_000;
 /**
@@ -296,7 +295,7 @@ function handleOpen(state: ConnectionState): void {
   }
   // After the hello, so the room knows who is speaking before the held taps arrive.
   flushPending(state);
-  state.pingTimer = window.setInterval(() => sendRaw(state, "ping"), PING_MS);
+  state.pingTimer = window.setInterval(() => sendRaw(state, "ping"), PING_EVERY_MS);
 }
 
 function handleError(state: ConnectionState, error: RoomSocketError): void {
@@ -427,6 +426,19 @@ function stopConnection(state: ConnectionState): void {
   if (ws) ws.close();
 }
 
+/**
+ * Pings as soon as the page is looked at again. A locked phone's timers can stop with it, so the
+ * next ping might be 25 seconds away, during which the room may take the player for gone. If the
+ * room already has, this is also what tells the phone that its old socket is dead.
+ */
+function pingWhenSeen(state: ConnectionState): () => void {
+  const onChange = () => {
+    if (document.visibilityState === "visible") sendRaw(state, "ping");
+  };
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+}
+
 /** Opens a room socket and keeps it alive. Exported for direct tests of the transport. */
 export function connectRoom(params: {
   code: string;
@@ -456,6 +468,7 @@ export function connectRoom(params: {
     pending: new Map(),
   };
   openSocket(state);
+  const stopWatching = pingWhenSeen(state);
   return {
     send: (message) => sendMessage(state, message),
     join: (name) => {
@@ -468,7 +481,10 @@ export function connectRoom(params: {
         JSON.stringify(token ? { t: "join", name, token } : { t: "join", name }),
       );
     },
-    stop: () => stopConnection(state),
+    stop: () => {
+      stopWatching();
+      stopConnection(state);
+    },
   };
 }
 

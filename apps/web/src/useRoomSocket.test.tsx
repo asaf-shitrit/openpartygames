@@ -325,6 +325,36 @@ describe("useRoomSocket", () => {
     expect(socket.sent).toContain("ping");
   });
 
+  it("pings at once when the page is looked at again, and not when it is hidden", () => {
+    const { unmount } = renderHook(() => useRoomSocket({ code: "BKTZ", role: "player" }));
+    const socket = lastSocket();
+    act(() => socket.open());
+    const pings = () => socket.sent.filter((frame) => frame === "ping").length;
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(pings()).toBe(0);
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(pings()).toBe(1);
+
+    unmount();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(pings()).toBe(1);
+    visibility.mockRestore();
+  });
+
+  it("comes back at the usual pace when the room took it for gone", () => {
+    renderHook(() => useRoomSocket({ code: "BKTZ", role: "player" }));
+    act(() => lastSocket().open());
+    act(() => lastSocket().serverClose("silent"));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
   it("reconnects with backoff capped at 5 seconds", () => {
     renderHook(() => useRoomSocket({ code: "BKTZ", role: "player" }));
     act(() => lastSocket().open());
