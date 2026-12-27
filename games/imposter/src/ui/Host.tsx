@@ -321,20 +321,33 @@ const CLUE_ORDER_GAP_COMPACT = 10;
 const CLUE_ORDER_PADDING = "36px 40px 40px";
 const CLUE_ORDER_PADDING_COMPACT = "26px 32px 28px";
 
+type ClueRowState = "done" | "skipped" | "speaking" | "up-next" | "waiting";
+
+function clueRowState(
+  list: ImposterHostView,
+  id: PlayerId,
+  speakerId: PlayerId | null,
+  nextId: PlayerId | null,
+): ClueRowState {
+  if (id === speakerId) return "speaking";
+  if (list.doneSpeakerIds.includes(id)) return "done";
+  if ((list.skippedSpeakerIds ?? []).includes(id)) return "skipped";
+  return id === nextId ? "up-next" : "waiting";
+}
+
 function ClueMark({
-  done,
-  speaking,
+  state,
   index,
   compact,
 }: {
-  done: boolean;
-  speaking: boolean;
+  state: ClueRowState;
   index: number;
   compact: boolean;
 }) {
   const iconSize = compact ? CLUE_MARK_ICON_SIZE_COMPACT : CLUE_MARK_ICON_SIZE;
-  if (done) return <Icon name="check" size={iconSize} color="var(--opg-marker)" />;
-  if (speaking)
+  if (state === "done") return <Icon name="check" size={iconSize} color="var(--opg-marker)" />;
+  if (state === "skipped") return <Icon name="skip" size={iconSize} color="var(--opg-muted)" />;
+  if (state === "speaking")
     return <Icon name="arrow-right" size={iconSize + 2} color="var(--opg-marker)" />;
   const circle = compact ? CLUE_MARK_CIRCLE_SIZE_COMPACT : CLUE_MARK_CIRCLE_SIZE;
   return (
@@ -357,20 +370,19 @@ function ClueMark({
 }
 
 function ClueStatus({
-  done,
-  speaking,
-  upNext,
+  state,
   compact,
 }: {
-  done: boolean;
-  speaking: boolean;
-  upNext: boolean;
+  state: ClueRowState;
   compact: boolean;
 }) {
   const { t } = useLocale();
   const statusSize = compact ? CLUE_STATUS_SIZE_COMPACT : CLUE_STATUS_SIZE;
-  if (done) return <div style={{ fontSize: statusSize, ...SECONDARY }}>{t.imposter.clues.done}</div>;
-  if (speaking)
+  if (state === "done")
+    return <div style={{ fontSize: statusSize, ...SECONDARY }}>{t.imposter.clues.done}</div>;
+  if (state === "skipped")
+    return <div style={{ fontSize: statusSize, ...SECONDARY }}>{t.imposter.clues.skipped}</div>;
+  if (state === "speaking")
     return (
       <Marker
         size={compact ? CLUE_SPEAKING_MARKER_SIZE_COMPACT : CLUE_SPEAKING_MARKER_SIZE}
@@ -380,7 +392,8 @@ function ClueStatus({
         {t.imposter.clues.speaking}
       </Marker>
     );
-  if (upNext) return <div style={{ fontSize: statusSize, ...SECONDARY }}>{t.imposter.clues.upNext}</div>;
+  if (state === "up-next")
+    return <div style={{ fontSize: statusSize, ...SECONDARY }}>{t.imposter.clues.upNext}</div>;
   return null;
 }
 
@@ -421,8 +434,9 @@ function ClueRow({
   compact: boolean;
 }) {
   const { t } = useLocale();
-  const done = list.doneSpeakerIds.includes(id);
-  const speaking = id === speakerId;
+  const state = clueRowState(list, id, speakerId, nextId);
+  const speaking = state === "speaking";
+  const skipped = state === "skipped";
   const markSlot = compact ? CLUE_MARK_CIRCLE_SIZE_COMPACT : CLUE_MARK_CIRCLE_SIZE;
   return (
     <div style={clueRowStyle(speaking, compact)}>
@@ -435,23 +449,25 @@ function ClueRow({
           justifyContent: "center",
         }}
       >
-        <ClueMark done={done} speaking={speaking} index={index} compact={compact} />
+        <ClueMark state={state} index={index} compact={compact} />
       </div>
       <Avatar
         id={avatarOf(players, id)}
         size={compact ? CLUE_AVATAR_SIZE_COMPACT : CLUE_AVATAR_SIZE}
         alt={avatarLabel(t, players, id)}
+        style={skipped ? { opacity: 0.55 } : undefined}
       />
       <div
         style={{
           flexGrow: 1,
           fontSize: compact ? CLUE_NAME_SIZE_COMPACT : CLUE_NAME_SIZE,
           fontWeight: 700,
+          color: skipped ? "var(--opg-ink-secondary)" : undefined,
         }}
       >
         {nameOf(t, players, id)}
       </div>
-      <ClueStatus done={done} speaking={speaking} upNext={id === nextId} compact={compact} />
+      <ClueStatus state={state} compact={compact} />
     </div>
   );
 }

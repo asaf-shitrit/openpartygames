@@ -317,7 +317,7 @@ function clueSubtitle(args: {
     const before = nameOf(players, view.clueOrder[myIndex - 1] ?? null, t.common.someone);
     return format(c.upAfter, { name: before });
   }
-  return c.clueIsIn;
+  return view.myTurnSkipped === true ? c.turnSkipped : c.clueIsIn;
 }
 
 interface ClueBannerCopy {

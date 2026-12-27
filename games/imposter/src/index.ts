@@ -146,6 +146,7 @@ export function setup(ctx: Ctx): ImposterState {
     clueIndex: 0,
     turnStartedAt: 0,
     doneSpeakerIds: [],
+    skippedSpeakerIds: [],
     votes: {},
     tally: {},
     caught: null,
@@ -184,26 +185,20 @@ export const imposterActionSchema = z.discriminatedUnion("type", [
 // ---------- Phase transitions ----------
 
 function startClues(state: ImposterState, ctx: Ctx): ImposterState {
-  let index = 0;
-  while (index < state.clueOrder.length) {
-    const id = state.clueOrder[index];
-    if (id !== undefined && ctx.connectedIds.includes(id)) break;
-    index += 1;
-  }
-  if (index >= state.clueOrder.length) return startVote(state, ctx);
-  return {
+  const base: ImposterState = {
     ...state,
     phase: "clues",
     lap: 1,
     lapCount: lapsFor(state.playerIds.length),
-    clueIndex: index,
     doneSpeakerIds: [],
-    turnStartedAt: ctx.now,
-    // The table sets the pace: no countdown is shown, and a turn normally ends on "I'm done",
-    // a VIP skip, or the speaker staying disconnected past a short grace (see onPlayersChanged).
-    // The deadline is otherwise only a backstop for a tap that never lands — see CLUE_STALL_MS.
-    deadline: ctx.now + CLUE_STALL_MS,
+    skippedSpeakerIds: [],
   };
+  const { index, skippedSpeakerIds } = findSpeaker(base, ctx, 0);
+  if (index === -1) return startVote(state, ctx);
+  // The table sets the pace: no countdown is shown, and a turn normally ends on "I'm done",
+  // a VIP skip, or the speaker staying disconnected past a short grace (see onPlayersChanged).
+  // The deadline is otherwise only a backstop for a tap that never lands — see CLUE_STALL_MS.
+  return startTurn({ ...base, skippedSpeakerIds }, index, ctx);
 }
 
 /** Table talk between the last clue and the ballot. The VIP ends it; the deadline is the backstop. */
@@ -309,6 +304,7 @@ function startNextWord(state: ImposterState, ctx: Ctx): ImposterState {
     clueIndex: 0,
     turnStartedAt: 0,
     doneSpeakerIds: [],
+    skippedSpeakerIds: [],
     votes: {},
     tally: {},
     caught: null,
@@ -342,22 +338,40 @@ function repairNextWordImposter(
   );
 }
 
-/** Next connected, not-yet-done speaker at or after startIndex, or -1. */
+function skippedOf(state: ImposterState): PlayerId[] {
+  return state.skippedSpeakerIds ?? [];
+}
+
+function appendUnique(ids: readonly PlayerId[], id: PlayerId | undefined): PlayerId[] {
+  if (id === undefined || ids.includes(id)) return [...ids];
+  return [...ids, id];
+}
+
+function hasTurnEnded(
+  state: ImposterState,
+  id: PlayerId,
+  skipped: readonly PlayerId[],
+): boolean {
+  return state.doneSpeakerIds.includes(id) || skipped.includes(id);
+}
+
+/**
+ * Finds the next connected speaker at or after `startIndex`, recording anyone passed over
+ * because their phone is offline into `skippedSpeakerIds`.
+ */
 function findSpeaker(
   state: ImposterState,
   ctx: Ctx,
   startIndex: number,
-): number {
+) {
+  const skipped = [...skippedOf(state)];
   for (let i = startIndex; i < state.clueOrder.length; i += 1) {
     const id = state.clueOrder[i];
-    if (
-      id !== undefined &&
-      ctx.connectedIds.includes(id) &&
-      !state.doneSpeakerIds.includes(id)
-    )
-      return i;
+    if (id === undefined || hasTurnEnded(state, id, skipped)) continue;
+    if (ctx.connectedIds.includes(id)) return { index: i, skippedSpeakerIds: skipped };
+    skipped.push(id);
   }
-  return -1;
+  return { index: -1, skippedSpeakerIds: skipped };
 }
 
 /** Hands the turn to the speaker at `index`, with a fresh backstop. */
@@ -370,6 +384,17 @@ function startTurn(state: ImposterState, index: number, ctx: Ctx): ImposterState
   };
 }
 
+/** Moves from `startIndex` to the next connected speaker, or ends the lap if none remain. */
+function moveToNextSpeaker(
+  state: ImposterState,
+  ctx: Ctx,
+  startIndex: number,
+): ImposterState {
+  const { index, skippedSpeakerIds } = findSpeaker(state, ctx, startIndex);
+  const nextState: ImposterState = { ...state, skippedSpeakerIds };
+  return index === -1 ? endLap(nextState, ctx) : startTurn(nextState, index, ctx);
+}
+
 /** Nobody is left to speak this lap: start the next one, or let the table talk after the last. */
 function endLap(state: ImposterState, ctx: Ctx): ImposterState {
   const lap = state.lap ?? 1;
@@ -379,25 +404,25 @@ function endLap(state: ImposterState, ctx: Ctx): ImposterState {
     lap: lap + 1,
     clueOrder: nextLapOrder(state.clueOrder, state.doneSpeakerIds, ctx.connectedIds),
     doneSpeakerIds: [],
+    skippedSpeakerIds: [],
   };
-  const first = findSpeaker(nextLap, ctx, 0);
-  return first === -1 ? startDiscuss(nextLap, ctx) : startTurn(nextLap, first, ctx);
+  const { index, skippedSpeakerIds } = findSpeaker(nextLap, ctx, 0);
+  const settled: ImposterState = { ...nextLap, skippedSpeakerIds };
+  return index === -1 ? startDiscuss(settled, ctx) : startTurn(settled, index, ctx);
 }
 
-/** Ends the current speaker's turn (timeout counts as done) and moves on. */
-function advanceSpeaker(state: ImposterState, ctx: Ctx): ImposterState {
+/** Ends the current speaker's turn after they gave a clue, and moves on. */
+function completeSpeaker(state: ImposterState, ctx: Ctx): ImposterState {
   const speaker = state.clueOrder[state.clueIndex];
-  const doneSpeakerIds =
-    speaker === undefined || state.doneSpeakerIds.includes(speaker)
-      ? state.doneSpeakerIds
-      : [...state.doneSpeakerIds, speaker];
-  const next = findSpeaker(
-    { ...state, doneSpeakerIds },
-    ctx,
-    state.clueIndex + 1,
-  );
-  if (next === -1) return endLap({ ...state, doneSpeakerIds }, ctx);
-  return startTurn({ ...state, doneSpeakerIds }, next, ctx);
+  const doneSpeakerIds = appendUnique(state.doneSpeakerIds, speaker);
+  return moveToNextSpeaker({ ...state, doneSpeakerIds }, ctx, state.clueIndex + 1);
+}
+
+/** Passes the current speaker's turn without a clue (offline grace, stall timeout, or VIP skip). */
+function skipSpeaker(state: ImposterState, ctx: Ctx): ImposterState {
+  const speaker = state.clueOrder[state.clueIndex];
+  const skippedSpeakerIds = appendUnique(skippedOf(state), speaker);
+  return moveToNextSpeaker({ ...state, skippedSpeakerIds }, ctx, state.clueIndex + 1);
 }
 
 /** The vote waits for a vote from every player. */
@@ -424,7 +449,7 @@ function applyDone(
 ): ImposterState {
   if (state.phase !== "clues") return state;
   if (state.clueOrder[state.clueIndex] !== playerId) return state;
-  return advanceSpeaker(state, ctx);
+  return completeSpeaker(state, ctx);
 }
 
 function applyOpenVote(
@@ -535,7 +560,7 @@ type DeadlineHandler = (state: ImposterState, ctx: Ctx) => ImposterState;
 
 const DEADLINE_HANDLERS = {
   "word-check": startClues,
-  clues: advanceSpeaker,
+  clues: skipSpeaker,
   discuss: startVote,
   vote: startReveal,
   reveal: resumeAfterReveal,
@@ -599,8 +624,7 @@ function resumeClues(
   const startIndex = state.clueOrder
     .slice(0, state.clueIndex)
     .filter((id) => id !== playerId).length;
-  const next = findSpeaker(base, ctx, startIndex);
-  return next === -1 ? endLap(base, ctx) : startTurn(base, next, ctx);
+  return moveToNextSpeaker(base, ctx, startIndex);
 }
 
 function continueAfterRemoval(
@@ -614,20 +638,18 @@ function continueAfterRemoval(
   return base;
 }
 
-export function onPlayerRemoved(
-  state: ImposterState,
-  playerId: PlayerId,
-  ctx: Ctx,
-): ImposterState {
-  if (!state.playerIds.includes(playerId)) return state;
+function withoutId(ids: readonly PlayerId[], playerId: PlayerId): PlayerId[] {
+  return ids.filter((id) => id !== playerId);
+}
 
+function stripRemovedPlayer(state: ImposterState, playerId: PlayerId): ImposterState {
   const votes = survivingVotes(state.votes, playerId);
-
-  const base: ImposterState = {
+  return {
     ...state,
-    playerIds: state.playerIds.filter((id) => id !== playerId),
-    clueOrder: state.clueOrder.filter((id) => id !== playerId),
-    doneSpeakerIds: state.doneSpeakerIds.filter((id) => id !== playerId),
+    playerIds: withoutId(state.playerIds, playerId),
+    clueOrder: withoutId(state.clueOrder, playerId),
+    doneSpeakerIds: withoutId(state.doneSpeakerIds, playerId),
+    skippedSpeakerIds: withoutId(skippedOf(state), playerId),
     votes,
     // Once the votes are public the tally is part of the ceremony: it stays as the
     // audience saw it, and a departed voter simply stops scoring (scoreWord skips them).
@@ -635,7 +657,15 @@ export function onPlayerRemoved(
     scores: withoutKey(state.scores, playerId),
     pointsThisWord: withoutKey(state.pointsThisWord, playerId),
   };
+}
 
+export function onPlayerRemoved(
+  state: ImposterState,
+  playerId: PlayerId,
+  ctx: Ctx,
+): ImposterState {
+  if (!state.playerIds.includes(playerId)) return state;
+  const base = stripRemovedPlayer(state, playerId);
   const word = state.words[state.wordIndex];
   const imposterRemoved = word !== undefined && word.imposterId === playerId;
   if (imposterRemoved && state.phase !== "result" && !state.finished) {

@@ -176,6 +176,14 @@ const hostClues: ImposterHostView = {
   guessLength: null,
 };
 
+/** Maya gave a clue, Dov's turn was skipped without one, and Priya is speaking. */
+const hostCluesSkipped: ImposterHostView = {
+  ...hostClues,
+  currentSpeakerId: PRIYA,
+  doneSpeakerIds: [MAYA],
+  skippedSpeakerIds: [DOV],
+};
+
 /** Five at the table, so two laps. Lap 2 starts one seat later than lap 1 did. */
 const FIVE_PLAYERS: PlayerSummary[] = PLAYERS.slice(0, 5);
 const FIVE_IDS = FIVE_PLAYERS.map((p) => p.id);
@@ -502,6 +510,17 @@ const phoneWatchingClueLater: ImposterPlayerView = {
   nextSpeakerId: PRIYA,
 };
 
+/** Dov watches Priya's clue after his own turn was skipped. */
+const phoneWatchingClueSkipped: ImposterPlayerView = {
+  ...phoneCrewCard,
+  phase: "clues",
+  word: CREW_WORD,
+  currentSpeakerId: PRIYA,
+  isMyTurn: false,
+  myTurnSkipped: true,
+  nextSpeakerId: SAM,
+};
+
 /** Priya sees the crew caught her. */
 const phoneImposterReveal: ImposterPlayerView = {
   ...phoneCrewCard,
@@ -762,8 +781,9 @@ const stressHostClues: ImposterHostView = {
   playerIds: STRESS_IDS,
   clueOrder: STRESS_IDS,
   totals: STRESS_TOTALS,
-  currentSpeakerId: STRESS_SPEAKER,
+  currentSpeakerId: STRESS_NEXT,
   doneSpeakerIds: ["stress-0"],
+  skippedSpeakerIds: [STRESS_SPEAKER],
 };
 
 /** The most crowded two-lap table: five long names. */
@@ -963,6 +983,12 @@ export const imposterPreviews: Array<{
     room: hostRoom(hostClues, CLUES_DEADLINE),
   },
   {
+    label: "Host: clues, player skipped",
+    surface: "host",
+    view: hostCluesSkipped,
+    room: hostRoom(hostCluesSkipped, CLUES_DEADLINE),
+  },
+  {
     label: "Host: clues, lap 2 of 2",
     surface: "host",
     view: hostCluesLapTwo,
@@ -1150,6 +1176,12 @@ export const imposterPreviews: Array<{
     room: playerRoom(phoneWatchingClueLater, SAM, CLUES_DEADLINE),
   },
   {
+    label: "Phone: Dov watching Priya's clue, turn skipped",
+    surface: "phone",
+    view: phoneWatchingClueSkipped,
+    room: playerRoom(phoneWatchingClueSkipped, DOV, CLUES_DEADLINE),
+  },
+  {
     label: "Phone: Priya reveal caught",
     surface: "phone",
     view: phoneImposterReveal,
@@ -1240,6 +1272,14 @@ export const imposterPreviews: Array<{
     view: phoneWatchingClue,
     room: playerRoom(phoneWatchingClue, PRIYA, CLUES_DEADLINE, {
       stage: hostClues,
+    }),
+  },
+  {
+    label: "Phone (no-TV): Dov watching Priya's clue, turn skipped",
+    surface: "phone",
+    view: phoneWatchingClueSkipped,
+    room: playerRoom(phoneWatchingClueSkipped, DOV, CLUES_DEADLINE, {
+      stage: hostCluesSkipped,
     }),
   },
   {

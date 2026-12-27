@@ -13,6 +13,7 @@ const ICON_NAMES = [
   "lock",
   "eye-off",
   "arrow-right",
+  "skip",
   "plus",
   "reload",
   "mask",

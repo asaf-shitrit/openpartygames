@@ -10,6 +10,7 @@ export type IconName =
   | "lock"
   | "eye-off"
   | "arrow-right"
+  | "skip"
   | "plus"
   | "reload"
   | "mask"
@@ -111,6 +112,11 @@ const ICONS = {
     viewBox: "0 0 24 24",
     strokeWidth: 2.6,
     nodes: <path d="M4 12h15M13 6l6 6-6 6" />,
+  },
+  skip: {
+    viewBox: "0 0 24 24",
+    strokeWidth: 2.6,
+    nodes: <path d="M5 6l8 6-8 6M17 6v12" />,
   },
   plus: {
     viewBox: "0 0 24 24",

@@ -67,6 +67,7 @@
    never carries this attribute value, so it is untouched. Not `!important`: an inline
    `transform` at a call site still wins the cascade over this rule. */
 [dir="rtl"] svg[data-icon="arrow-right"],
+[dir="rtl"] svg[data-icon="skip"],
 [dir="rtl"] svg[data-icon="undo"] {
   transform: scaleX(-1);
 }
