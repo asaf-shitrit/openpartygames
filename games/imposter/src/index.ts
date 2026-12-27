@@ -1,9 +1,21 @@
 import { z, type ZodType } from "zod";
 // Imposter: pure, deterministic GameDefinition. No I/O, no Date.now, no Math.random.
-import { contentItemId, inputMs, isQuick, pullInDeadline, restoreDeadline } from "@opg/sdk";
+import {
+  addPoints,
+  contentItemId,
+  everyoneDone,
+  graceDeadline,
+  inputMs,
+  isQuick,
+  pullInDeadline,
+  restoreDeadline,
+  survivingVotes,
+  withoutKey,
+} from "@opg/sdk";
 import type {
   GameContext,
   GameDefinition,
+  PhaseWait,
   Rng,
   WordPairContent,
 } from "@opg/sdk";
@@ -266,16 +278,12 @@ function addWordPoints(
     state.tally,
     state.playerIds,
   );
-  const nextScores = { ...state.scores };
-  for (const id of Object.keys(points)) {
-    nextScores[id] = (nextScores[id] ?? 0) + (points[id] ?? 0);
-  }
   return {
     ...state,
     phase: "result",
     pointsThisWord: points,
     pointsMultiplier,
-    scores: nextScores,
+    scores: addPoints(state.scores, points),
     deadline: ctx.now + resultDurationMs(state.caught),
     history: recordWordHistory(state, word),
   };
@@ -392,12 +400,9 @@ function advanceSpeaker(state: ImposterState, ctx: Ctx): ImposterState {
   return startTurn({ ...state, doneSpeakerIds }, next, ctx);
 }
 
-function allConnectedVoted(state: ImposterState, ctx: Ctx): boolean {
-  const connected = ctx.connectedIds.filter((id) =>
-    state.playerIds.includes(id),
-  );
-  if (connected.length === 0) return false;
-  return connected.every((id) => state.votes[id] !== undefined);
+/** The vote waits for a vote from every player. */
+function voteWait(state: ImposterState): PhaseWait {
+  return { playerIds: state.playerIds, isDone: (id) => state.votes[id] !== undefined };
 }
 
 /**
@@ -406,12 +411,8 @@ function allConnectedVoted(state: ImposterState, ctx: Ctx): boolean {
  * deadline in to LEFT_PLAYER_GRACE_MS instead, so a returning player can still count.
  */
 function settleVote(state: ImposterState, ctx: Ctx): ImposterState {
-  const everyoneVoted =
-    state.playerIds.length > 0 &&
-    state.playerIds.every((id) => state.votes[id] !== undefined);
-  if (everyoneVoted) return startReveal(state, ctx);
-  if (allConnectedVoted(state, ctx)) return pullInDeadline(state, ctx.now);
-  return restoreDeadline(state, ctx.now);
+  const wait = voteWait(state);
+  return everyoneDone(wait) ? startReveal(state, ctx) : graceDeadline(state, wait, ctx);
 }
 
 // ---------- GameDefinition hooks ----------
@@ -547,18 +548,6 @@ export function onDeadline(state: ImposterState, ctx: Ctx): ImposterState {
   return DEADLINE_HANDLERS[state.phase](state, ctx);
 }
 
-/** Votes that survive a removal: the kicked player's own vote and votes for them. */
-function survivingVotes(state: ImposterState, playerId: PlayerId) {
-  const votes: Record<PlayerId, PlayerId> = {};
-  for (const voter of Object.keys(state.votes)) {
-    const target = state.votes[voter];
-    if (target === undefined) continue;
-    if (voter === playerId || target === playerId) continue;
-    votes[voter] = target;
-  }
-  return votes;
-}
-
 /**
  * Keep reveal/result tallies consistent with the surviving votes. `caught` stays
  * frozen at the reveal so a kick cannot retroactively change the outcome.
@@ -632,11 +621,7 @@ export function onPlayerRemoved(
 ): ImposterState {
   if (!state.playerIds.includes(playerId)) return state;
 
-  const votes = survivingVotes(state, playerId);
-  const nextScores = { ...state.scores };
-  delete nextScores[playerId];
-  const nextPoints = { ...state.pointsThisWord };
-  delete nextPoints[playerId];
+  const votes = survivingVotes(state.votes, playerId);
 
   const base: ImposterState = {
     ...state,
@@ -647,8 +632,8 @@ export function onPlayerRemoved(
     // Once the votes are public the tally is part of the ceremony: it stays as the
     // audience saw it, and a departed voter simply stops scoring (scoreWord skips them).
     tally: isCeremony(state.phase) ? state.tally : survivingTally(state, votes),
-    scores: nextScores,
-    pointsThisWord: nextPoints,
+    scores: withoutKey(state.scores, playerId),
+    pointsThisWord: withoutKey(state.pointsThisWord, playerId),
   };
 
   const word = state.words[state.wordIndex];
@@ -690,10 +675,7 @@ function graceClueTurn(state: ImposterState, ctx: Ctx): ImposterState {
  */
 export function onPlayersChanged(state: ImposterState, ctx: Ctx): ImposterState {
   if (state.finished) return state;
-  if (state.phase === "vote")
-    return allConnectedVoted(state, ctx)
-      ? pullInDeadline(state, ctx.now)
-      : restoreDeadline(state, ctx.now);
+  if (state.phase === "vote") return graceDeadline(state, voteWait(state), ctx);
   if (state.phase !== "clues") return state;
   return graceClueTurn(state, ctx);
 }

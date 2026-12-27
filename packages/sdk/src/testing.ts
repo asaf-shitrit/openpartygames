@@ -122,8 +122,8 @@ function validatePlaythrough(options: PlaythroughOptions): void {
   }
 }
 
-/** Creates the room, joins the bots, picks the game and starts it with the supplied content. */
-export function openBotSession(options: PlaythroughOptions): BotSession {
+/** Creates the room, joins the bots and picks the game, and leaves the lobby waiting for the start. */
+export function seatBots(options: PlaythroughOptions): BotSession {
   let tokenSeq = 0;
   const newToken = (): string => `tok-${tokenSeq++}`;
   const sharedScreen = options.sharedScreen ?? true;
@@ -180,6 +180,14 @@ export function openBotSession(options: PlaythroughOptions): BotSession {
   const vip: Caller = { kind: "player", playerId: vipId };
   room.handle(vip, { t: "pick-game", gameId: options.game.id }, 0);
   room.handle(vip, { t: "set-room-options", ...options.options }, 0);
+  return { room, sharedScreen, playerIds, tokens, log };
+}
+
+/** The same room with the game started on the supplied content. */
+export function openBotSession(options: PlaythroughOptions): BotSession {
+  const session = seatBots(options);
+  const { room, playerIds, log } = session;
+  const vip: Caller = { kind: "player", playerId: playerIds[0] ?? "" };
   const startRes = room.handle(vip, { t: "start-game" }, 0);
   if (!startRes.effects.some((e) => e.type === "load-content")) {
     throw new Error(
@@ -188,7 +196,7 @@ export function openBotSession(options: PlaythroughOptions): BotSession {
   }
   room.beginGame(options.content, 0, startIdOf(startRes.effects));
   log.push(`started ${options.game.id} with ${options.players} players`);
-  return { room, sharedScreen, playerIds, tokens, log };
+  return session;
 }
 
 /**

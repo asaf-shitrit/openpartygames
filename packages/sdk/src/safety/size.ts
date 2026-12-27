@@ -60,7 +60,8 @@ export interface Sizes {
 /** The game with its own heavy bot in place of the everyday one, when it has one. */
 function withHeavyBot(safety: AnyGameSafety): AnyGameSafety {
   if (safety.heaviest === undefined) return safety;
-  return { ...safety, game: { ...safety.game, bot: (view: SafeView, rng: Rng) => safety.heaviest?.(view, rng) ?? null } };
+  // Nothing rare: an undo would only make the drawings lighter.
+  return { ...safety, rarely: undefined, game: { ...safety.game, bot: (view: SafeView, rng: Rng) => safety.heaviest?.(view, rng) ?? null } };
 }
 
 /** The largest message the room would send any one screen now. */

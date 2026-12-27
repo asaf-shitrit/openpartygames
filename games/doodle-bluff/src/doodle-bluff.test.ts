@@ -485,6 +485,44 @@ describe("title phase", () => {
     expect(duplicateAttempt.titleErrors[second.id]).toBe("duplicate");
   });
 
+  it("rejects near-identical Hebrew titles ('כלב' / 'הכלב') as duplicates and skips matching house titles on the ballot", () => {
+    const hebrewItems: DrawingPromptContent["items"] = Array.from({ length: 6 }, (_, i) => ({
+      id: `he-${i}`,
+      prompt: `פיל רוכב ${i}`,
+      houseTitles: ["הכלב", "כלב עם משקפיים", "חתול בים", "סוס על אופניים"],
+    }));
+    const players = makePlayers(3);
+    const ctx: GameContext<DrawingPromptContent> = {
+      players,
+      connectedIds: players.map((p) => p.id),
+      rng: createRng(7),
+      now: BASE_NOW,
+      content: { kind: "drawing-prompts", items: hebrewItems },
+    };
+    const state = finishAllDrawings(setup(ctx), ctx);
+    const artistId = currentArtistId(state);
+    const [first, second] = ctx.players.filter((p) => p.id !== artistId);
+    if (first === undefined || second === undefined) throw new Error("need two non-artist players");
+
+    const afterFirst = send(state, ctx, first.id, { type: "title", text: "כלב" });
+    expect(afterFirst.titles[first.id]).toBe("כלב");
+
+    // Second player writes "הכלב": rejected as duplicate (never "truth"), so both cannot appear on the ballot.
+    const dup = send(afterFirst, ctx, second.id, { type: "title", text: "הכלב" });
+    expect(dup.titles[second.id]).toBeUndefined();
+    expect(dup.titleErrors[second.id]).toBe("duplicate");
+    expect(buildPlayerView(dup, second.id).titleError).toBe("duplicate");
+
+    // Second player writes a distinct title; vote ballot skips the house title "הכלב" that matches first's "כלב".
+    const voted = send(dup, ctx, second.id, { type: "title", text: "הכלב עם משקפיים" });
+    expect(voted.phase).toBe("vote");
+    const ballotTexts = (voted.options ?? []).map((o) => o.text);
+    expect(ballotTexts).toContain("כלב");
+    expect(ballotTexts).not.toContain("הכלב");
+    expect(ballotTexts).toContain("הכלב עם משקפיים");
+    expect(ballotTexts).not.toContain("כלב עם משקפיים");
+  });
+
   it("advances to vote once every connected non-artist has titled", () => {
     const { ctx, state } = inTitlePhase(4);
     const next = titleAsEveryNonArtist(state, ctx);
@@ -507,6 +545,20 @@ describe("title phase", () => {
     // The round never reached a vote or a reveal.
     expect(afterDeadline.phase === "vote" || afterDeadline.phase === "reveal").toBe(false);
     expect(afterDeadline.history).toEqual([]);
+  });
+
+  it("on the deadline with only the artist connected, a title already sent still gets its ballot", () => {
+    const { ctx, state } = inTitlePhase(4);
+    const artistId = currentArtistId(state);
+    const writers = nonArtists(ctx, artistId).slice(0, 2);
+    let titled = state;
+    for (const id of writers) titled = send(titled, ctx, id, { type: "title", text: `by ${id}` });
+    const soloCtx = { ...ctx, connectedIds: [artistId], now: BASE_NOW + TITLE_MS };
+    const afterDeadline = onDeadline(titled, soloCtx);
+    expect(afterDeadline.phase).toBe("vote");
+    expect(afterDeadline.currentDrawingId).toBe(state.currentDrawingId);
+    expect(afterDeadline.shownCount).toBe(state.shownCount);
+    expect(new Set(afterDeadline.options?.flatMap((o) => o.authorId ?? []))).toEqual(new Set(writers));
   });
 
   it("a round skipped for want of titlers does not use up a slot of the shown cap", () => {
@@ -775,6 +827,17 @@ describe("left-player grace", () => {
     expect(back.deadline).toBe(BASE_NOW + VOTE_MS);
   });
 
+  it("title: gives the timer back when only the artist is still connected", () => {
+    const { ctx, state, artistId } = titlePhase(4);
+    const [a] = nonArtists(ctx, artistId);
+    if (a === undefined) throw new Error("need a titler");
+    const pulled = send(state, { ...ctx, connectedIds: [artistId, a] }, a, { type: "title", text: "only me" });
+    expect(pulled.deadline).toBe(BASE_NOW + LEFT_PLAYER_GRACE_MS);
+    const alone = onPlayersChanged(pulled, { ...ctx, now: BASE_NOW + 2000, connectedIds: [artistId] });
+    expect(alone.phase).toBe("title");
+    expect(alone.deadline).toBe(BASE_NOW + TITLE_MS);
+  });
+
   it("ignores connection flips in the reveal", () => {
     const ctx = makeCtx({ n: 3, seed: 3 });
     const titled = titleAsEveryNonArtist(finishAllDrawings(setup(ctx), ctx), ctx);
@@ -1016,6 +1079,11 @@ describe("onPlayerRemoved edge cases", () => {
   });
 });
 
+/** The room after `holdoutId` is kicked while only the artist is still connected. */
+function kickedWhileAway(ctx: GameContext<DrawingPromptContent>, artistId: PlayerId, holdoutId: PlayerId) {
+  return { ...ctx, players: ctx.players.filter((p) => p.id !== holdoutId), connectedIds: [artistId] };
+}
+
 describe("a kick can end the current phase early", () => {
   it("ends the draw phase when the last undone connected player is kicked", () => {
     const ctx = makeCtx({ n: 3, seed: 41 });
@@ -1057,6 +1125,35 @@ describe("a kick can end the current phase early", () => {
     const remainingPlayers = ctx.players.filter((p) => p.id !== holdout.id);
     const afterKick = onPlayerRemoved(voted, holdout.id, { ...ctx, players: remainingPlayers, connectedIds: remainingPlayers.map((p) => p.id) });
     expect(afterKick.phase).toBe("reveal");
+  });
+
+  it("opens the ballot with every title when the last titler is kicked and the others are away", () => {
+    const ctx = makeCtx({ n: 4, seed: 43 });
+    const drawn = finishAllDrawings(setup(ctx), ctx);
+    const artistId = currentArtistId(drawn);
+    const [holdout, ...others] = nonArtists(ctx, artistId);
+    if (holdout === undefined) throw new Error("need a holdout");
+    let titled = drawn;
+    for (const id of others) titled = send(titled, ctx, id, { type: "title", text: `by ${id}` });
+    const afterKick = onPlayerRemoved(titled, holdout, kickedWhileAway(ctx, artistId, holdout));
+    expect(afterKick.phase).toBe("vote");
+    expect(afterKick.currentDrawingId).toBe(drawn.currentDrawingId);
+    expect(afterKick.options?.map((o) => o.text)).toEqual(expect.arrayContaining(others.map((id) => `by ${id}`)));
+    expect(afterKick.deadline).toBe(BASE_NOW + VOTE_MS);
+  });
+
+  it("reveals when the last voter is kicked and the others are away", () => {
+    const ctx = makeCtx({ n: 4, seed: 47 });
+    const voting = titleAsEveryNonArtist(finishAllDrawings(setup(ctx), ctx), ctx);
+    const artistId = currentArtistId(voting);
+    const [holdout, ...others] = nonArtists(ctx, artistId);
+    const truth = voting.options?.find((o) => o.isTruth);
+    if (holdout === undefined || truth === undefined) throw new Error("need a holdout and a truth");
+    let voted = voting;
+    for (const id of others) voted = send(voted, ctx, id, { type: "vote", optionId: truth.id });
+    const afterKick = onPlayerRemoved(voted, holdout, kickedWhileAway(ctx, artistId, holdout));
+    expect(afterKick.phase).toBe("reveal");
+    expect(afterKick.reveal?.foundByIds).toEqual(others);
   });
 });
 

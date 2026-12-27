@@ -4,8 +4,8 @@ import type { PlayerId } from "@opg/protocol";
 import { createRng } from "../rng";
 import type { Caller } from "../types";
 import type { WireAction } from "./contract";
-import { openTable, playOut, spread, type Beat, type Moment, type Rehearsal, type Setting } from "./rehearsal";
-import { Table, type Json, type Move, type SavedTable } from "./table";
+import { openTable, playOut, spread, takenIn, type Moment, type Rehearsal, type Setting, type TakenBeat } from "./rehearsal";
+import { Table, type Json, type SavedTable } from "./table";
 
 /** Real actions of each type that are sent again where they do not belong. */
 const SAMPLES_PER_TYPE = 3;
@@ -13,6 +13,8 @@ const SAMPLES_PER_TYPE = 3;
 const NO_SUCH_IDS = ["nobody-here", "constructor", "__proto__"];
 /** The one field whose words players make up; any other string a bot sends is an id off its screen. */
 const FREE_TEXT = "text";
+/** Dice to ask a player's rare moves with: one roll may well come up with nothing. */
+const RARE_TRIES = [1, 2, 3, 4, 5];
 
 function nested(depth: number): Json {
   let value: Json = [];
@@ -82,19 +84,15 @@ function asPlayer(playerId: PlayerId): Caller {
   return { kind: "player", playerId };
 }
 
-function movesOf(games: Rehearsal["games"]): Array<Beat & { move: Move }> {
-  return games.flatMap((game) => game.beats).filter((beat): beat is Beat & { move: Move } => beat.move !== "wait");
-}
-
 interface Sample {
   action: WireAction;
-  beat: Beat & { move: Move };
+  beat: TakenBeat;
   /** Every phase in which the game took an action of this type. */
   phases: Set<string>;
 }
 
 function samplesOf(games: Rehearsal["games"]): Sample[] {
-  const moves = movesOf(games);
+  const moves = takenIn(games);
   return [...new Set(moves.map((beat) => beat.move.action.type))].flatMap((type) => {
     const sent = moves.filter((beat) => beat.move.action.type === type);
     const phases = new Set(sent.map((beat) => beat.phase));
@@ -138,15 +136,34 @@ function brokenActions({ setting }: Rehearsal, samples: readonly Sample[]): Json
   return [...wrong.filter((json) => !actionSchema.safeParse(json).success), nested(1500)];
 }
 
-/** A real move, but naming an option, a drawing or a player that does not exist. */
-function unknownIds({ before, move }: Beat & { move: Move }): string[] {
-  const { playerId, action } = move;
-  const screen = JSON.stringify(Table.load(before).view(playerId));
-  const ids = Object.entries(action).filter(([key, value]) => {
-    const written = JSON.stringify(value);
+/** The fields of an action that hold the id of something on this player's screen. */
+function idsIn(action: WireAction, at: SavedTable, playerId: PlayerId): string[] {
+  const screen = JSON.stringify(Table.load(at).view(playerId));
+  return Object.keys(action).filter((key) => {
+    const written = JSON.stringify(action[key] ?? null);
     return key !== "type" && key !== FREE_TEXT && written.startsWith('"') && screen.includes(written);
   });
-  const attempts = ids.flatMap(([key]) =>
+}
+
+/** Whether this move could be this player's own: they have one like it to make, on something they can see. */
+function couldMake(at: SavedTable, playerId: PlayerId, { action, playerId: senderId }: TakenBeat["move"]): boolean {
+  const seen = idsIn(action, at, playerId);
+  if (idsIn(action, at, senderId).some((key) => !seen.includes(key))) return false;
+  const table = Table.load(at);
+  return RARE_TRIES.some((seed) => [table.offer(playerId), table.rare(playerId, createRng(seed))].some((offer) => offer?.type === action.type));
+}
+
+/** A real move, from everyone in the game whose move it is not. */
+function notTheirs({ before, move }: TakenBeat): string[] {
+  const others = before.roster.filter((id) => id !== move.playerId && !couldMake(before, id, move));
+  const name = `"${move.action.type}" from a player whose move it is not`;
+  return refusals(before, others.map((playerId) => ({ caller: asPlayer(playerId), action: move.action, name })));
+}
+
+/** A real move, but naming an option, a drawing or a player that does not exist. */
+function unknownIds({ before, move }: TakenBeat): string[] {
+  const { playerId, action } = move;
+  const attempts = idsIn(action, before, playerId).flatMap((key) =>
     NO_SUCH_IDS.map((id) => {
       const name = `"${action.type}" with "${id}" as its ${key}`;
       return { caller: asPlayer(playerId), action: { ...action, [key]: id }, name };
@@ -184,6 +201,6 @@ export function checkBadInput(rehearsal: Rehearsal): string[] {
   const refused = moments.flatMap((moment) =>
     refusals(moment.at, [...wrongPhase(moment, samples), ...outsiders(moment, samples), ...malformed(moment, broken)]),
   );
-  const unknown = samples.flatMap(({ beat }) => unknownIds(beat));
-  return [...new Set([...refused, ...unknown, ...games.flatMap(({ seed }) => doubled(setting, seed))])];
+  const misdirected = samples.flatMap(({ beat }) => unknownIds(beat).concat(notTheirs(beat)));
+  return [...new Set([...refused, ...misdirected, ...games.flatMap(({ seed }) => doubled(setting, seed))])];
 }

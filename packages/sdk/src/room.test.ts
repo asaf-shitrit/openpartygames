@@ -2501,6 +2501,19 @@ describe("the phase timer when a dropped player comes back", () => {
     expect(h.room.nextDeadline()).toBe(TAP_ROUND_MS);
   });
 
+  it("gives the timer bar back as they left it, not full again", () => {
+    const { h, drop, comeBack } = waitingForNia();
+    const startedAt = () => h.room.hostView(h.now()).game?.timerStartedAt;
+    for (let times = 0; times < 2; times++) {
+      h.advance(500);
+      drop();
+      expect(startedAt()).toBe(h.now());
+      h.advance(500);
+      comeBack();
+      expect(startedAt()).toBe(0);
+    }
+  });
+
   it("tells the game about one return once, however many sockets it takes", () => {
     const { h, timesTold, nia, drop, comeBack } = waitingForNia();
     drop();

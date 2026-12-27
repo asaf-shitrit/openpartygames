@@ -500,6 +500,7 @@ People screenshot the worst drawings to send to the group chat, so since #218 a 
 | Artist kicked before their drawing is shown | Their drawings are dropped from the queue and from the gallery, and the queue refills |
 | Artist kicked during their round | The round finishes. Finders and forgers still score; the artist's points are dropped, as `onPlayerRemoved` drops their score entry. Follow MLT's frozen-reveal rule so the ceremony keeps its tiles (`games/most-likely-to/src/state.ts:43`–`:46`) |
 | Player kicked during `title` | Their accepted title is removed before the ballot is built |
+| The last player still writing or voting is kicked | The phase ends at once, even if everyone else who is done is away. Their titles are in, so the ballot opens rather than the round being skipped |
 | Player kicked during `vote` | The option stays (it is already on screen) but is **anonymized**, as Real or Nah does (`games/real-or-nah/src/index.ts:219`–`:237`). Their vote is dropped, as MLT's `survivingVotes` does (`games/most-likely-to/src/index.ts:177`–`:187`) |
 | Artist kicked during `vote`, after picking | The pick goes with them, as a kicked voter's vote does |
 | Author of the picked title kicked during `vote` | The pick stays, and the artist is not told: it would give away who wrote the title. The reveal stamps it "Written by Someone", and it credits nobody |
@@ -509,7 +510,7 @@ People screenshot the worst drawings to send to the group chat, so since #218 a 
 | Empty or over-length title | `titleError: "invalid"` (`games/real-or-nah/src/index.ts:436`–`:447`) |
 | A player who submits no title | No option, no fooling points. They may still vote |
 | Thin ballot at 3 players | Topped up with house titles, as above |
-| Only the artist is connected for a round | No titles can arrive; the round is skipped on the deadline. A skipped round does not count toward `TITLED_MAX` or the round number, so the shown count holds |
+| Only the artist is connected when the title timer runs out, or the VIP skips | With no title in, the round is skipped. A skipped round does not count toward `TITLED_MAX` or the round number, so the shown count holds. With any title in, the ballot opens as usual: the vote and reveal end on their own timers, and players who come back can still vote |
 | Fewer than `minPlayers` remain | RoomCore already ends the game (`plan/0001-platform-mvp.md:55`) |
 | Deploy mid-drawing | Sockets drop, the snapshot holds accepted chunks, the phone reconnects and re-sends from `myStrokeCounts` (`plan/0001-platform-mvp.md:22`, `CLAUDE.md`) |
 | A chunk with a stale `drawingId` (a late frame after the phase moved on) | No-op, same state, no broadcast |

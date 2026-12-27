@@ -4,10 +4,10 @@ import type { PlayerId } from "@opg/protocol";
 import { LEFT_PLAYER_GRACE_MS } from "../grace";
 import { VIP_GRACE_MS } from "../room";
 import { phasesGivenBack } from "../testing";
-import { found } from "./diff";
-import { contentFor, spread, type Moment, type Rehearsal, type Setting } from "./rehearsal";
+import { changedField, changedScreens, found } from "./diff";
+import { contentFor, everyVisit, spread, type Moment, type Rehearsal, type Setting } from "./rehearsal";
 import { playWatched, ScoreKeeper } from "./scores";
-import { Table } from "./table";
+import { Table, type Move } from "./table";
 
 /** A phone that locked for a moment: well inside the grace a phase gives a missing player. */
 const BLINK_MS = 1000;
@@ -19,7 +19,7 @@ const LEAVERS = 3;
 // ---------- Back within a moment ----------
 
 /** Everyone else acts until the phase waits on `playerId` alone. False when it moved on instead. */
-function waitOnlyFor(table: Table, playerId: PlayerId, phase: string): boolean {
+export function waitOnlyFor(table: Table, playerId: PlayerId, phase: string): boolean {
   for (let moves = 0; moves < MAX_WAIT_MOVES; moves += 1) {
     const move = table.nextMove(table.connected().filter((id) => id !== playerId));
     if (move === null) return true;
@@ -41,6 +41,7 @@ function comesBack(table: Table, playerId: PlayerId, where: string): string[] {
   // Too close to the bell: the phase may rightly end while they are gone.
   if (deadline === null || deadline <= table.clock + BLINK_MS) return [];
   const before = screenOf(table, playerId);
+  const started = table.timerStart();
   const idle = table.offer(playerId) === null;
   const { gone, back, seat } = table.blink(playerId, BLINK_MS);
   const lost = (deadline - (back ?? 0)) / 1000;
@@ -48,6 +49,7 @@ function comesBack(table: Table, playerId: PlayerId, where: string): string[] {
     [seat !== playerId, `${where}: a returning player gets a different seat`],
     [idle && gone !== deadline, `${where}: the phase is cut short when a player with nothing left to do drops`],
     [lost !== 0, `${where}: a player back after a second finds ${lost}s gone from the phase`],
+    [lost === 0 && table.timerStart() !== started, `${where}: the timer bar starts over when a player comes back`],
     [screenOf(table, playerId) !== before, `${where}: a returning player's screen changed`],
   ]);
 }
@@ -168,4 +170,48 @@ export function checkReturns({ setting, moments }: Rehearsal): string[] {
 /** Whoever leaves, however and whenever, the game goes on to its end with its scores intact. */
 export function checkDepartures({ moments }: Rehearsal): string[] {
   return [...new Set(latestOfEachVisit(moments).flatMap(longerStories))];
+}
+
+// ---------- Votes for a kicked player ----------
+
+/** A move that names a player the VIP could kick, as a vote for them does. */
+interface Vote extends Move {
+  named: PlayerId;
+}
+
+/** What `voter` could send now that names a player. */
+function votesOf(moment: Moment, voter: PlayerId): Vote[] {
+  const table = Table.load(moment.at);
+  return [table.offer(voter), table.rare(voter)].flatMap((action) => {
+    if (action === null) return [];
+    const values = Object.values(action);
+    const named = table.roster.find((id) => id !== table.vipId && values.includes(id));
+    return named === undefined ? [] : [{ playerId: voter, action, named }];
+  });
+}
+
+/** What tells a room where the vote was cast before the kick from one where it never was. */
+function traceOf(vote: Vote, moment: Moment): string | null {
+  const [voted, never] = [Table.load(moment.at), Table.load(moment.at)];
+  voted.act(vote.playerId, vote.action);
+  // A vote that ended the phase was counted while they were still in the game.
+  if (voted.phase() !== moment.phase) return null;
+  for (const table of [voted, never]) table.kick(vote.named);
+  return changedScreens(voted, never, changedField)[0]?.at ?? changedField(voted.save().data, never.save().data);
+}
+
+function keptVotes(moment: Moment): string[] {
+  return moment.at.roster.flatMap((voter) => votesOf(moment, voter)).flatMap((vote) => {
+    const at = traceOf(vote, moment);
+    return at === null ? [] : [`${moment.label}, "${vote.action.type}" names a player who is then kicked: \`${at}\` still counts it`];
+  });
+}
+
+/**
+ * A vote for a player who is then kicked leaves the room as if it had never been cast, so whoever
+ * cast it may vote again. It is about votes that name a player: one for something they made, such
+ * as a title on the ballot, stays, and so does a count the room has already been shown.
+ */
+export function checkVotesForKicked(rehearsal: Rehearsal): string[] {
+  return everyVisit(rehearsal).flatMap(keptVotes).slice(0, 1);
 }

@@ -8,8 +8,17 @@ export type * from "./types";
 export { contentItemId, dedupeContent, mergeContent } from "./content";
 export { createRng, restoreRng } from "./rng";
 export { createRoom, restoreRoom, START_TIMEOUT_MS, VIP_GRACE_MS } from "./room";
-export { LEFT_PLAYER_GRACE_MS, pullInDeadline, restoreDeadline } from "./grace";
-export type { GraceRestore } from "./grace";
+export {
+  everyoneDone,
+  graceDeadline,
+  LEFT_PLAYER_GRACE_MS,
+  onlyAbsentLeft,
+  pullInDeadline,
+  restoreDeadline,
+} from "./grace";
+export type { GraceRestore, PhaseWait } from "./grace";
+export { topAward } from "./awards";
+export { addPoints, survivingVotes, withoutKey } from "./player-records";
 export { doubledRoundsLeft, FINAL_ROUND_MULTIPLIER, roundMultiplier } from "./final-round";
 export type { RoundPosition } from "./final-round";
 export { inputMs, isQuick, RELAXED_INPUT_FACTOR, RELAXED_REVEAL_EXTRA_MS, revealMs } from "./room-options";
@@ -37,3 +46,5 @@ export {
   TICK_MS,
 } from "./doodle";
 export type { Doodle, GridPoint, InkIndex, Stroke } from "./doodle";
+export { chunkFits, editDoodle, MAX_POINTS_PER_CHUNK, totalPoints } from "./doodle-edit";
+export type { DoodleEdit } from "./doodle-edit";

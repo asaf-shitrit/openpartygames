@@ -218,7 +218,7 @@ The Cloudflare managed ruleset and HTTP DDoS attack protection are always on, in
 
 The `deploy` job in `.github/workflows/ci.yml` ships every push to `main` once three jobs pass: `check` (packs, lint, typecheck, tests, CRAP, build), the eight sharded `layout` runs, and `e2e` (the API suite against the real Worker and D1, then the browser games). It applies the D1 migrations, reseeds the packs, deploys the Worker and then checks `/api/health` on the live site. Run the CI workflow by hand from the Actions tab to redeploy.
 
-The browser e2e suite is **not** in that gate: `e2e` runs on pull requests only, because a rebase merge puts the same tree on `main` and `smoke` re-proves it boots rather than replaying seven minutes of browsers. CI also never runs the `pnpm e2e` alias, which would measure the layout suite a second time on top of the sharded `layout` job — it runs `pnpm e2e:api && pnpm e2e:browser` instead.
+The browser games are in that gate: `e2e` runs on pull requests and again on `main`, because a pull request's run proves its own tree, not the one `main` ends up with after other merges. CI never runs the `pnpm e2e` alias, which would measure the layout suite a second time on top of the sharded `layout` job — it runs `pnpm e2e:api && pnpm e2e:browser` instead.
 
 Migrations run before the new Worker goes live, so a migration must keep working with the version still running.
 
