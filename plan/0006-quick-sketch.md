@@ -324,6 +324,8 @@ These packs, and the D1 seed, come with the build and are not part of this chang
   `visualViewport`, shrinking to 200px before anything else gives way. A browser's address bar takes more, so this
   needs a real iPhone and a real Android phone before it ships.
 - **The guess box keeps focus** after a guess, so the keyboard never closes mid-race.
+- **The drawer's toolbar is docked.** The pens, Undo and Clear sit in an opaque bar at the bottom of the screen, as in
+  Sketch Phone (`controlsSlot` on the shared `DoodlePad`). How many got it, and the drawer's list, go between the pad and the bar.
 - **The drawer's list** in a phone-only room shows as many rows as fit under a pad of at least 296px, and
   the newest guesses win (`PhoneNoTvQuickSketchDraw360`).
 - **Hebrew is gender-neutral** (`CODING_STANDARDS.md`): the designs speak to players in noun phrases and

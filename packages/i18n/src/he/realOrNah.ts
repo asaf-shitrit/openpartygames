@@ -33,7 +33,7 @@ export const realOrNah: Dictionary["realOrNah"] = {
   holdTight: "תחזיקו מעמד עד החשיפה",
   lieErrors: {
     truth: "זו התשובה האמיתית! כתבו שקר במקום.",
-    duplicate: "מישהו כבר כתב את זה. נסו משהו אחר.",
+    duplicate: "התשובה הזו כבר תפוסה. נסו משהו אחר.",
     invalid: "שמרו על אורך של 1 עד 40 תווים.",
   },
   introHeading: "בואו נראה מי רימה את מי",
