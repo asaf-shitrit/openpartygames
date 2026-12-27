@@ -736,6 +736,57 @@ function EarlyEndSection({
   );
 }
 
+/**
+ * For a game a deploy took away mid-play. No score: nothing in the room could read it any more,
+ * and "0 points" would be untrue.
+ */
+function RemovedGameCard({
+  t,
+  view,
+  me,
+}: {
+  t: Dictionary;
+  view: PlayerRoomView;
+  me: PlayerId;
+}) {
+  return (
+    <Card
+      variant="L"
+      tilt={-1}
+      style={{
+        flexGrow: 1,
+        minWidth: 0,
+        padding: "28px 22px",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
+        textAlign: "center",
+      }}
+    >
+      <Marker level={1} size={30} style={{ maxWidth: "100%", overflowWrap: "break-word" }}>
+        {t.results.gameRemoved}
+      </Marker>
+      <div style={{ fontSize: 20, fontWeight: 700 }}>{t.results.gameRemovedDetail}</div>
+      {view.vipId === null || view.vipId === me ? null : (
+        <div
+          style={{
+            maxWidth: "100%",
+            fontSize: 16,
+            color: "var(--opg-ink-secondary)",
+            overflowWrap: "break-word",
+          }}
+        >
+          {format(t.results.waitingOnVip, {
+            vip: findPlayerName(view, view.vipId, t.common.someone),
+          })}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 interface BeatContext {
   awards: readonly Award[];
   me: PlayerId;
@@ -817,6 +868,7 @@ interface ResultContentArgs {
 function ResultContent(args: ResultContentArgs): ReactNode {
   const { t, view, me, result, stage, ranked, awards, cardRef } = args;
   if (result === null) return <GameOverCard t={t} score={0} />;
+  if (result.gameRemoved) return <RemovedGameCard t={t} view={view} me={me} />;
   if (!completedOf(result))
     return (
       <div style={{ display: "flex", flexGrow: 1, minWidth: 0 }}>

@@ -58,6 +58,20 @@ describe("errorOutlived", () => {
     expect(errorOutlived("players-away", away)).toBe(false);
   });
 
+  it("holds 'too many players' until the game has a seat for everyone it would deal in", () => {
+    const small = [makeGame({ id: "imposter", maxPlayers: 4 }), makeGame({ id: "big", maxPlayers: 8 })];
+    expect(errorOutlived("too-many-players", roomOf(5, { games: small }))).toBe(false);
+    expect(errorOutlived("too-many-players", roomOf(4, { games: small }))).toBe(true);
+    expect(errorOutlived("too-many-players", roomOf(5, { games: small, selectedGameId: "big" }))).toBe(true);
+    expect(errorOutlived("too-many-players", roomOf(5, { games: small, phase: "starting" }))).toBe(true);
+  });
+
+  it("counts a phone that dropped off as one too many, as the room does", () => {
+    const five = roomOf(5, { games: [makeGame({ maxPlayers: 4 })] });
+    const players = five.players.map((p, i) => (i === 4 ? { ...p, connected: false } : p));
+    expect(errorOutlived("too-many-players", { ...five, players })).toBe(false);
+  });
+
   it("falls back to the platform minimum when the game is unknown", () => {
     expect(
       errorOutlived("not-enough-players", roomOf(3, { selectedGameId: "gone" })),
@@ -74,7 +88,7 @@ describe("errorOutlived", () => {
     ).toBe(false);
   });
 
-  it.each<ErrorCode>(["invalid-action", "no-language-packs", "start-failed"])(
+  it.each<ErrorCode>(["invalid-action", "no-language-packs", "not-enough-prompts", "start-failed"])(
     "drops '%s' once a game actually starts",
     (code) => {
       expect(errorOutlived(code, roomOf(3, { phase: "starting" }))).toBe(true);

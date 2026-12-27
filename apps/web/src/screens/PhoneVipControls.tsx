@@ -145,6 +145,7 @@ function startDisabledReason(check: DisabledCheck): string | undefined {
       count: selectedGame.minPlayers,
     });
   }
+  if (playerCount > selectedGame.maxPlayers) return t.common.errorTooManyPlayers;
   // Nothing to turn on (a Hebrew room has no Real or Nah pack) is not "turn one on".
   if (packTotal === 0) return t.picker.noPacksYet;
   if (packCount === 0) return t.picker.turnOnPack;

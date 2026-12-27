@@ -5,6 +5,7 @@ import type {
   ServerMessage,
 } from "@opg/protocol";
 import type {
+  AnyGame,
   Caller,
   ContentKind,
   ContentSource,
@@ -45,8 +46,8 @@ export interface StoredRoom {
   phase: string;
   players: StoredPlayer[];
   hostConnected?: boolean;
-  /** The running game's engine state, when a game is on. */
-  game?: { state: { phase: string } } | null;
+  /** The running game's engine state, when a game is on. `words` is Imposter's. */
+  game?: { state: { phase: string; words?: WordPair[] } } | null;
   emptySince?: number | null;
 }
 
@@ -70,7 +71,18 @@ export class FakeSocket implements HubSocket {
   closed: { code: number; reason: string } | null = null;
   private current: Caller = { kind: "anonymous" };
 
-  constructor(private readonly registry?: FakeSockets) {}
+  constructor(
+    private readonly registry?: FakeSockets,
+    private readonly opened = 0,
+  ) {}
+
+  openedAt(): number {
+    return this.opened;
+  }
+
+  wasClosed(): boolean {
+    return this.closed !== null;
+  }
 
   send(message: ServerMessage): void {
     this.sent.push(message);
@@ -78,8 +90,8 @@ export class FakeSocket implements HubSocket {
 
   close(code: number, reason: string): void {
     this.closed = { code, reason };
-    // The runtime drops a closed socket from getWebSockets(); the fake does the same.
-    this.registry?.remove(this);
+    // The runtime drops a closed socket from getWebSockets() once the client has answered.
+    if (this.registry?.clientsAnswerClose) this.registry.remove(this);
   }
 
   caller(): Caller {
@@ -148,6 +160,8 @@ export function connectedIn(
 
 export class FakeSockets implements HubSockets {
   readonly held: HubSocket[] = [];
+  /** False for clients that ignore a close, whose sockets the runtime goes on listing. */
+  clientsAnswerClose = true;
 
   all(): HubSocket[] {
     return [...this.held];
@@ -216,6 +230,12 @@ export class FakeStorage implements HubStorage {
   }
 }
 
+/** One content load a test is holding open, to be finished in whatever order it likes. */
+export interface HeldLoad {
+  arrive(wordPairs: WordPair[]): void;
+  fail(): void;
+}
+
 /** In-memory content: one family word-pairs pack, switchable to fail. */
 export class FakeContent implements ContentSource {
   packs: PackMeta[] = [WORD_PACK];
@@ -224,6 +244,7 @@ export class FakeContent implements ContentSource {
     { crew: "otter", decoy: "seal" },
   ];
   loadCalls = 0;
+  catalogReads = 0;
   catalogFails = false;
   contentFails = false;
   /**
@@ -231,8 +252,12 @@ export class FakeContent implements ContentSource {
    * as "starting". Tests use it to photograph that snapshot, the one a deploy would restore.
    */
   onLoad: (() => void) | null = null;
+  /** While true, every load waits in `held` until the test finishes it. */
+  holding = false;
+  readonly held: HeldLoad[] = [];
 
   async listPacks(): Promise<PackMeta[]> {
+    this.catalogReads += 1;
     if (this.catalogFails) throw new Error("catalog unavailable");
     return this.packs;
   }
@@ -241,7 +266,17 @@ export class FakeContent implements ContentSource {
     this.loadCalls += 1;
     this.onLoad?.();
     if (this.contentFails) throw new Error("content unavailable");
-    return mergeContent(kind, [{ kind: "word-pairs", items: this.wordPairs }]);
+    const items = this.holding ? await this.hold() : this.wordPairs;
+    return mergeContent(kind, [{ kind: "word-pairs", items }]);
+  }
+
+  private hold(): Promise<WordPair[]> {
+    return new Promise((resolve, reject) => {
+      this.held.push({
+        arrive: resolve,
+        fail: () => reject(new Error("content unavailable")),
+      });
+    });
   }
 }
 
@@ -306,10 +341,14 @@ export function makeHub(snapshot?: SavedRoom): HubHarness {
 
 /**
  * The same room in a fresh process: a new hub over the same storage and clock, with none of the
- * old one's memory and none of its sockets, as after a deploy, a crash or an eviction.
+ * old one's memory and none of its sockets, as after a deploy, a crash or an eviction. A deploy
+ * can also change which games the build has.
  */
-export function restartHub(previous: HubHarness): HubHarness {
-  return reviveHub(previous, new FakeSockets());
+export function restartHub(
+  previous: HubHarness,
+  games: AnyGame[] = GAMES,
+): HubHarness {
+  return reviveHub(previous, new FakeSockets(), games);
 }
 
 /** The same room woken from hibernation: its memory is gone, its sockets are still open. */
@@ -317,11 +356,15 @@ export function wakeHub(previous: HubHarness): HubHarness {
   return reviveHub(previous, previous.sockets);
 }
 
-function reviveHub(previous: HubHarness, sockets: FakeSockets): HubHarness {
+function reviveHub(
+  previous: HubHarness,
+  sockets: FakeSockets,
+  games: AnyGame[] = GAMES,
+): HubHarness {
   let tokens = 1000;
   const hub = new RoomHub(
     {
-      games: GAMES,
+      games,
       content: previous.content,
       storage: previous.storage,
       sockets,
@@ -337,7 +380,7 @@ function reviveHub(previous: HubHarness, sockets: FakeSockets): HubHarness {
 
 /** Accepts a new socket the way the Durable Object adapter does. */
 export function accept(harness: HubHarness): FakeSocket {
-  const socket = new FakeSocket(harness.sockets);
+  const socket = new FakeSocket(harness.sockets, harness.clock.now());
   harness.hub.accept(socket);
   return socket;
 }

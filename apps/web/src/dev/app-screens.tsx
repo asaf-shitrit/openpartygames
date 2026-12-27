@@ -20,6 +20,7 @@ import {
   makePack,
   makePlayer,
   makeEndedEarlyResult,
+  makeRemovedGameResult,
   makePlayerView,
   makeResultWithAwards,
   makeTiedResult,
@@ -35,6 +36,7 @@ import { PhoneResults } from "../screens/PhoneResults";
 import { PhoneStarting } from "../screens/PhoneStarting";
 import { PhoneVipControls } from "../screens/PhoneVipControls";
 import { PhoneWaiting } from "../screens/PhoneWaiting";
+import { VipGameBar } from "../screens/VipGameBar";
 import { PhonePrivacy, Privacy } from "../screens/Privacy";
 import { RevealNextFrame } from "../screens/RevealNextFrame";
 import { PhoneCredits, TvCredits } from "../screens/TvCredits";
@@ -46,6 +48,7 @@ import { TvLobby } from "../screens/TvLobby";
 import { TvReconnecting } from "../screens/TvReconnecting";
 import { SCREENS, timingOf } from "./screens";
 import { GalleryReactions, LiveScreen } from "./LiveScreen";
+import { landingGamesUpTo, roomGamesUpTo } from "./made-up-games";
 import { LIVE_SCREENS } from "./live-screens";
 
 const SERVER_NOW = 1_700_000_000_000;
@@ -105,16 +108,15 @@ function stressPlayers(
   );
 }
 
-// `LandingGame` (games.tsx) carries no `noTv` field — it's the landing page's static blurb/icon
-// metadata, from before a room exists. Mirrors each game's own `GameDefinition.noTv` (see
-// games/<id>/src/index.ts) so fixtures built on `ALL_GAMES` with `sharedScreen: false` can
-// actually tell a blocked (TV-only) game apart from a safe one — without this, `makeGame`'s
-// `noTv: false` default made every game in every fixture look TV-only, so "no shared screen"
-// always showed every game blocked and never showed what picking a real no-TV game looks like.
-const NO_TV_GAME_IDS = new Set(["imposter", "most-likely-to", "doodle-bluff"]);
+// `LandingGame` (games.tsx) carries no `noTv`: it's the landing page's static blurb/icon metadata,
+// from before a room exists. Without it, `makeGame`'s `noTv: false` default made every game in every
+// fixture look TV-only, so "no shared screen" always showed every game blocked. Written out rather
+// than read from the games' rules, because every page the layout suite opens would load those rules
+// too. `screens.test.ts` fails when `ALL_GAMES` and the rules disagree.
+const NO_TV_GAME_IDS = new Set(["imposter", "most-likely-to", "sketch-phone", "doodle-bluff"]);
 
 /** Every game the landing page shows, as the room-view shape the lobby/picker expect. */
-const ALL_GAMES: GameSummary[] = LANDING_GAMES.map((game) =>
+export const ALL_GAMES: GameSummary[] = LANDING_GAMES.map((game) =>
   makeGame({
     id: game.id,
     name: game.name,
@@ -144,6 +146,13 @@ const MANY_PACKS: PackSummary[] = [
   makePack({ id: "food-and-drink", name: "Food & Drink", rating: "family", enabled: true, itemCount: 20 }),
   makePack({ id: "movies-and-tv", name: "Movies & TV", rating: "teen", enabled: false, itemCount: 15 }),
   makePack({ id: "after-dark", name: "After Dark", rating: "adult", enabled: false, itemCount: 8 }),
+];
+
+/** As many packs as any game ships in one language (Imposter's six), with its longest pack name. */
+const MOST_PACKS: PackSummary[] = [
+  ...MANY_PACKS,
+  makePack({ id: "nature-and-weather", name: "Nature and weather", rating: "family", enabled: true, itemCount: 20 }),
+  makePack({ id: "around-the-house", name: "Around the house", rating: "family", enabled: true, itemCount: 20 }),
 ];
 
 function clockAt(now: number): ServerClock {
@@ -347,6 +356,54 @@ function VipControlsQuickRelaxedScreen() {
   return (
     <PhoneVipControls
       view={view}
+      onPickGame={ignore}
+      onSetPack={ignore}
+      onSetLocked={ignore}
+      onSetSharedScreen={ignore}
+      onSetOptions={ignore}
+      onKick={ignore}
+      onStartGame={ignore}
+    />
+  );
+}
+
+/** Eight people and a game for four. No game ships that small yet, so this one is made up. */
+function VipControlsTooManyScreen() {
+  const { t } = useLocale();
+  const view = makePlayerView({
+    you: "stress-0",
+    players: stressPlayers(),
+    games: withLocalizedGames(t, { games: [makeGame({ maxPlayers: 4 })] }).games,
+    packs: MANY_PACKS,
+  });
+  return (
+    <PhoneVipControls
+      view={view}
+      onPickGame={ignore}
+      onSetPack={ignore}
+      onSetLocked={ignore}
+      onSetSharedScreen={ignore}
+      onSetOptions={ignore}
+      onKick={ignore}
+      onStartGame={ignore}
+    />
+  );
+}
+
+/** Back in the lobby after a start the room refused: the packs that are on ran short of prompts. */
+function VipControlsFewPromptsScreen() {
+  const { t } = useLocale();
+  const view = makePlayerView({
+    you: "stress-0",
+    players: stressPlayers(),
+    games: useLocalizedGames(),
+    packs: [makePack({ id: "tiny", name: "Tiny doodles", itemCount: 5 })],
+    selectedGameId: "doodle-bluff",
+  });
+  return (
+    <PhoneVipControls
+      view={view}
+      error={t.common.errorNotEnoughPrompts}
       onPickGame={ignore}
       onSetPack={ignore}
       onSetLocked={ignore}
@@ -630,6 +687,41 @@ function WaitingWorstScreen() {
     game: { id: "doodle-bluff", view: {}, stage: null, canReact: false, deadline: null, timerStartedAt: null },
   });
   return <PhoneWaiting view={view} clock={clockAt(SERVER_NOW)} />;
+}
+
+/** A mid-game joiner who inherited the VIP crown while everyone else is playing. */
+function WaitingVipScreen() {
+  const view = makePlayerView({
+    you: "stress-1",
+    vipId: "stress-1",
+    players: stressPlayers(
+      1,
+      (index) => index === 1,
+      (index) => index === 0 || index === 2,
+    ),
+    games: ALL_GAMES,
+    selectedGameId: "imposter",
+    phase: "in-game",
+    game: { id: "imposter", view: null, stage: null, canReact: false, deadline: null, timerStartedAt: null },
+  });
+  return (
+    <>
+      <PhoneWaiting view={view} clock={clockAt(SERVER_NOW)} />
+      <VipGameBar settledBy="imposter:in-game" onSkip={ignore} onEnd={ignore} />
+    </>
+  );
+}
+
+/** A waiting VIP watching a live reveal: reaction bar and VIP bar both below the stage. */
+function WaitingVipLiveScreen() {
+  const live = LIVE_SCREENS.find((spec) => spec.appId === "live-imposter");
+  if (!live) throw new Error("missing live-imposter screen");
+  return (
+    <>
+      <LiveScreen spec={live} />
+      <VipGameBar settledBy="imposter:live" onSkip={ignore} onEnd={ignore} />
+    </>
+  );
 }
 
 function LandingScreen() {
@@ -974,6 +1066,33 @@ function TvGamePickerNoContentScreen() {
   return <TvGamePicker view={view} />;
 }
 
+/**
+ * The landing page at a count the registry has not reached: `count` is the most games a card
+ * size holds, so the next game cannot outgrow the stage without this failing first.
+ */
+function TvLandingWith({ count }: { count: number }) {
+  const { locale } = useLocale();
+  return <TvLanding games={landingGamesUpTo(count, locale, LANDING_GAMES)} />;
+}
+
+/**
+ * The picker at a count the registry has not reached. Every other game has nothing in the room's
+ * language, so both kinds of card are measured, beside a full pack list and the longest VIP name.
+ */
+function TvGamePickerWith({ count }: { count: number }) {
+  const { locale } = useLocale();
+  const games = roomGamesUpTo(count, locale, useLocalizedGames()).map((game, index) =>
+    Object.assign({}, game, { hasContentInLanguage: index % 2 === 0 }),
+  );
+  const view = makeHostView({
+    players: stressPlayers(),
+    games,
+    packs: MOST_PACKS,
+    selectedGameId: "made-up-soundtrack",
+  });
+  return <TvGamePicker view={view} />;
+}
+
 /** One winner with the widest name there is, over the deepest award strip two names can make. */
 function TvFinalScoresLongWinnerScreen() {
   const result = makeResultWithAwards({
@@ -1000,6 +1119,43 @@ function TvFinalScoresEarlyEndScreen() {
     ),
   });
   const view = makeHostView({ players: stressPlayers(), games: ALL_GAMES, lastResult: result });
+  return <TvFinalScores view={view} clock={clockAt(SERVER_NOW)} />;
+}
+
+/** The VIP is who has the bar under the notice, so this phone is the fullest one. */
+function ResultsGameRemovedVipScreen() {
+  const view = makePlayerView({
+    you: "stress-0",
+    players: stressPlayers(),
+    lastResult: makeRemovedGameResult(),
+  });
+  return (
+    <PhoneResults
+      view={view}
+      clock={clockAt(SERVER_NOW)}
+      footer={<PhoneNextRoundBar onNextRound={ignore} />}
+    />
+  );
+}
+
+/** Everyone else waits on the VIP, whose name here is as long as a name can be. */
+function ResultsGameRemovedScreen() {
+  const view = makePlayerView({
+    you: "stress-7",
+    vipId: "stress-0",
+    players: stressPlayers(),
+    lastResult: makeRemovedGameResult(),
+  });
+  return <PhoneResults view={view} clock={clockAt(SERVER_NOW)} />;
+}
+
+function TvFinalScoresGameRemovedScreen() {
+  const view = makeHostView({
+    players: stressPlayers(),
+    vipId: "stress-0",
+    games: ALL_GAMES,
+    lastResult: makeRemovedGameResult(),
+  });
   return <TvFinalScores view={view} clock={clockAt(SERVER_NOW)} />;
 }
 
@@ -1031,6 +1187,8 @@ const APP_SCREEN_COMPONENTS = {
   "waiting-away": WaitingAwayScreen,
   waiting: WaitingScreen,
   "waiting-worst": WaitingWorstScreen,
+  "waiting-vip": WaitingVipScreen,
+  "waiting-vip-live": WaitingVipLiveScreen,
   landing: LandingScreen,
   "tv-landing": TvLandingScreen,
   "tv-full-tonight": TvFullTonightScreen,
@@ -1058,9 +1216,18 @@ const APP_SCREEN_COMPONENTS = {
   "lobby-no-tv": LobbyNoTvScreen,
   "vip-controls-no-tv": VipControlsNoTvScreen,
   "vip-controls-no-tv-blocked": VipControlsNoTvBlockedScreen,
+  "vip-controls-too-many": VipControlsTooManyScreen,
+  "vip-controls-few-prompts": VipControlsFewPromptsScreen,
   "tv-game-picker-no-content": TvGamePickerNoContentScreen,
   "tv-final-scores-long-winner": TvFinalScoresLongWinnerScreen,
   "tv-final-scores-early-end": TvFinalScoresEarlyEndScreen,
+  "results-game-removed": ResultsGameRemovedScreen,
+  "results-game-removed-vip": ResultsGameRemovedVipScreen,
+  "tv-final-scores-game-removed": TvFinalScoresGameRemovedScreen,
+  "tv-landing-6": () => <TvLandingWith count={6} />,
+  "tv-game-picker-6": () => <TvGamePickerWith count={6} />,
+  "tv-landing-10": () => <TvLandingWith count={10} />,
+  "tv-game-picker-10": () => <TvGamePickerWith count={10} />,
 } satisfies Record<string, () => JSX.Element>;
 
 /** A `Map` rather than the object itself, so a lookup by an arbitrary string needs no cast. */

@@ -27,7 +27,7 @@ export const sketchPhone = {
   needWords: "כדי לשלוח, דרושה לפחות מילה אחת.",
   sendIt: "שלחו",
   drawThisNoWords: "ציירו את זה — בלי מילים",
-  cantDrawSendSquiggle: "לא מצליחים לצייר? שלחו קישקוש",
+  cantDrawSendSquiggle: "הציור לא יוצא? שלחו קישקוש",
   imDone: "סיימתי",
   whatIsThis: "מה זה?",
   sent: "נשלח!",

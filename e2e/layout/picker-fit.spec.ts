@@ -1,12 +1,13 @@
-// No word on the TV game picker may be broken across two lines.
+// No word on the TV screens that list the games may be broken across two lines.
 //
-// The picker sizes its cards from a table chosen by game count, measured by hand. A fourth
+// The picker and the landing page size their cards from a table chosen by game count
+// (apps/web/src/screens/card-density.ts), measured by hand. A fourth
 // game once pushed "Imposter" past its box and the TV rendered it as "Imposte" / "r", in front
 // of a room. No invariant objected: the text never left its box, so `offscreen-x` and
 // `text-clipped` were both silent, and the only way to see it was to look.
 //
 // The numbers are still hand-measured — this does not change that. It makes the assumption
-// fail out loud at the moment it stops being true: a fifth game, a longer single-word name, or
+// fail out loud at the moment it stops being true: another game, a longer single-word name, or
 // a font change. `overflow-wrap: break-word` is set globally so a word that cannot fit breaks
 // rather than leaving the screen, which is the right fallback everywhere else; on this screen
 // reaching that fallback means the card table needs re-measuring.
@@ -21,9 +22,8 @@ interface BrokenWord {
   lines: number;
 }
 
-const picker = SCREENS.find(
-  (screen) => screen.kind === "app" && screen.appId === "tv-game-picker",
-);
+/** The picker as it ships, then both screens at the most games each small card size holds. */
+const LISTS = ["tv-game-picker", "tv-game-picker-6", "tv-game-picker-10", "tv-landing-6", "tv-landing-10"];
 
 /**
  * Every word the page renders across more than one line box.
@@ -73,22 +73,25 @@ function brokenWords(): BrokenWord[] {
   return found;
 }
 
-test.describe("TV game picker", () => {
-  test("renders every game name without breaking a word", async ({ page }) => {
-    // Not skipped silently: the screen this exists to guard must be in the gallery.
-    expect(picker, "no tv-game-picker screen in the dev gallery").toBeDefined();
-    const id = picker?.id ?? "";
+test.describe("TV lists of games", () => {
+  for (const appId of LISTS) {
+    test(`${appId} renders every game name without breaking a word`, async ({ page }) => {
+      const listed = SCREENS.find((screen) => screen.kind === "app" && screen.appId === appId);
+      // Not skipped silently: the screen this exists to guard must be in the gallery.
+      expect(listed, `no ${appId} screen in the dev gallery`).toBeDefined();
+      const id = listed?.id ?? "";
 
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.addInitScript({ path: INVARIANTS_PATH });
-    await page.goto(`/dev/screens?id=${encodeURIComponent(id)}`);
-    await page.waitForFunction((want) => document.body.dataset.screen === want, id, {
-      timeout: 15_000,
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.addInitScript({ path: INVARIANTS_PATH });
+      await page.goto(`/dev/screens?id=${encodeURIComponent(id)}`);
+      await page.waitForFunction((want) => document.body.dataset.screen === want, id, {
+        timeout: 15_000,
+      });
+
+      const broken = await page.evaluate(brokenWords);
+      expect(
+        broken.map((each) => `"${each.word}" split across ${each.lines} lines`),
+      ).toEqual([]);
     });
-
-    const broken = await page.evaluate(brokenWords);
-    expect(
-      broken.map((each) => `"${each.word}" split across ${each.lines} lines`),
-    ).toEqual([]);
-  });
+  }
 });

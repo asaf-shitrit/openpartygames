@@ -7,6 +7,8 @@ export const common = {
   errorNameTaken: "That name is taken. Try another.",
   errorNameInvalid: "Names are 1–{max} characters.",
   errorNotEnoughPlayers: "Not enough players yet.",
+  errorTooManyPlayers: "Too many players for this game.",
+  errorNotEnoughPrompts: "There aren't enough prompts for this many players. Try turning on another pack.",
   errorInvalidAction: "That didn't work. Check the game and packs.",
   errorGeneric: "Something went wrong. Try again.",
   errorNoLanguagePacks: "That game plays in another language. Pick one in this room's language, or start a room in its language.",

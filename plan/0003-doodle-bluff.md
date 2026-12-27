@@ -471,11 +471,11 @@ The gallery is an in-game `gallery` phase before `isOver`, not part of the platf
 
 **What dies, and when:**
 
-- Drawings live **only** in the Durable Object snapshot at key `"room"` (`apps/worker/src/room-hub.ts:24`, written at `apps/worker/src/room.ts:146`).
+- Drawings live **only** in the Durable Object snapshot at key `"room"` (`apps/worker/src/room-hub.ts:30`, written at `apps/worker/src/room.ts:153`).
 - Nothing is written to D1. `match_stats` records game id, player count, duration and completion only (`plan/0001-platform-mvp.md:197`), and this plan adds no column.
-- There is no upload, no share link and no server-side copy. A player can save a drawing as a picture on their own phone ("Keepsakes" below); where it goes after that is up to them. `intent/0001-platform-mvp.md:141` is explicit that player content is visible only inside the room and is never persisted; a drawing is player content.
-- When the room goes idle — no connections and no running game for `IDLE_MS = 2 hours` (`apps/worker/src/room-hub.ts:26`) — the hub closes every socket and calls `storage.deleteAll()` (`apps/worker/src/room-hub.ts:216`–`:226`). The drawings go with it.
-- Between games in the same room, the game state is replaced at the next `setup`, so last game's drawings do not survive into the next one.
+- There is no upload, no share link and no server-side copy beyond that snapshot. A player can save a drawing as a picture on their own phone ("Keepsakes" below); where it goes after that is up to them. `intent/0001-platform-mvp.md:141`, as corrected on 2026-12-24, says player content is visible only inside the room, is saved while a game runs and is deleted when the game ends. A drawing is player content. Cloudflare's recovery history may hold it for up to 30 more days.
+- When the room goes idle — no connections and no running game for `IDLE_MS = 2 hours` (`apps/worker/src/room-hub.ts:34`) — the hub closes every socket and calls `storage.deleteAll()` (`apps/worker/src/room-hub.ts:372`–`:385`). The drawings go with it.
+- When a game ends, `finishGame` clears the game state, so its drawings leave the snapshot at that save and never reach the next game in the same room.
 
 ## Keepsakes
 
@@ -500,6 +500,7 @@ People screenshot the worst drawings to send to the group chat, so since #218 a 
 | Artist kicked before their drawing is shown | Their drawings are dropped from the queue and from the gallery, and the queue refills |
 | Artist kicked during their round | The round finishes. Finders and forgers still score; the artist's points are dropped, as `onPlayerRemoved` drops their score entry. Follow MLT's frozen-reveal rule so the ceremony keeps its tiles (`games/most-likely-to/src/state.ts:43`–`:46`) |
 | Player kicked during `title` | Their accepted title is removed before the ballot is built |
+| The last player still writing or voting is kicked | The phase ends at once, even if everyone else who is done is away. Their titles are in, so the ballot opens rather than the round being skipped |
 | Player kicked during `vote` | The option stays (it is already on screen) but is **anonymized**, as Real or Nah does (`games/real-or-nah/src/index.ts:219`–`:237`). Their vote is dropped, as MLT's `survivingVotes` does (`games/most-likely-to/src/index.ts:177`–`:187`) |
 | Artist kicked during `vote`, after picking | The pick goes with them, as a kicked voter's vote does |
 | Author of the picked title kicked during `vote` | The pick stays, and the artist is not told: it would give away who wrote the title. The reveal stamps it "Written by Someone", and it credits nobody |
@@ -509,7 +510,7 @@ People screenshot the worst drawings to send to the group chat, so since #218 a 
 | Empty or over-length title | `titleError: "invalid"` (`games/real-or-nah/src/index.ts:436`–`:447`) |
 | A player who submits no title | No option, no fooling points. They may still vote |
 | Thin ballot at 3 players | Topped up with house titles, as above |
-| Only the artist is connected for a round | No titles can arrive; the round is skipped on the deadline. A skipped round does not count toward `TITLED_MAX` or the round number, so the shown count holds |
+| Only the artist is connected when the title timer runs out, or the VIP skips | With no title in, the round is skipped. A skipped round does not count toward `TITLED_MAX` or the round number, so the shown count holds. With any title in, the ballot opens as usual: the vote and reveal end on their own timers, and players who come back can still vote |
 | Fewer than `minPlayers` remain | RoomCore already ends the game (`plan/0001-platform-mvp.md:55`) |
 | Deploy mid-drawing | Sockets drop, the snapshot holds accepted chunks, the phone reconnects and re-sends from `myStrokeCounts` (`plan/0001-platform-mvp.md:22`, `CLAUDE.md`) |
 | A chunk with a stale `drawingId` (a late frame after the phase moved on) | No-op, same state, no broadcast |

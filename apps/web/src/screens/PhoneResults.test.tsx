@@ -6,6 +6,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ServerClock } from "@opg/ui";
 import {
   makeEndedEarlyResult,
+  makeRemovedGameResult,
   makeOldSaveResult,
   makePlayer,
   makePlayerView,
@@ -274,6 +275,35 @@ describe("PhoneResults, not completed", () => {
 
     expect(vibrate).not.toHaveBeenCalled();
     expect(screen.getByText("Priya ended the game early")).toBeTruthy();
+  });
+});
+
+describe("PhoneResults, a game that was taken down", () => {
+  it.each([
+    ["the VIP", "p1", false],
+    ["everyone else, who waits on the VIP", "p2", true],
+  ])("tells %s, blaming nobody and showing no score", (_who, you, waits) => {
+    renderLocalized(
+      <PhoneResults
+        view={makePlayerView({
+          you,
+          vipId: "p1",
+          players: [PRIYA, SAM],
+          lastResult: makeRemovedGameResult(),
+          sharedScreen: false,
+        })}
+        clock={{ now: () => FINISHED_AT }}
+      />,
+    );
+    expect(screen.getByText("That game is gone")).toBeTruthy();
+    expect(
+      screen.getByText("It was taken down mid-game. Everyone keeps their crowns."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/ended the game early/)).toBeNull();
+    expect(screen.queryByText(/points/)).toBeNull();
+    expect(
+      screen.queryByText("Waiting on Priya to pick the next game") !== null,
+    ).toBe(waits);
   });
 });
 

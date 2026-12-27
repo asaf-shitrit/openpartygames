@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@opg/i18n";
 import { SoundProvider } from "@opg/ui";
 import type { CueHandle, SoundEngine, SoundStatus } from "@opg/ui";
+import { landingGamesUpTo } from "../dev/made-up-games";
 import { LANDING_GAMES } from "../games";
 import { TvLanding } from "./TvLanding";
 
@@ -168,6 +169,19 @@ describe("TvLanding", () => {
       (el) => el.style.gridTemplateColumns === "repeat(2, minmax(0, 1fr))",
     );
     expect(showcaseGrid).toBeTruthy();
+  });
+
+  it("describes six games, and keeps ten to a name and a player range", () => {
+    const six = landingGamesUpTo(6, "en", LANDING_GAMES);
+    const ten = landingGamesUpTo(10, "en", LANDING_GAMES);
+    const blurb = six[0]?.blurb ?? "";
+    renderLanding(<TvLanding games={six} />);
+    expect(screen.getByText(blurb)).toBeTruthy();
+    cleanup();
+    renderLanding(<TvLanding games={ten} />);
+    expect(screen.queryByText(blurb)).toBeNull();
+    for (const game of ten) expect(screen.getByText(game.name)).toBeTruthy();
+    expect(screen.getAllByText(/3–8 players/)).toHaveLength(ten.length);
   });
 
   it("shows the how-to-play steps and the footer links", () => {

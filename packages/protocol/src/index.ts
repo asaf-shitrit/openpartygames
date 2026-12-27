@@ -145,6 +145,11 @@ export interface GameResultSummary {
   finishedAt: number;
   /** Best first; empty when the game ended early or has no awards. */
   awards: Award[];
+  /**
+   * True when a deploy took this game away while the room was playing it. `completed` is false
+   * and `scores` is empty: only the game itself could have read them out of its state.
+   */
+  gameRemoved?: true;
 }
 
 export interface ActiveGameView {
@@ -267,9 +272,13 @@ export const ERROR_CODES = [
   "not-joined",
   "not-vip",
   "not-enough-players",
+  // More people would be dealt in than the picked game seats.
+  "too-many-players",
   // Enough people are in the room; too few of them are connected right now.
   "players-away",
   "no-language-packs",
+  // The enabled packs hold too little for a game that cannot run short at this table size.
+  "not-enough-prompts",
   "game-in-progress",
   "invalid-action",
   "host-token-invalid",

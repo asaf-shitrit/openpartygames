@@ -10,7 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { imposterPreviews } from "@opg/game-imposter/preview";
-import { preloadGameUi } from "../games";
+import { preloadGameUi, REGISTERED_GAME_IDS } from "../games";
 import { LOADING_ATTRIBUTE } from "../loading";
 import {
   MOMENT_SOURCES,
@@ -114,13 +114,10 @@ describe("secondsLabel", () => {
 });
 
 describe("moment registry", () => {
-  it("offers moments from every game", () => {
-    expect(momentGameIds(DEV_MOMENTS)).toEqual([
-      "imposter",
-      "real-or-nah",
-      "most-likely-to",
-      "doodle-bluff",
-    ]);
+  it("offers moments from every game that has a timed one", () => {
+    // Sketch Phone's replay moves on when its presenter taps Next, so there is no clock to scrub.
+    const timed = REGISTERED_GAME_IDS.filter((id) => id !== "sketch-phone");
+    expect(momentGameIds(DEV_MOMENTS)).toEqual(timed);
   });
 
   it.each(MOMENT_SOURCES.map((source) => [source.gameId, source]))(

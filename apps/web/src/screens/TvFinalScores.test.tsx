@@ -11,7 +11,7 @@ import {
   spyAnimate,
   stubReducedMotion,
 } from "./fixtures/motion";
-import { makeHostView, makePlayer, makeResult } from "./fixtures/room";
+import { makeHostView, makePlayer, makeRemovedGameResult, makeResult } from "./fixtures/room";
 import { TvFinalScores, finaleMusic } from "./TvFinalScores";
 
 /** These screens read their copy from the dictionary, so every render needs a provider. */
@@ -264,6 +264,24 @@ describe("TvFinalScores, not completed", () => {
 
     expect(engine.cues).toEqual([]);
     expect(screen.getAllByText("Game over").length).toBeGreaterThan(0);
+  });
+});
+
+describe("TvFinalScores, a game that was taken down", () => {
+  it("says so, with no scoreboard, and who picks next", () => {
+    renderLocalized(
+      <TvFinalScores
+        view={makeHostView({
+          players: [PRIYA, SAM],
+          lastResult: makeRemovedGameResult(),
+        })}
+      />,
+    );
+    expect(screen.getByText("That game is gone")).toBeTruthy();
+    expect(screen.queryByText("Game over")).toBeNull();
+    expect(screen.queryByText("Final scores")).toBeNull();
+    expect(screen.getByText("Priya")).toBeTruthy();
+    expect(screen.getByText("picks the next game from their phone")).toBeTruthy();
   });
 });
 

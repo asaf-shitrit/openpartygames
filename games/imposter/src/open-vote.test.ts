@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlayerId } from "@opg/protocol";
 import { createRoom } from "@opg/sdk";
+import { startIdOf } from "@opg/sdk/testing";
 import type { RoomCore, WordPairContent } from "@opg/sdk";
 import { imposter } from "./index";
 import { DISCUSS_MS, imposterPlayerViewSchema } from "./state";
@@ -47,8 +48,8 @@ function roomInDiscuss() {
   }
   const caller = { kind: "player" as const, playerId: vip };
   room.handle(caller, { t: "pick-game", gameId: imposter.id }, 0);
-  room.handle(caller, { t: "start-game" }, 0);
-  room.beginGame(CONTENT, 0);
+  const { effects } = room.handle(caller, { t: "start-game" }, 0);
+  room.beginGame(CONTENT, 0, startIdOf(effects));
   const now = room.nextDeadline() ?? 0;
   room.tick(now); // word-check -> clues
   for (let turns = 0; viewOf(room, vip, now).phase === "clues"; turns += 1) {

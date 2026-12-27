@@ -22,7 +22,7 @@ export const picker: Dictionary["picker"] = {
   packs: "חפיסות",
   gamePacks: "חפיסות {game}",
   noPacksYet: "אין עדיין חפיסות למשחק הזה.",
-  adultPacksNote: "חפיסות למבוגרים כבויות עד שה-VIP מדליק אותן.",
+  adultPacksNote: "חפיסות למבוגרים כבויות, ונדלקות רק בטלפון של ה-VIP.",
   addSharedScreen: "הוסיפו מסך משותף",
   sharedScreenOnRoom: "מסך משותף פעיל בחדר הזה.",
   sharedScreenWaiting: "מחכים שהמסך המשותף יפתח את החדר.",

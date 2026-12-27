@@ -1120,6 +1120,36 @@ describe("api e2e", () => {
     await closeAll(lobby, [rejoined]);
   });
 
+  it("closes a player's oldest socket for a fifth, and one budget covers the rest", async () => {
+    const lobby = await makeLobby();
+    const [first] = lobby.players;
+    if (!first) throw new Error("nobody joined");
+    const token = first.token ?? "";
+    const reopen = () => playerClient(lobby.code, "", token);
+    const second = await reopen();
+    const third = await reopen();
+    const fourth = await reopen();
+    expect(first.closed).toBe(false);
+
+    const fifth = await reopen();
+
+    await expect.poll(() => first.closed, { timeout: WAIT_MS }).toBe(true);
+    const tabs = [second, third, fourth, fifth];
+    expect(tabs.map((tab) => tab.closed)).toEqual([false, false, false, false]);
+    expect(tabs.map((tab) => tab.playerId)).toEqual(tabs.map(() => first.playerId));
+    const seat = hostViewOf(lobby.host).players.find((p) => p.id === first.playerId);
+    expect(seat?.connected).toBe(true);
+
+    // 160 frames in one go, 40 through each tab: every tab is inside a budget of its own.
+    for (const tab of tabs) {
+      for (let i = 0; i < 40; i += 1) tab.sendRaw("not json");
+    }
+    const refused = () =>
+      tabs.some((tab) => tab.errors.some((error) => error.code === "rate-limited"));
+    await expect.poll(refused, { timeout: WAIT_MS }).toBe(true);
+    await closeAll(lobby, tabs);
+  });
+
   it("creates a shared-screen room when POST /api/rooms has no body", async () => {
     const { code, hostToken } = await newRoom();
     const host = await hostClient(code, hostToken);
@@ -1304,6 +1334,9 @@ describe("api e2e", () => {
     const phaseStartedAt = reveal?.timerStartedAt ?? 0;
     expect(reveal?.nextAt).toBe(phaseStartedAt + 9000);
 
+    // A phase is told apart by the millisecond it began in. No thumb is as quick as this client,
+    // which can answer the reveal in the millisecond it opened and have the next vote begin there too.
+    await sleep(20);
     vip.send({ t: "skip-phase", phaseStartedAt });
     vip.send({ t: "skip-phase", phaseStartedAt });
     // A refused message answers after both taps, so by then the second has had its chance.

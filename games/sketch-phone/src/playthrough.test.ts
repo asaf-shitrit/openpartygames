@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { DrawingPromptContent } from "@opg/sdk";
 import type { PlayerId } from "@opg/protocol";
 import { createRoom, restoreRoom } from "@opg/sdk";
-import { createMemoryContentSource, runBotPlaythrough } from "@opg/sdk/testing";
+import { createMemoryContentSource, runBotPlaythrough, startIdOf } from "@opg/sdk/testing";
 import type { Caller } from "@opg/sdk";
 import type { ServerMessage } from "@opg/protocol";
 import { sketchPhone } from "./index";
@@ -109,8 +109,7 @@ describe("snapshot round-trip mid-game", () => {
     const vip: Caller = { kind: "player", playerId: playerIds[0] ?? "" };
     room.handle(vip, { t: "pick-game", gameId: sketchPhone.id }, clock);
     const startRes = room.handle(vip, { t: "start-game" }, clock);
-    expect(startRes.effects.some((e) => e.type === "load-content")).toBe(true);
-    room.beginGame(PACK, clock);
+    room.beginGame(PACK, clock, startIdOf(startRes.effects));
 
     for (const playerId of playerIds) {
       clock += 1;

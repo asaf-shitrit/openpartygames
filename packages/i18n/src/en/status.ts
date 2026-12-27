@@ -61,10 +61,10 @@ export const status = {
   connectingTitle: "Connecting…",
   connectingReconnecting: "Reconnecting to the room.",
   connectingFinding: "Finding the room.",
-  // The other half of the ErrorCode copy. `common` holds seven of the seventeen codes as errorX
+  // The other half of the ErrorCode copy. `common` holds nine of the nineteen codes as errorX
   // keys; these ten had no translation at all, so a Hebrew player read the server's raw English.
   // They belong beside their siblings in `common` — this is the file the fix could reach, and
-  // gathering all seventeen into one home is a tidy-up worth doing later.
+  // gathering all nineteen into one home is a tidy-up worth doing later.
   errorRoomNotFound: "No room with that code. Check the letters.",
   errorNotJoined: "You're not in this room yet. Join again.",
   errorNotVip: "Only the VIP can do that.",

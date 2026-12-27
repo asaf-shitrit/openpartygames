@@ -1,7 +1,7 @@
 // What PlayerApp reads out of a room view, as pure functions: whether the error on screen is
 // still true, and which round the screen is showing. Both are decisions about server state
 // rather than about pixels, so they live here and are table-tested.
-import { MIN_PLAYERS } from "@opg/protocol";
+import { MAX_PLAYERS, MIN_PLAYERS } from "@opg/protocol";
 import type {
   ActiveGameView,
   ErrorCode,
@@ -30,6 +30,7 @@ const ROSTER_ERROR_CODES = new Set<ErrorCode>([
 const START_ERROR_CODES = new Set<ErrorCode>([
   "invalid-action",
   "no-language-packs",
+  "not-enough-prompts",
   "start-failed",
 ]);
 
@@ -37,6 +38,17 @@ const START_ERROR_CODES = new Set<ErrorCode>([
 export function readyPlayerCount(view: PlayerRoomView): number {
   return view.players.filter((p) => p.connected && !p.waitingForNextGame)
     .length;
+}
+
+/**
+ * Whether the picked game now has a seat for everyone the room might deal in. A phone that only
+ * just dropped off counts, as it does on the server, so this can hold on a little too long but
+ * never clears a refusal the VIP has not had time to read.
+ */
+function fitsTheGame(view: PlayerRoomView): boolean {
+  const seated = view.players.filter((p) => !p.waitingForNextGame).length;
+  const game = view.games.find((g) => g.id === view.selectedGameId);
+  return seated <= (game?.maxPlayers ?? MAX_PLAYERS);
 }
 
 function minPlayersFor(view: PlayerRoomView): number {
@@ -56,6 +68,7 @@ export function errorOutlived(code: ErrorCode, view: PlayerRoomView): boolean {
   if (JOIN_ERROR_CODES.has(code)) return true;
   if (ROSTER_ERROR_CODES.has(code))
     return readyPlayerCount(view) >= minPlayersFor(view);
+  if (code === "too-many-players") return view.phase !== "lobby" || fitsTheGame(view);
   if (code === "game-in-progress") return view.phase === "lobby";
   if (START_ERROR_CODES.has(code)) return view.phase !== "lobby";
   return false;

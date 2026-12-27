@@ -2,6 +2,7 @@
 // after the other must not see a prompt twice. Only the worker registers both games.
 import { describe, expect, it } from "vitest";
 import { createRoom, type Caller, type GameContent, type RoomCore } from "@opg/sdk";
+import { startIdOf } from "@opg/sdk/testing";
 import { GAMES } from "./games";
 
 const HOST_TOKEN = "host-secret";
@@ -51,8 +52,8 @@ describe("two games on one kind of content", () => {
     const { room, vip } = openRoom();
     const dealt = gameIds.map((gameId) => {
       room.handle(vip, { t: "pick-game", gameId }, 0);
-      room.handle(vip, { t: "start-game" }, 0);
-      room.beginGame(CONTENT, 0);
+      const { effects } = room.handle(vip, { t: "start-game" }, 0);
+      room.beginGame(CONTENT, 0, startIdOf(effects));
       const prompts = promptsDealt(room);
       expect(prompts).toHaveLength(NEEDED[gameId]);
       room.handle(vip, { t: "end-game" }, 0);

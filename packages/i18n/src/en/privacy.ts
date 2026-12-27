@@ -10,9 +10,9 @@ export const privacy = {
   statsTitle: "Anonymous game stats",
   statsBody:
     "We count games started and finished, how many players joined, how long a game ran, and roughly how much server time it used. No names, no personal information.",
-  roomTextTitle: "Your name and answers stay in the room",
+  roomTextTitle: "Shown only in your room",
   roomTextBody:
-    "Only your room sees player text and drawings, and we never save them. Players can keep a picture, made on their own phone.",
+    "We save answers and drawings until the game ends. Names, avatars and scores stay until about two hours after the last device disconnects. Cloudflare backups may last up to 30 more days.",
   rateLimitsTitle: "Room codes and rate limits",
   rateLimitsBody:
     "When a room is created and when someone joins, we briefly count requests per IP address to stop abuse.",

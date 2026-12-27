@@ -611,6 +611,164 @@ describe("PlayerApp", () => {
     expect(socket.sent).toContain(JSON.stringify({ t: "end-game" }));
   });
 
+  it("names the current phase when the VIP taps Skip this part", async () => {
+    sessionStorage.setItem("opg:avatarPicked:BKTZ:p1", "1");
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider>
+        <PlayerApp code="BKTZ" />
+      </LocaleProvider>,
+    );
+    const socket = joinPlayer();
+    const preview = realOrNahPreviews.find((p) => p.surface === "phone");
+    if (!preview) throw new Error("missing phone preview");
+    const room = preview.room;
+    if (room.role !== "player" || room.game === null) {
+      throw new Error("expected a phone room with a game");
+    }
+    const game = { ...room.game, timerStartedAt: 5000 };
+
+    act(() =>
+      socket.receive({
+        t: "state",
+        view: {
+          ...room,
+          game,
+          players: room.players.map((p) =>
+            Object.assign({}, p, { isVip: p.id === room.you }),
+          ),
+        },
+      }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Skip this part" }));
+    expect(socket.sent).toContain(
+      JSON.stringify({ t: "skip-phase", phaseStartedAt: 5000 }),
+    );
+  });
+
+  it("carries phaseStartedAt when a Skip tapped during a blip flushes on reconnect", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      sessionStorage.setItem("opg:avatarPicked:BKTZ:p1", "1");
+      const user = userEvent.setup({
+        advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      });
+      render(
+        <LocaleProvider>
+          <PlayerApp code="BKTZ" />
+        </LocaleProvider>,
+      );
+      const firstSocket = joinPlayer();
+      const preview = realOrNahPreviews.find((p) => p.surface === "phone");
+      if (!preview) throw new Error("missing phone preview");
+      const room = preview.room;
+      if (room.role !== "player" || room.game === null) {
+        throw new Error("expected a phone room with a game");
+      }
+      const game = { ...room.game, timerStartedAt: 5000 };
+
+      act(() =>
+        firstSocket.receive({
+          t: "state",
+          view: {
+            ...room,
+            game,
+            players: room.players.map((p) =>
+              Object.assign({}, p, { isVip: p.id === room.you }),
+            ),
+          },
+        }),
+      );
+
+      // Connection drops right before the VIP taps Skip this part.
+      act(() => firstSocket.serverClose());
+      await user.click(screen.getByRole("button", { name: "Skip this part" }));
+
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      const nextSocket = lastSocket();
+      act(() => nextSocket.open());
+      expect(nextSocket.sent).toContain(
+        JSON.stringify({ t: "skip-phase", phaseStartedAt: 5000 }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives a waiting player who became VIP the in-game Skip and End game controls", async () => {
+    sessionStorage.setItem("opg:avatarPicked:BKTZ:p1", "1");
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider>
+        <PlayerApp code="BKTZ" />
+      </LocaleProvider>,
+    );
+    const socket = joinPlayer();
+    act(() =>
+      socket.receive({
+        t: "state",
+        view: makePlayerView({
+          phase: "in-game",
+          vipId: "p1",
+          you: "p1",
+          players: [
+            makePlayer({ id: "p1", isVip: true, waitingForNextGame: true }),
+            makePlayer({ id: "p2", name: "Sam", connected: false }),
+          ],
+          game: {
+            id: "imposter",
+            view: null,
+            stage: null,
+            canReact: false,
+            deadline: 15_000,
+            timerStartedAt: 5_000,
+          },
+        }),
+      }),
+    );
+
+    expect(screen.getByText(/You're in,/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Skip this part" }));
+    expect(socket.sent).toContain(
+      JSON.stringify({ t: "skip-phase", phaseStartedAt: 5_000 }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "End game" }));
+    await user.click(screen.getByRole("button", { name: "Yes, end it" }));
+    expect(socket.sent).toContain(JSON.stringify({ t: "end-game" }));
+  });
+
+  it("hides the VIP game bar while a waiting VIP is still in the starting beat", () => {
+    sessionStorage.setItem("opg:avatarPicked:BKTZ:p1", "1");
+    render(
+      <LocaleProvider>
+        <PlayerApp code="BKTZ" />
+      </LocaleProvider>,
+    );
+    const socket = joinPlayer();
+    act(() =>
+      socket.receive({
+        t: "state",
+        view: makePlayerView({
+          phase: "starting",
+          vipId: "p1",
+          you: "p1",
+          players: [
+            makePlayer({ id: "p1", isVip: true, waitingForNextGame: true }),
+          ],
+          game: null,
+        }),
+      }),
+    );
+
+    expect(screen.getByText(/already running/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Skip this part" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "End game" })).toBeNull();
+  });
+
   describe("Next on a reveal", () => {
     /** A Real or Nah phone in a reveal whose beat landed long ago, for the VIP or for anyone else. */
     function receiveReveal(isVip: boolean) {

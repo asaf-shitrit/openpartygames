@@ -789,6 +789,30 @@ function NotCompletedView({
   );
 }
 
+/** For a game a deploy took away mid-play: what happened, and who picks the next one. */
+function RemovedGameView({ t, view }: { t: Dictionary; view: HostRoomView }) {
+  return (
+    <TvPage>
+      <TvHeader variant="brand" roomCode={view.code} />
+      <div
+        style={{
+          flexGrow: 1,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 24,
+          textAlign: "center",
+        }}
+      >
+        <Marker level={1} size={76}>{t.results.gameRemoved}</Marker>
+        <div style={{ fontSize: 38, lineHeight: 1.35 }}>{t.results.gameRemovedDetail}</div>
+      </div>
+      <FinalScoresFooter t={t} vip={vipName(t, view.players, view.vipId)} />
+    </TvPage>
+  );
+}
+
 interface FinaleBodyProps {
   t: Dictionary;
   view: HostRoomView;
@@ -1009,6 +1033,7 @@ export function TvFinalScores({
   useBeatEntries(beats, moment, (beat) => playCueOnEnter(beat, play));
 
   if (result === null) return <EmptyFinalScores t={t} code={view.code} />;
+  if (result.gameRemoved) return <RemovedGameView t={t} view={view} />;
   if (!completedOf(result))
     return <NotCompletedView t={t} view={view} ranked={ranked} />;
 

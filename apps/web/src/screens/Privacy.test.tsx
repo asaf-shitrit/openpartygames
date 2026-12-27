@@ -24,7 +24,7 @@ describe("Privacy", () => {
     expect(screen.getByText("No account, no profile")).toBeTruthy();
     expect(screen.getByText("No cookies, no ad trackers")).toBeTruthy();
     expect(screen.getByText("Anonymous game stats")).toBeTruthy();
-    expect(screen.getByText("Your name and answers stay in the room")).toBeTruthy();
+    expect(screen.getByText("Shown only in your room")).toBeTruthy();
     expect(screen.getByText("Room codes and rate limits")).toBeTruthy();
     expect(screen.getByText("Questions or fixes")).toBeTruthy();
   });

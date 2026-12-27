@@ -2,6 +2,7 @@
 // state.history (one entry per shown drawing's reveal) and the current roster.
 import type { Award, PlayerId } from "@opg/protocol";
 import { MAX_AWARDS } from "@opg/protocol";
+import { topAward } from "@opg/sdk";
 import type { DoodleRoundRecord, DoodleState } from "./state";
 
 const PEN_OF_THE_PEOPLE_THRESHOLD = 2;
@@ -9,23 +10,6 @@ const MASTER_FORGER_THRESHOLD = 2;
 const SHARP_EYE_THRESHOLD = 2;
 const ABSTRACT_ARTIST_THRESHOLD = 2;
 const MUSE_THRESHOLD = 2;
-
-/** The award for the top count(s) at or above threshold, or null when nobody qualifies. */
-function topAward(id: string, counts: Record<PlayerId, number>, threshold: number): Award | null {
-  let top = 0;
-  let leaders: PlayerId[] = [];
-  for (const playerId of Object.keys(counts)) {
-    const value = counts[playerId] ?? 0;
-    if (value < threshold) continue;
-    if (value > top) {
-      top = value;
-      leaders = [playerId];
-    } else if (value === top) {
-      leaders.push(playerId);
-    }
-  }
-  return leaders.length > 0 ? { id, playerIds: leaders, value: top } : null;
-}
 
 function bumpBy(counts: Record<PlayerId, number>, playerId: PlayerId, amount: number): void {
   if (amount <= 0) return;

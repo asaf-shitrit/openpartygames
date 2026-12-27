@@ -3,22 +3,15 @@ import { en } from "./dictionary";
 import { gameBlurb, gameLandingBlurb, gameName } from "./game-copy";
 import { he } from "./he";
 
-const IDS = ["imposter", "real-or-nah", "most-likely-to", "doodle-bluff"];
-
+// Games depend on this package, so it cannot ask which ones there are. scripts/game-registry.test.ts
+// holds every game the Worker serves to having a name and both blurbs here, in each language.
 describe("game copy", () => {
-  it("names each shipped game in the room's UI language", () => {
+  it("names a shipped game in the room's UI language", () => {
     expect(gameName(he, "imposter", "Imposter")).toBe("מתחזה");
     expect(gameName(he, "real-or-nah", "Real or Nah")).toBe("אמת או לא");
     expect(gameName(en, "doodle-bluff", "x")).toBe("Doodle Bluff");
-  });
-
-  it("gives every shipped game a blurb of its own in each language", () => {
-    for (const id of IDS) {
-      expect(gameBlurb(he, id, "fallback")).not.toBe("fallback");
-      expect(gameBlurb(he, id, "fallback")).toMatch(/[א-ת]/);
-      expect(gameLandingBlurb(he, id, "fallback")).toMatch(/[א-ת]/);
-      expect(gameBlurb(en, id, "fallback")).not.toBe("fallback");
-    }
+    expect(gameName(en, "most-likely-to", "x")).toBe("Most Likely To");
+    expect(gameName(en, "sketch-phone", "x")).toBe("Sketch Phone");
   });
 
   it("falls back to the server's text for a game it has no copy for", () => {

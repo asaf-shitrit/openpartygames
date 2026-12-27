@@ -1,5 +1,7 @@
-// The VIP's in-game controls: skip the current phase, then end the game.
-import { expect, test } from "@playwright/test";
+// The VIP's controls: the lobby's length and pace, then in a game skip the current phase, move a
+// landed reveal on, and end the game.
+import { expect, test, type Page } from "@playwright/test";
+import { REVEAL_LANDED_MS } from "../../games/most-likely-to/src/state";
 import {
   expectTvLobby,
   findVip,
@@ -7,6 +9,7 @@ import {
   startGame,
   startRoom,
 } from "./harness";
+import { assertLayout } from "./layout-check";
 
 test("the VIP skips a phase and ends the game for everyone", async ({
   page,
@@ -42,6 +45,71 @@ test("the VIP skips a phase and ends the game for everyone", async ({
     .getByRole("button", { name: "Pick the next game" })
     .click();
   await expect(vip.page.getByText("You're the VIP")).toBeVisible();
+
+  await Promise.all(phones.map((phone) => phone.context.close()));
+});
+
+/** One of the lobby's two-answer rows, such as Length. */
+function roomOption(vip: Page, row: string, answer: string) {
+  return vip.getByRole("group", { name: row }).getByRole("button", { name: answer });
+}
+
+/**
+ * The Next button even while it is hidden. The VIP's is in the page from the start of the reveal,
+ * so a phone with none, hidden or not, is one that never gets it.
+ */
+function mountedNext(phone: Page) {
+  return phone.getByRole("button", { name: "Next", exact: true, includeHidden: true });
+}
+
+test("the VIP sets a quick, relaxed game and moves a landed reveal on with Next", async ({ page, browser }) => {
+  const code = await startRoom(page);
+  await expectTvLobby(page, code);
+  const phones = await joinPhones(browser, page, code, ["Ava", "Ben", "Cleo"]);
+  const vip = await findVip(phones);
+  const others = phones.filter((phone) => phone !== vip);
+
+  await roomOption(vip.page, "Length", "Quick").click();
+  await roomOption(vip.page, "Pace", "Relaxed").click();
+  await expect(roomOption(vip.page, "Length", "Quick")).toHaveAttribute("aria-pressed", "true");
+  await expect(roomOption(vip.page, "Pace", "Relaxed")).toHaveAttribute("aria-pressed", "true");
+  await startGame(vip.page, "Most Likely To");
+
+  // What the options change: 6 prompts instead of 10, and 45 seconds to vote instead of 30.
+  await expect(page.getByText("Prompt 1 of 6")).toBeVisible();
+  await expect(page.getByRole("timer")).toContainText(/0:(3[1-9]|4\d)/);
+
+  const next = vip.page.getByRole("button", { name: "Next", exact: true });
+  await expect(mountedNext(vip.page)).toHaveCount(0);
+
+  const beforeReveal = Date.now();
+  await vip.page.getByRole("button", { name: "Skip this part" }).click();
+  await expect(mountedNext(vip.page)).toHaveCount(1);
+  await expect(next).toBeHidden();
+  // Timed from before the reveal began, so a slow machine can only make the wait longer.
+  await expect(next).toBeVisible();
+  expect(Date.now() - beforeReveal).toBeGreaterThanOrEqual(REVEAL_LANDED_MS);
+  await assertLayout(vip.page, "phone", "most-likely-to reveal with Next (VIP)");
+  await Promise.all(
+    others.map(async (phone) => {
+      await expect(phone.page.getByTestId("reveal-content")).toBeVisible();
+      await expect(mountedNext(phone.page)).toHaveCount(0);
+    }),
+  );
+
+  // Both taps in one go: between the clicks of a `dblclick` the room could answer, and the second
+  // would land on nothing.
+  await next.evaluate((button: HTMLElement) => {
+    button.click();
+    button.click();
+  });
+  // The VIP's vote follows both taps down one socket. Had the second skipped as well, round 2's
+  // vote would be over and this one could only count in round 3.
+  await vip.page.getByRole("button", { name: /'s avatar/ }).first().click();
+  await vip.page.getByRole("button", { name: /Lock in vote/ }).click();
+  await expect(page.getByText("1 of 3 voted")).toBeVisible();
+  await expect(page.getByText("Prompt 2 of 6")).toBeVisible();
+  await Promise.all(phones.map((phone) => expect(mountedNext(phone.page)).toHaveCount(0)));
 
   await Promise.all(phones.map((phone) => phone.context.close()));
 });

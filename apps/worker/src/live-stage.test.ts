@@ -2,34 +2,16 @@
 // whole bot game: during a reveal the TV's own view, word for word, and nothing at any other time.
 import { describe, expect, it } from "vitest";
 import type { PlayerId } from "@opg/protocol";
-import { createRng, createRoom, type AnyGame, type ContentKind, type GameContent, type RoomCore } from "@opg/sdk";
+import { createRng, createRoom, type AnyGame, type RoomCore } from "@opg/sdk";
+import { startIdOf } from "@opg/sdk/testing";
+import { makeContent } from "./fixtures/content";
 import { GAMES } from "./games";
 
 const HOST_TOKEN = "host-secret";
 const PLAYERS = ["Maya", "Leo", "Nia", "Dov"];
 const MAX_STEPS = 2000;
-
-const numbers = Array.from({ length: 40 }, (_, i) => i);
-
-const CONTENT = {
-  "word-pairs": { kind: "word-pairs", items: numbers.map((i) => ({ crew: `crew${i}`, decoy: `decoy${i}` })) },
-  facts: {
-    kind: "facts",
-    items: numbers.map((i) => ({
-      id: `fact-${i}`,
-      prompt: `Fact ${i} is ____.`,
-      answer: `answer ${i}`,
-      alternates: [],
-      decoys: ["one lie", "two lies", "three lies"],
-      source: { title: "Source", url: "https://example.org" },
-    })),
-  },
-  superlatives: { kind: "superlatives", items: numbers.map((i) => ({ id: `s-${i}`, prompt: `do thing ${i}` })) },
-  "drawing-prompts": {
-    kind: "drawing-prompts",
-    items: numbers.map((i) => ({ id: `d-${i}`, prompt: `a thing ${i}`, houseTitles: ["a lamp", "a tree", "a sock"] })),
-  },
-} satisfies Record<ContentKind, GameContent>;
+/** More than any game deals. */
+const CONTENT = makeContent(40);
 
 function join(room: RoomCore, name: string): PlayerId {
   room.handle({ kind: "anonymous" }, { t: "join", name }, 0);
@@ -64,8 +46,8 @@ function openGame(game: AnyGame, sharedScreen: boolean): LiveGame {
     0,
   );
   const playerIds = PLAYERS.map((name) => join(room, name));
-  room.handle({ kind: "player", playerId: playerIds[0] ?? "" }, { t: "start-game" }, 0);
-  room.beginGame(content, 0);
+  const { effects } = room.handle({ kind: "player", playerId: playerIds[0] ?? "" }, { t: "start-game" }, 0);
+  room.beginGame(content, 0, startIdOf(effects));
   return { room, playerIds, joiner: join(room, "Late") };
 }
 

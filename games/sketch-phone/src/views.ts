@@ -71,9 +71,12 @@ function linkCountOf(state: SketchState, chain: number | null): number {
   return chain === null ? dealRounds(state) : chainLinks(state, chain).length;
 }
 
+/**
+ * Votes per link, only once the vote has closed. Every vote is its own broadcast, so a live count
+ * next to `votedIds` would tell anyone comparing two messages who voted for what.
+ */
 function countsOf(state: SketchState, chain: number | null): Record<string, number> | null {
-  if (chain === null) return null;
-  if (state.phase !== "vote" && state.phase !== "favourite") return null;
+  if (state.phase !== "favourite" || chain === null) return null;
   return voteCountsOf(state, chain);
 }
 
@@ -142,8 +145,9 @@ function optionsOf(state: SketchState, playerId: PlayerId): SketchPlayerOption[]
   }));
 }
 
+/** Votes on the player's own link; 0 until the vote has closed, for the same reason as `countsOf`. */
 function myLinkVotes(state: SketchState, playerId: PlayerId, chain: number | null): number {
-  if (chain === null) return 0;
+  if (state.phase !== "favourite" || chain === null) return 0;
   const mine = chainLinks(state, chain).find((link) => link.authorId === playerId);
   return mine === undefined ? 0 : votesOn(state, mine.id);
 }

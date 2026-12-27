@@ -4,6 +4,7 @@ import { format, gameLandingBlurb, gameName, useLocale } from "@opg/i18n";
 import type { Dictionary } from "@opg/i18n";
 import { ApiError, createRoom } from "../api";
 import { LANDING_GAMES, fewestPlayers, takesWholeRow } from "../games";
+import type { LandingGame } from "../games";
 import { GITHUB_URL } from "../links";
 import { Link, navigate } from "../router";
 import {
@@ -17,14 +18,16 @@ import {
   TvHeader,
   useSound,
 } from "@opg/ui";
+import { cardDensity } from "./card-density";
+import type { CardDensity } from "./card-density";
 import { TvPage } from "./shared";
 import { ShowOnTvChip } from "./ShowOnTv";
 import { TvFullTonight } from "./TvFullTonight";
 
-function steps(t: Dictionary["landing"]) {
+function steps(t: Dictionary["landing"], games: readonly LandingGame[]) {
   return [
     { n: "1", text: t.step1, tilt: -1.5 },
-    { n: "2", text: format(t.step2, { min: fewestPlayers(LANDING_GAMES) }), tilt: 1 },
+    { n: "2", text: format(t.step2, { min: fewestPlayers(games) }), tilt: 1 },
     { n: "3", text: t.step3, tilt: -0.5 },
   ];
 }
@@ -106,32 +109,89 @@ function LandingHero({
  * last row, so its blurb fits on one line and nothing sits beside an empty half. `wide` (one
  * or two games) keeps the original single-column story-card look.
  */
-function showcaseColumns(gameCount: number): number {
-  return gameCount <= 2 ? 1 : 2;
+interface ShowcaseMetrics {
+  columns: 1 | 2;
+  gridGap: number;
+  padding: string;
+  gap: number;
+  name: number;
+  avatar: number;
+  /** Null leaves the description off the card: past six games there is no room for it. */
+  blurb: number | null;
+  blurbLineHeight: number;
 }
 
-function GameShowcase({ playersRangeTemplate }: { playersRangeTemplate: string }) {
+const SHOWCASE_METRICS = {
+  wide: {
+    columns: 1,
+    gridGap: 28,
+    padding: "24px 32px",
+    gap: 10,
+    name: 56,
+    avatar: 76,
+    blurb: 30,
+    blurbLineHeight: 1.3,
+  },
+  dense: {
+    columns: 2,
+    gridGap: 12,
+    padding: "18px 22px",
+    gap: 6,
+    name: 38,
+    avatar: 48,
+    blurb: 28,
+    blurbLineHeight: 1.3,
+  },
+  snug: {
+    columns: 2,
+    gridGap: 10,
+    padding: "10px 22px",
+    gap: 2,
+    name: 34,
+    avatar: 44,
+    blurb: 28,
+    blurbLineHeight: 1.2,
+  },
+  compact: {
+    columns: 2,
+    gridGap: 12,
+    padding: "12px 22px",
+    gap: 4,
+    name: 36,
+    avatar: 44,
+    blurb: null,
+    blurbLineHeight: 1.3,
+  },
+} satisfies Record<CardDensity, ShowcaseMetrics>;
+
+function GameShowcase({
+  games,
+  playersRangeTemplate,
+}: {
+  games: readonly LandingGame[];
+  playersRangeTemplate: string;
+}) {
   const { t } = useLocale();
-  const wide = showcaseColumns(LANDING_GAMES.length) === 1;
+  const metrics = SHOWCASE_METRICS[cardDensity(games.length)];
   return (
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: `repeat(${showcaseColumns(LANDING_GAMES.length)}, minmax(0, 1fr))`,
-        gap: wide ? 28 : 12,
+        gridTemplateColumns: `repeat(${metrics.columns}, minmax(0, 1fr))`,
+        gap: metrics.gridGap,
       }}
     >
-      {LANDING_GAMES.map((game, index) => (
+      {games.map((game, index) => (
         <Card
           key={game.id}
           variant={index === 0 ? "L" : "Malt"}
           tilt={index === 0 ? -1.5 : 1}
           style={{
-            padding: wide ? "24px 32px" : "18px 22px",
+            padding: metrics.padding,
             display: "flex",
             flexDirection: "column",
-            gap: wide ? 10 : 6,
-            gridColumn: takesWholeRow(index, LANDING_GAMES.length) ? "1 / -1" : undefined,
+            gap: metrics.gap,
+            gridColumn: takesWholeRow(index, games.length) ? "1 / -1" : undefined,
           }}
         >
           {index === 0 ? (
@@ -145,12 +205,14 @@ function GameShowcase({ playersRangeTemplate }: { playersRangeTemplate: string }
               gap: 16,
             }}
           >
-            <Marker size={wide ? 56 : 38}>{gameName(t, game.id, game.name)}</Marker>
-            <Avatar id={game.avatar} size={wide ? 76 : 48} />
+            <Marker size={metrics.name}>{gameName(t, game.id, game.name)}</Marker>
+            <Avatar id={game.avatar} size={metrics.avatar} />
           </div>
-          <div style={{ fontSize: wide ? 30 : 28, lineHeight: 1.3 }}>
-            {gameLandingBlurb(t, game.id, game.blurb)}
-          </div>
+          {metrics.blurb === null ? null : (
+            <div style={{ fontSize: metrics.blurb, lineHeight: metrics.blurbLineHeight }}>
+              {gameLandingBlurb(t, game.id, game.blurb)}
+            </div>
+          )}
           <div
             style={{
               fontSize: 28,
@@ -170,7 +232,13 @@ function GameShowcase({ playersRangeTemplate }: { playersRangeTemplate: string }
   );
 }
 
-function StepsRow({ t }: { t: Dictionary["landing"] }) {
+function StepsRow({
+  t,
+  games,
+}: {
+  t: Dictionary["landing"];
+  games: readonly LandingGame[];
+}) {
   return (
     <div
       style={{
@@ -179,7 +247,7 @@ function StepsRow({ t }: { t: Dictionary["landing"] }) {
         gap: 32,
       }}
     >
-      {steps(t).map((step) => (
+      {steps(t, games).map((step) => (
         <StickyNote
           key={step.n}
           tilt={step.tilt}
@@ -234,7 +302,7 @@ function LandingFooter({ t }: { t: Dictionary["landing"] }) {
   );
 }
 
-export function TvLanding() {
+export function TvLanding({ games = LANDING_GAMES }: { games?: readonly LandingGame[] }) {
   const { t } = useLocale();
   const { unlock } = useSound();
   const { locale } = useLocale();
@@ -284,17 +352,17 @@ export function TvLanding() {
           // hero, five games left each card about 340px, which wrapped every blurb and player
           // range one line further and put the three rows 39px past the stage's bottom edge.
           gridTemplateColumns:
-            LANDING_GAMES.length > 4 ? "760px minmax(0, 1fr)" : "1000px minmax(0, 1fr)",
+            games.length > 4 ? "760px minmax(0, 1fr)" : "1000px minmax(0, 1fr)",
           gap: 72,
           flexGrow: 1,
           alignItems: "center",
         }}
       >
         <LandingHero busy={busy} error={error} onStart={handleStart} t={t.landing} />
-        <GameShowcase playersRangeTemplate={t.lobby.playersRange} />
+        <GameShowcase games={games} playersRangeTemplate={t.lobby.playersRange} />
       </div>
 
-      <StepsRow t={t.landing} />
+      <StepsRow t={t.landing} games={games} />
 
       <LandingFooter t={t.landing} />
     </TvPage>

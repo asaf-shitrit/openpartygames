@@ -11,8 +11,8 @@ description: Check a change to OpenPartyGames end to end before calling it done.
 
 ```sh
 git fetch -q origin
-git diff --stat "$(git merge-base origin/main HEAD)"   # commits plus uncommitted edits
-git status --short                                      # new files the diff leaves out
+git diff --merge-base --stat origin/main   # commits plus uncommitted edits
+git status --short                         # new files the diff leaves out
 ```
 
 On a stacked PR, use the PR's own base branch instead of `origin/main`.
@@ -38,7 +38,7 @@ While iterating, narrow the run:
 
 A narrowed run is not the final check. Before a branch merges, run `pnpm verify`: it runs everything, keeps going after a failure, and logs to `.verify/`. Merging to `main` deploys to production.
 
-The browser suites need Chromium once: `pnpm exec playwright install chromium`. Run them in the background and don't start two heavy suites at once: contention on the local worker drops clicks.
+The browser suites need Chromium once: `pnpm exec playwright install chromium`. Run the e2e suites in the background, one at a time. That includes `e2e:layout`, and one suite split by `--project`: they compete for the same machine, and the timeouts look like real failures.
 
 ## 3. Compare changed screens with their designs
 

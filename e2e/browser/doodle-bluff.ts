@@ -72,49 +72,134 @@ export async function playDoodleDraw(tv: Page, phones: Phone[]): Promise<void> {
   await expect(tv.getByText("Who's written")).toBeVisible({ timeout: 45_000 });
 }
 
+function titleBy(phone: Phone): string {
+  return `lie from ${phone.name}`;
+}
+
 async function titleIfNotArtist(phone: Phone): Promise<void> {
   await expect(
     phone.page.getByText("Give it a good lie").or(phone.page.getByText("Your drawing — sit tight")),
   ).toBeVisible({ timeout: 45_000 });
   await assertLayout(phone.page, "phone", `doodle-bluff title phase (${phone.name})`);
   if (await phone.page.getByText("Your drawing — sit tight").isVisible()) return;
-  await phone.page.getByLabel("Your title").fill(`lie from ${phone.name}`);
+  await phone.page.getByLabel("Your title").fill(titleBy(phone));
   await phone.page.getByRole("button", { name: "Submit title" }).click();
 }
 
-async function voteIfNotArtist(phone: Phone): Promise<void> {
-  await expect(
-    phone.page
-      .getByText("Which title is real?")
-      .or(phone.page.getByText("Pick your favourite")),
-  ).toBeVisible({ timeout: 45_000 });
+/** Waits for this phone's side of the vote, and says whether the drawing is its own. */
+async function isArtistOfVote(phone: Phone): Promise<boolean> {
+  const favourite = phone.page.getByText("Pick your favourite");
+  await expect(phone.page.getByText("Which title is real?").or(favourite)).toBeVisible({ timeout: 45_000 });
   await assertLayout(phone.page, "phone", `doodle-bluff vote phase (${phone.name})`);
-  // The artist's pick is optional and holds nothing up, and the last vote takes this screen away,
-  // so clicking through it here would race the reveal.
-  if (await phone.page.getByText("Pick your favourite").isVisible()) return;
+  return favourite.isVisible();
+}
+
+async function lockVote(phone: Phone): Promise<void> {
   await phone.page.locator("button[aria-pressed]").first().click();
   await phone.page.getByRole("button", { name: "Lock in" }).click();
 }
 
+/** The artist leaves their pick, which is optional and holds nothing up. */
+async function voteWithNoPick(_tv: Page, phones: Phone[]): Promise<void> {
+  await Promise.all(
+    phones.map(async (phone) => {
+      if (!(await isArtistOfVote(phone))) await lockVote(phone);
+    }),
+  );
+}
+
+/** Any words that would give the artist's pick away. */
+const PICK_WORDS = /Artist's Pick|artist's stamp|favourite/i;
+
+async function expectNoPickShown(pages: Page[]): Promise<void> {
+  await Promise.all(pages.map((page) => expect(page.getByText(PICK_WORDS)).toHaveCount(0)));
+}
+
+interface VoteCast {
+  artist: Phone;
+  /** The non-artist whose title gets picked. */
+  author: Phone;
+  /** Every other non-artist. */
+  rest: Phone[];
+}
+
+async function castOfVote(phones: Phone[]): Promise<VoteCast> {
+  const sides = await Promise.all(phones.map(async (phone) => ({ phone, isArtist: await isArtistOfVote(phone) })));
+  const artist = sides.find((side) => side.isArtist)?.phone;
+  const [author, ...rest] = sides.filter((side) => !side.isArtist).map((side) => side.phone);
+  if (artist === undefined || author === undefined) throw new Error("expected an artist and voters");
+  return { artist, author, rest };
+}
+
+/**
+ * The artist picks the author's title. The pick has to land before the last vote, which takes the
+ * artist's ballot away, so the votes wait for it.
+ */
+async function voteWithPick(tv: Page, phones: Phone[]): Promise<void> {
+  const cast = await castOfVote(phones);
+  const { artist, author, rest } = cast;
+  await artist.page.locator("button[aria-pressed]").filter({ hasText: titleBy(author) }).click();
+  await artist.page.getByRole("button", { name: "Lock in" }).click();
+  await expect(artist.page.getByText("Pick locked in")).toBeVisible();
+  await expect(artist.page.getByText(titleBy(author), { exact: true })).toBeVisible();
+  await assertLayout(artist.page, "phone", "doodle-bluff artist's pick locked in");
+
+  // The room sends this vote out after the pick, so by the time it shows, a leaked pick would too.
+  await lockVote(author);
+  await expect(tv.getByText(`1 of ${rest.length + 1} voted`)).toBeVisible();
+  await expect(author.page.getByText("Vote locked in")).toBeVisible();
+  await expectNoPickShown([tv, author.page, ...rest.map((phone) => phone.page)]);
+
+  await Promise.all(rest.map((phone) => lockVote(phone)));
+  await expectPickRevealed(tv, cast);
+}
+
+/** The TV stamps the picked title and nothing else; of the phones, only its author's says so. */
+async function expectPickRevealed(tv: Page, { artist, author, rest }: VoteCast): Promise<void> {
+  await expect(tv.getByText("Let's see who fooled who")).toBeVisible({ timeout: 45_000 });
+  const pickedLie = tv.getByText(titleBy(author), { exact: true }).locator("..");
+  await expect(pickedLie.getByText("Artist's Pick", { exact: true })).toBeVisible();
+
+  // Results land after every lie is on the TV, so the count below covers all of them.
+  const others = [artist, ...rest].map((phone) => phone.page);
+  await expectResults([author.page, ...others]);
+  await Promise.all([
+    expect(author.page.getByText("Artist's Pick", { exact: true })).toBeVisible(),
+    expect(author.page.getByText("Your title got the artist's stamp.")).toBeVisible(),
+    assertLayout(author.page, "phone", "doodle-bluff reveal of a picked title (its author)"),
+    expect(tv.getByText("Artist's Pick", { exact: true })).toHaveCount(1),
+    expectNoPickShown(others),
+  ]);
+  // A stamp also goes away when the reveal ends, so "none" only counts if the results are still up.
+  await expectResults(others);
+}
+
+/** Each phone's own result is up, which is how the reveal ends for a player. */
+async function expectResults(pages: Page[]): Promise<void> {
+  await Promise.all(pages.map((page) => expect(page.getByText(/ total$/)).toBeVisible()));
+}
+
 /** One drawing's title, vote and reveal: everyone but its artist writes and votes, then the VIP
  * skips the reveal instead of waiting out its fixed 12s deadline. */
-async function playRound(tv: Page, phones: Phone[], vip: Phone): Promise<void> {
+async function playRound(tv: Page, phones: Phone[], vip: Phone, vote: typeof voteWithPick): Promise<void> {
   await expect(tv.getByText("Who's written")).toBeVisible({ timeout: 45_000 });
   await assertLayout(tv, "tv", "doodle-bluff title phase (tv)");
   await expectPainted(tv.getByText("Who's written"), "the TV title phase heading");
   await Promise.all(phones.map((phone) => titleIfNotArtist(phone)));
   await expect(tv.getByText("Which title is real?")).toBeVisible({ timeout: 45_000 });
   await assertLayout(tv, "tv", "doodle-bluff vote phase (tv)");
-  await Promise.all(phones.map((phone) => voteIfNotArtist(phone)));
+  await vote(tv, phones);
   await expect(tv.getByText("Let's see who fooled who")).toBeVisible({ timeout: 45_000 });
   await assertLayout(tv, "tv", "doodle-bluff reveal phase (tv)");
   await vip.page.getByRole("button", { name: "Skip this part" }).click();
 }
 
-/** Draws every drawing, then plays every round through to the gallery. */
+/** Draws every drawing, then plays every round through to the gallery. Only the first has an
+ * artist's pick: watching it land takes most of a reveal, which the other rounds skip. */
 export async function playDoodleBluff(tv: Page, phones: Phone[], vip: Phone): Promise<void> {
   await playDoodleDraw(tv, phones);
-  await repeat(shownCount(phones.length), () => playRound(tv, phones, vip));
+  await playRound(tv, phones, vip, voteWithPick);
+  await repeat(shownCount(phones.length) - 1, () => playRound(tv, phones, vip, voteWithNoPick));
   await expect(tv.getByText("The gallery — gone after tonight")).toBeVisible({ timeout: 45_000 });
   await assertLayout(tv, "tv", "doodle-bluff gallery (tv)");
 }

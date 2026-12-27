@@ -55,7 +55,7 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
   - `set-pack` (lobby only): pack must match the selected game's `contentKind`. Sets `lobbyScreen: "pick"`. Pack defaults: on for family/teen, off for adult (per room, keyed by pack id).
   - `set-locked` (any phase).
   - `kick` (not yourself): remove the player, emit `disconnect-player`. If a game is running, call `onPlayerRemoved`. If fewer than the game's `minPlayers` remain, end the game (not completed).
-  - `start-game` (lobby): needs connected non-waiting players ≥ `minPlayers` (else `not-enough-players`) and ≥ 1 enabled pack (else `invalid-action`). Moves to `starting` and emits `load-content` with the enabled pack ids. Game players = all non-waiting players at this moment.
+  - `start-game` (lobby): needs connected non-waiting players ≥ `minPlayers` (else `not-enough-players`), no more players to deal in than `maxPlayers` (else `too-many-players`) and ≥ 1 enabled pack (else `invalid-action`). Moves to `starting` and emits `load-content` with the enabled pack ids and a `startId`, a number no other start in the room has. Game players = all non-waiting players at this moment.
   - `set-room-options` (lobby only): `length` and/or `pace`, only what changed. Sets `lobbyScreen: "pick"`. See "Length, pace and Next" below.
   - `skip-phase` (in-game): calls `onDeadline` immediately. With `phaseStartedAt` (what the "Next" button sends) it does nothing unless the running phase started then, so a double tap or a tap as the timer ends never skips the phase after.
   - `end-game` (in-game): back to lobby with `lastResult` from current scores; no crowns; emits `game-finished{completed:false}`.
@@ -63,7 +63,7 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
   - *Quick* is about half the rounds: Imposter 4 words, Real or Nah 4 facts, Most Likely To 6 rounds, Doodle Bluff one drawing each. Doodle Bluff at 6–8 players and Sketch Phone at any size play no differently; `GameSummary.hasQuick` says so and the lobby tells the VIP. Doubled final rounds count from the shorter end. `GameSummary.minutes` follows the length, not the pace.
   - *Relaxed* gives 1.5 times as long to write, draw, describe, guess and vote (`inputMs`). Beats, backstops and presenter timers stay. The two fixed 12s reveals (Most Likely To, Doodle Bluff) stay up 6s longer (`revealMs`).
   - *Next:* a game says how far into a reveal or result its main beat lands (`nextAfterMs`), the view carries that as `game.nextAt`, and from then on the VIP's phone shows a "Next" button. Sketch Phone's replay has none: its presenter paces it.
-- **`beginGame(content)`:** if the content has no items, call `abortStart`. Otherwise `setup` and move to `in-game`. `abortStart` returns to lobby.
+- **`beginGame(content, now, startId)`:** if the content has no items, call `abortStart`. If the game sets `requiresAllItems` and there are fewer items than its `itemsNeeded(playerCount)`, return to the lobby with `not-enough-prompts`; any other game plays a shorter game. Otherwise `setup` and move to `in-game`. `abortStart(now, startId)` returns to lobby. Both do nothing when `startId` is not the pending start: a load can outlive the 15s its start is given, and the VIP may have started another game since.
 - **No repeats in a room:** RoomCore remembers the ids of the items its games dealt, per content kind (`usedItemIds`, in the snapshot, never in a view). `beginGame` hands `setup` only unplayed items. When fewer than the game's `itemsNeeded(playerCount)` are left, it adds just enough played ones (picked with the room rng) to reach that number, and the list starts over from what that game dealt. Ids come from the game's `usedContentIds(state)`, read once after `setup`, so a start that fails records nothing. Games of the same kind share a list (Doodle Bluff and Sketch Phone); a word pair's id is its `crew` word.
 - **`game-action`** from a player in the game: `parseAction` null → `invalid-action`; else `onAction`.
 - **`tick(now)`:** repeatedly apply `onDeadline` while `nextDeadline <= now` (cap at 50 iterations), and handle the VIP disconnect timeout.
@@ -80,7 +80,7 @@ Workspace packages export TypeScript source directly (`"exports": {".": "./src/i
 - `runBotPlaythrough(options: PlaythroughOptions): PlaythroughResult` drives a real RoomCore:
   1. Create the room and send `host-hello`.
   2. Join N bots (names Bot1…BotN) and have the VIP pick the game.
-  3. `start-game`, then `beginGame(content)`.
+  3. `start-game`, then `beginGame(content, now, startId)`.
   4. Loop: each player's bot policy acts on its own `playerView`. When no bot acts, advance the fake clock to `nextDeadline()` and `tick`.
   5. With `disconnectRejoin`, disconnect bot 2 partway through and rejoin it by token a few steps later. Assert the same player id and a non-decreasing score.
 - `createMemoryContentSource(packs)` is the in-memory `ContentSource` for tests.

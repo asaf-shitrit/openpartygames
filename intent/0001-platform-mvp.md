@@ -138,7 +138,7 @@ Technical
 Product
 
 - 3 to 8 players. Nickname only. No accounts, no PII stored, no cookies.
-- No filtering of player text. Player text is visible only inside the room and is never persisted. The VIP can kick players and lock the room.
+- No filtering of player text. Player text is visible only inside the room and is never persisted. The VIP can kick players and lock the room. **Correction (2026-12-24):** player text is saved in the room's storage while a game runs, so a restart can resume it, and is deleted when the game ends. Cloudflare's recovery history may hold it for up to 30 more days.
 - Packs carry a family, teen or adult rating. Adult packs are off unless the VIP turns them on.
 - Always free to play. No ads, no paywalled games. Donations through GitHub Sponsors only.
 - English at launch, i18n-ready.
