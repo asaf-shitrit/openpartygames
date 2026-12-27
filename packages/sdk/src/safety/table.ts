@@ -15,12 +15,14 @@ import {
 import { z } from "zod";
 import { createRng, restoreRng, type SeededRng } from "../rng";
 import { restoreRoom } from "../room";
-import { blink, openBotSession, type Blink } from "../testing";
-import type { Caller, GameContent, HandleResult, RoomCommand, RoomCore } from "../types";
+import { blink, openBotSession, seatBots, startIdOf, type Blink } from "../testing";
+import type { Caller, GameContent, HandleResult, RoomCommand, RoomCore, RoomSnapshot } from "../types";
 import type { AnyGameSafety, SafeView, WireAction } from "./contract";
 
 /** How long a bot takes over one action. */
 const THINK_MS = 250;
+/** One move in this many is a rare one, when somebody has one to make. */
+const RARELY = 4;
 
 const safeViewSchema = z.looseObject({ phase: z.string(), totals: z.record(z.string(), z.number()) });
 const safeStateSchema = z.looseObject({ phase: z.string() });
@@ -52,9 +54,15 @@ export interface Move {
   action: WireAction;
 }
 
+/** A move that was made, and whether it changed the room. */
+export interface Played extends Move {
+  taken: boolean;
+}
+
 /** A room frozen at one moment, to come back to as often as a rule likes. */
 export interface SavedTable {
   safety: AnyGameSafety;
+  version: RoomSnapshot["version"];
   data: string;
   clock: number;
   bots: number;
@@ -71,7 +79,7 @@ function seatOf(reply: readonly ServerMessage[]): { playerId: PlayerId; token: s
 }
 
 export class Table {
-  readonly safety: AnyGameSafety;
+  private game: AnyGameSafety;
   private room: RoomCore;
   private now: number;
   /** The TV's view since the last change. Rules ask for it several times a move. */
@@ -86,13 +94,13 @@ export class Table {
 
   /** `live` is a room that has never been saved. Without one, the saved room is restored. */
   private constructor(saved: SavedTable, live?: RoomCore) {
-    this.safety = saved.safety;
+    this.game = saved.safety;
     this.now = saved.clock;
     this.bots = restoreRng(saved.bots);
     this.roster = [...saved.roster];
     this.lateId = saved.lateId;
     this.tokens = new Map(saved.tokens);
-    this.room = live ?? this.restored(saved.data);
+    this.room = live ?? this.restored(saved);
   }
 
   /**
@@ -105,8 +113,14 @@ export class Table {
     const seat = late === null ? null : seatOf(late.reply);
     if (seat !== null) tokens.set(seat.playerId, seat.token);
     const bots = createRng((options.seed ^ 0x9e3779b9) >>> 0).state();
-    const saved = { safety, data: room.snapshot().data, clock: 0, bots, roster, lateId: seat?.playerId ?? null, tokens };
+    const saved = { safety, ...room.snapshot(), clock: 0, bots, roster, lateId: seat?.playerId ?? null, tokens };
     return new Table(saved, room);
+  }
+
+  /** A room whose players have joined and picked the game, and not started it. */
+  static lobby({ safety, ...options }: TableOptions): Table {
+    const { room, playerIds: roster, tokens } = seatBots({ ...options, game: safety.game });
+    return new Table({ safety, ...room.snapshot(), clock: 0, bots: createRng(options.seed).state(), roster, lateId: null, tokens }, room);
   }
 
   static load(saved: SavedTable): Table {
@@ -116,13 +130,18 @@ export class Table {
   save(): SavedTable {
     return {
       safety: this.safety,
-      data: this.room.snapshot().data,
+      ...this.room.snapshot(),
       clock: this.clock,
       bots: this.bots.state(),
       roster: [...this.roster],
       lateId: this.lateId,
       tokens: new Map(this.tokens),
     };
+  }
+
+  /** The game's entry, in the copy of its module the room runs on now. */
+  get safety(): AnyGameSafety {
+    return this.game;
   }
 
   /** The room's clock, in epoch ms. */
@@ -135,14 +154,15 @@ export class Table {
     this.shown = null;
   }
 
-  /** Swaps the room for the one a deploy would bring back from storage. */
-  restart(): void {
+  /** Swaps the room for the one a deploy would bring back from storage, on a fresh copy of the game's code. */
+  restart(code: AnyGameSafety = this.game): void {
     this.shown = null;
-    this.room = this.restored(this.room.snapshot().data);
+    this.game = code;
+    this.room = this.restored(this.room.snapshot());
   }
 
-  private restored(data: string): RoomCore {
-    return restoreRoom({ version: 1, data }, [this.safety.game], () => `new-tok-${this.newTokens++}`);
+  private restored({ version, data }: RoomSnapshot): RoomCore {
+    return restoreRoom({ version, data }, [this.safety.game], () => `new-tok-${this.newTokens++}`);
   }
 
   // ---------- What the room says ----------
@@ -179,6 +199,11 @@ export class Table {
     return this.tv().game?.deadline ?? null;
   }
 
+  /** When the time the timer bar shows began. */
+  timerStart(): number | null {
+    return this.tv().game?.timerStartedAt ?? null;
+  }
+
   /** A player's own view of the game, or null for someone who is not in it. */
   view(playerId: PlayerId): SafeView | null {
     const view = this.phone(playerId).game?.view ?? null;
@@ -210,6 +235,17 @@ export class Table {
   /** The running game's state, as saved. */
   state(): { phase: string } {
     return safeStateSchema.parse(JSON.parse(this.room.snapshot().data).game?.state);
+  }
+
+  /** Where the room's dice stand. They move only when the rules roll them. */
+  dice(): number {
+    return JSON.parse(this.room.snapshot().data).rng;
+  }
+
+  /** The same moment with the room's dice about to come up differently. */
+  withDice(dice: number): Table {
+    const saved = this.save();
+    return Table.load({ ...saved, data: JSON.stringify({ ...JSON.parse(saved.data), rng: dice }) });
   }
 
   /** The same moment with the game's state replaced. */
@@ -277,12 +313,50 @@ export class Table {
     return this.command({ kind: "player", playerId: this.vipId ?? "" }, { t: "kick", playerId });
   }
 
+  // ---------- Starting a game ----------
+
+  /** The VIP taps Start. Returns the number of the start, which now waits for its content. */
+  askToStart(): number {
+    const { reply, effects } = this.command({ kind: "player", playerId: this.vipId ?? "" }, { t: "start-game" });
+    if (reply.length > 0) throw new Error(`the room would not start: ${JSON.stringify(reply)}`);
+    return startIdOf(effects);
+  }
+
+  /** What the Worker does first with a room it brought back: a start it was in the middle of goes on. */
+  resume(content: GameContent): void {
+    this.shown = null;
+    const { effects } = this.room.resumeStart(this.clock);
+    if (effects.length > 0) this.begin(content, startIdOf(effects));
+  }
+
+  /** The content of a start arrives, and everyone who is not waiting for the next game is dealt in. */
+  begin(content: GameContent, startId: number): void {
+    this.shown = null;
+    this.room.beginGame(content, this.clock, startId);
+    this.roster = this.tv().players.filter((player) => !player.waitingForNextGame).map((player) => player.id);
+  }
+
   // ---------- Playing on ----------
 
   /** What this player's bot would send now, drawn from `rng`. */
   offer(playerId: PlayerId, rng: SeededRng = this.bots): Move["action"] | null {
     const view = this.view(playerId);
     return view === null ? null : this.safety.game.bot(view, rng);
+  }
+
+  /** What this player could send now that their bot never would. */
+  rare(playerId: PlayerId, rng: SeededRng = this.bots): Move["action"] | null {
+    const view = this.view(playerId);
+    return view === null ? null : (this.safety.rarely?.(view, rng, playerId === this.vipId) ?? null);
+  }
+
+  private rareMove(ids: readonly PlayerId[] = this.connected()): Move | null {
+    if (this.safety.rarely === undefined || this.bots.int(RARELY) > 0) return null;
+    for (const playerId of ids) {
+      const action = this.rare(playerId);
+      if (action !== null) return { playerId, action };
+    }
+    return null;
   }
 
   /** The first bot at the table with something to do does it. Null when nobody has. */
@@ -309,12 +383,11 @@ export class Table {
     return true;
   }
 
-  /** One bot acts, or the clock runs when nobody has anything to do. Null when the room is stuck. */
-  step(ids?: readonly PlayerId[]): Move | "wait" | null {
-    const move = this.nextMove(ids);
+  /** One player acts, or the clock runs when nobody has anything to do. Null when the room is stuck. */
+  step(ids?: readonly PlayerId[]): Played | "wait" | null {
+    const move = this.rareMove(ids) ?? this.nextMove(ids);
     if (move === null) return this.wait() ? "wait" : null;
     this.think();
-    this.act(move.playerId, move.action);
-    return move;
+    return { ...move, taken: this.act(move.playerId, move.action) };
   }
 }

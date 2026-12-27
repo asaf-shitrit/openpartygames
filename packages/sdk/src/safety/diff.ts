@@ -41,6 +41,11 @@ export function changedScreens(a: Table, b: Table, compare: typeof changedField)
   });
 }
 
+/** A field's name for every item that has it: a key with a digit in it is an index or an id. */
+export function nameOf(path: string): string {
+  return path.replace(/[^.]*\d[^.]*/g, "*");
+}
+
 /** The problems whose check came out true. */
 export function found(checks: ReadonlyArray<[wrong: boolean, problem: string]>): string[] {
   return checks.filter(([wrong]) => wrong).map(([, problem]) => problem);
