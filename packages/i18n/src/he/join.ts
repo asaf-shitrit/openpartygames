@@ -16,5 +16,5 @@ export const join: Dictionary["join"] = {
   errorFull: "החדר הזה מלא או נעול.",
   errorUnreachable: "לא הצלחנו להתחבר לחדר. בדקו את החיבור שלכם.",
   errorRateLimited: "יותר מדי ניסיונות. חכו רגע ונסו שוב.",
-  soundsAlikeHint: "אותיות שנשמעות דומה: B/D/P/T/V/Z, M/N, S/F. בקשו מהם לחזור על זה.",
+  soundsAlikeHint: "אותיות שנשמעות דומה: B/D/P/T/V/Z, M/N, S/F. בקשו לשמוע את הקוד שוב.",
 };

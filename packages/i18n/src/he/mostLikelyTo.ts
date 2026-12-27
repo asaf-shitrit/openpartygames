@@ -66,7 +66,7 @@ export const mostLikelyTo: Dictionary["mostLikelyTo"] = {
     matchedSub: "\u2066+{points}\u2069. הבחירה: {name}.",
     missedHeadline: "החדר בחר ב{name}",
     missedSub: "ההצבעה שלכם הלכה לכיוון אחר.",
-    tieMatchedHeadline: "תמכתם במנצח!",
+    tieMatchedHeadline: "הצבעה מנצחת!",
     tieMatchedSub: "\u2066+{points}\u2069. יש תיקו.",
     tieCaughtHeadline: "אתם בתיקו!",
     tieCaughtSub: "הסבירו את עצמכם.",
